@@ -1,0 +1,54 @@
+// Pure tournament rules: round ranking, elimination quota (rule B) and overall standings.
+
+export interface RoundEntry {
+  id: string;
+  finishedMs: number | null;
+  done: number;
+  /** Ms since round start when `done` last increased (0 if never). */
+  doneAt: number;
+}
+
+export function rankRound(entries: RoundEntry[]): string[] {
+  return [...entries]
+    .sort((a, b) => {
+      if (a.finishedMs !== null || b.finishedMs !== null) {
+        if (a.finishedMs === null) return 1;
+        if (b.finishedMs === null) return -1;
+        return a.finishedMs - b.finishedMs;
+      }
+      return b.done - a.done || a.doneAt - b.doneAt;
+    })
+    .map((e) => e.id);
+}
+
+export function finalTarget(startCount: number): number {
+  return startCount >= 4 ? 3 : 2;
+}
+
+/** Players to eliminate after `round` (0-based) so the final has about `finalTarget` players. */
+export function quota(alive: number, startCount: number, round: number, rounds: number): number {
+  const left = rounds - 1 - round;
+  if (left <= 0) return 0;
+  return Math.max(0, Math.ceil((alive - finalTarget(startCount)) / left));
+}
+
+export function eliminate(ranked: string[], finished: ReadonlySet<string>, q: number, isFinal: boolean): string[] {
+  if (isFinal) return [];
+  const anyFinished = ranked.some((id) => finished.has(id));
+  const timeouts = ranked.filter((id) => !finished.has(id)).length;
+  const count = Math.min(anyFinished ? Math.max(timeouts, q) : q, ranked.length - 1);
+  return count > 0 ? ranked.slice(ranked.length - count) : [];
+}
+
+export interface StandingInput {
+  id: string;
+  /** Round index the player was eliminated in; null for finalists. */
+  out: number | null;
+  /** 0-based place in that round. */
+  rank: number;
+}
+
+export function overallStandings(players: StandingInput[]): string[] {
+  const outKey = (p: StandingInput) => (p.out === null ? Infinity : p.out);
+  return [...players].sort((a, b) => outKey(b) - outKey(a) || a.rank - b.rank).map((p) => p.id);
+}
