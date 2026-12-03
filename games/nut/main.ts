@@ -1,8 +1,8 @@
 import { generateLevel } from './core/generator.ts';
 import { isBoltDone, topRun } from './core/rules.ts';
 import { solve } from './core/solver.ts';
-import { DIFF_KEYS, DIFFS, type DiffKey } from './core/types.ts';
-import { onHostMessage, parseParams, randomSeed, sendToHost } from './embed.ts';
+import type { DiffKey } from './core/types.ts';
+import { onHostMessage, sendToHost } from '../shared/embed.ts';
 import { Game, type TapResult } from './game.ts';
 import { Animator } from './render/animate.ts';
 import { Board } from './render/Board.ts';
@@ -11,20 +11,15 @@ import { Stage } from './render/Stage.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-const params = parseParams(location.search);
+const debug = new URLSearchParams(location.search).has('debug');
 const ui = {
-  diffs: $<HTMLDivElement>('diffs'),
   timer: $<HTMLDivElement>('timer'),
   undo: $<HTMLButtonElement>('btn-undo'),
   restart: $<HTMLButtonElement>('btn-restart'),
-  newLevel: $<HTMLButtonElement>('btn-new'),
   gate: $<HTMLDivElement>('gate'),
-  start: $<HTMLButtonElement>('btn-start'),
-  gateWait: $<HTMLParagraphElement>('gate-wait'),
   win: $<HTMLDivElement>('win'),
   winTime: $<HTMLElement>('win-time'),
   winMoves: $<HTMLElement>('win-moves'),
-  winNew: $<HTMLButtonElement>('btn-win-new'),
 };
 
 const stage = new Stage($<HTMLCanvasElement>('stage'));
@@ -35,8 +30,10 @@ stage.onResize = () => {
   board.layout();
 };
 
-let game: Game;
+let game: Game | null = null;
 let winTimer = 0;
+/** Set by the arena when time is up or the round closed; blocks all input. */
+let stopped = false;
 
 function formatTime(ms: number): string {
   const tenths = Math.floor(ms / 100);
@@ -46,37 +43,43 @@ function formatTime(ms: number): string {
 }
 
 function refreshButtons(): void {
-  const playing = game.phase === 'playing';
+  if (!game) return;
+  const playing = game.phase === 'playing' && !stopped;
   ui.undo.disabled = !playing || (game.history.length === 0 && game.selected === null);
   ui.restart.disabled = !playing || game.history.length === 0;
 }
 
 function syncDoneRings(): void {
-  game.state.forEach((b, i) => board.setDone(i, isBoltDone(b, game.cap)));
+  if (!game) return;
+  const g = game;
+  g.state.forEach((b, i) => board.setDone(i, isBoltDone(b, g.cap)));
   board.setSelected(game.selected);
+}
+
+function reportProgress(): void {
+  if (game?.phase === 'playing') sendToHost({ type: 'arena:progress', moves: game.moves() });
 }
 
 function load(diff: DiffKey, seed: number): void {
   animator.finish();
   clearTimeout(winTimer);
+  stopped = false;
   game = new Game(generateLevel(diff, seed));
   board.build(game.state, game.cap);
   board.setNutsVisible(false);
   board.setSelected(null);
   ui.gate.hidden = false;
   ui.win.hidden = true;
-  for (const b of ui.diffs.querySelectorAll('button')) b.setAttribute('aria-checked', String(b.dataset.diff === diff));
   refreshButtons();
-  sendToHost({ type: 'nutsort:ready', diff, seed });
+  sendToHost({ type: 'arena:ready' });
 }
 
 function start(): void {
-  if (game.phase !== 'pending') return;
+  if (!game || game.phase !== 'pending') return;
   game.start();
   ui.gate.hidden = true;
   animator.reveal();
   refreshButtons();
-  sendToHost({ type: 'nutsort:start', diff: game.level.diff, seed: game.level.seed });
 }
 
 function show(r: TapResult): void {
@@ -94,24 +97,26 @@ function show(r: TapResult): void {
       animator.transfer(r.from, r.to, r.count, r.lifted);
       if (r.completed) animator.complete(r.to);
       if (r.won) onWin();
+      else reportProgress();
       break;
     case 'ignored':
       return;
   }
-  board.setSelected(game.selected);
+  board.setSelected(game?.selected ?? null);
   refreshButtons();
 }
 
 function onWin(): void {
+  if (!game) return;
   const elapsedMs = game.elapsedMs();
-  const { diff, seed } = game.level;
-  sendToHost({ type: 'nutsort:finish', diff, seed, moves: game.moves(), elapsedMs });
+  sendToHost({ type: 'arena:finish', moves: game.moves() });
   ui.winTime.textContent = formatTime(elapsedMs);
   ui.winMoves.textContent = String(game.history.length);
   winTimer = window.setTimeout(() => (ui.win.hidden = false), 850);
 }
 
 function undo(): void {
+  if (!game || stopped) return;
   animator.finish();
   const { deselected, reverted } = game.undo();
   if (deselected?.kind === 'deselect' && reverted && deselected.bolt === reverted.to) {
@@ -123,64 +128,50 @@ function undo(): void {
   }
   syncDoneRings();
   refreshButtons();
+  reportProgress();
 }
 
 function restart(): void {
+  if (!game || stopped) return;
   animator.finish();
   game.restart();
   board.build(game.state, game.cap);
   syncDoneRings();
   refreshButtons();
+  reportProgress();
 }
 
-// Difficulty selector.
-for (const key of DIFF_KEYS) {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.role = 'radio';
-  b.dataset.diff = key;
-  b.textContent = DIFFS[key].label;
-  b.addEventListener('click', () => load(key, randomSeed()));
-  ui.diffs.append(b);
-}
-
-if (params.embed) {
-  // The host starts everyone at once; a player must not be able to start early.
-  ui.start.hidden = true;
-  ui.gateWait.hidden = false;
-  ui.diffs.hidden = true;
-  ui.newLevel.hidden = true;
-  ui.winNew.hidden = true;
+function stop(): void {
+  stopped = true;
+  animator.finish();
+  refreshButtons();
 }
 
 stage.renderer.domElement.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0) return;
+  if (e.button !== 0 || !game || stopped) return;
   animator.finish();
   const sel = game.selected;
   const lifted = sel === null ? null : { bolt: sel, count: topRun(game.state[sel]).count };
   const i = board.boltIndexAt(e.clientX, e.clientY, lifted);
   if (i !== null) show(game.tap(i));
 });
-ui.start.addEventListener('click', start);
 ui.undo.addEventListener('click', undo);
 ui.restart.addEventListener('click', restart);
-ui.newLevel.addEventListener('click', () => load(game.level.diff, randomSeed()));
-ui.winNew.addEventListener('click', () => load(game.level.diff, randomSeed()));
 
 onHostMessage((m) => {
-  if (m.type === 'nutsort:load') load(m.diff, m.seed);
-  else start();
+  if (m.type === 'arena:load') load(m.diff, m.seed);
+  else if (m.type === 'arena:start') start();
+  else stop();
 });
 
 const tick = () => {
-  ui.timer.textContent = formatTime(game.elapsedMs());
+  if (game && !stopped) ui.timer.textContent = formatTime(game.elapsedMs());
   requestAnimationFrame(tick);
 };
 
-load(params.diff, params.seed ?? randomSeed());
 tick();
 
-if (params.debug) {
+if (debug) {
   const hook = {
     board,
     stage,

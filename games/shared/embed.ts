@@ -1,0 +1,45 @@
+// postMessage protocol between the arena page (parent) and a game iframe (same origin).
+import { isDiffKey, isMove, type DiffKey, type Move } from '../registry.ts';
+
+export const MAX_MOVES = 3000;
+
+export type HostMsg = { type: 'arena:load'; diff: DiffKey; seed: number } | { type: 'arena:start' } | { type: 'arena:stop' };
+export type GameMsg = { type: 'arena:ready' } | { type: 'arena:progress'; moves: Move[] } | { type: 'arena:finish'; moves: Move[] };
+
+const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
+const isSeed = (x: unknown): x is number => Number.isInteger(x) && (x as number) >= 0;
+const isMoves = (x: unknown): x is Move[] => Array.isArray(x) && x.length <= MAX_MOVES && x.every(isMove);
+
+export function parseHostMsg(data: unknown): HostMsg | null {
+  if (!isRecord(data)) return null;
+  if (data.type === 'arena:start' || data.type === 'arena:stop') return { type: data.type };
+  if (data.type === 'arena:load' && isDiffKey(data.diff) && isSeed(data.seed)) {
+    return { type: 'arena:load', diff: data.diff, seed: data.seed };
+  }
+  return null;
+}
+
+export function parseGameMsg(data: unknown): GameMsg | null {
+  if (!isRecord(data)) return null;
+  if (data.type === 'arena:ready') return { type: 'arena:ready' };
+  if ((data.type === 'arena:progress' || data.type === 'arena:finish') && isMoves(data.moves)) {
+    return { type: data.type, moves: data.moves };
+  }
+  return null;
+}
+
+/** Posts to the arena page; a no-op when the game is not framed. */
+export function sendToHost(msg: GameMsg): void {
+  if (window.parent === window) return;
+  window.parent.postMessage(msg, location.origin);
+}
+
+export function onHostMessage(cb: (m: HostMsg) => void): () => void {
+  const listener = (e: MessageEvent) => {
+    if (e.source !== window.parent || e.origin !== location.origin) return;
+    const m = parseHostMsg(e.data);
+    if (m) cb(m);
+  };
+  window.addEventListener('message', listener);
+  return () => window.removeEventListener('message', listener);
+}

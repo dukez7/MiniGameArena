@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest';
+import { parseGameMsg, parseHostMsg } from './embed.ts';
+
+describe('parseHostMsg', () => {
+  it('accepts valid messages', () => {
+    expect(parseHostMsg({ type: 'arena:load', diff: 'hard', seed: 123456 })).toEqual({ type: 'arena:load', diff: 'hard', seed: 123456 });
+    expect(parseHostMsg({ type: 'arena:start' })).toEqual({ type: 'arena:start' });
+    expect(parseHostMsg({ type: 'arena:stop', extra: 1 })).toEqual({ type: 'arena:stop' });
+  });
+  it('rejects malformed messages', () => {
+    expect(parseHostMsg({ type: 'arena:load', diff: 'insane', seed: 1 })).toBeNull();
+    expect(parseHostMsg({ type: 'arena:load', diff: 'easy', seed: -1 })).toBeNull();
+    expect(parseHostMsg({ type: 'arena:load', diff: 'easy', seed: 1.5 })).toBeNull();
+    expect(parseHostMsg({ type: 'nutsort:start' })).toBeNull();
+    expect(parseHostMsg(null)).toBeNull();
+  });
+});
+
+describe('parseGameMsg', () => {
+  it('accepts valid messages', () => {
+    expect(parseGameMsg({ type: 'arena:ready' })).toEqual({ type: 'arena:ready' });
+    expect(parseGameMsg({ type: 'arena:progress', moves: [[0, 1]] })).toEqual({ type: 'arena:progress', moves: [[0, 1]] });
+    expect(parseGameMsg({ type: 'arena:finish', moves: [] })).toEqual({ type: 'arena:finish', moves: [] });
+  });
+  it('rejects bad move lists and unknown types', () => {
+    expect(parseGameMsg({ type: 'arena:progress', moves: Array(3001).fill([0, 1]) })).toBeNull();
+    expect(parseGameMsg({ type: 'arena:progress', moves: [[1]] })).toBeNull();
+    expect(parseGameMsg({ type: 'arena:finish' })).toBeNull();
+    expect(parseGameMsg({ type: 'arena:whatever' })).toBeNull();
+  });
+});
