@@ -68,6 +68,8 @@ export type ServerMsg =
   | { t: 'pong'; c: number; s: number }
   | { t: 'room'; room: RoomView }
   | { t: 'left' }
+  /** The host left: the room is gone and everyone goes back home. */
+  | { t: 'closed'; msg: string }
   | { t: 'error'; msg: string };
 
 export const LIMITS = {

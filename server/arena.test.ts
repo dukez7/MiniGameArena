@@ -294,6 +294,20 @@ describe('arena', () => {
     expect(host.view().players[0].finishedMs).toBeNull();
   });
 
+  it('closes the room for everyone when the host leaves, even mid-tournament', () => {
+    const { ps, host, code, connect } = room(['Ann', 'Bob', 'Cat'], [easy('liquid'), easy('nut')]);
+    host.send({ t: 'start' });
+    host.send({ t: 'leave' });
+    for (const p of ps.slice(1)) expect(p.sent[p.sent.length - 1]).toEqual({ t: 'closed', msg: 'Chủ phòng đã rời đi, phòng đã đóng.' });
+    // The room is gone: its code no longer works and nothing fires later.
+    const late = connect('Dan');
+    late.send({ t: 'join', playerId: late.id, secret: late.secret, name: late.name, code });
+    expect(late.lastError()).toMatchObject({ msg: expect.stringContaining('Không có phòng') });
+    const before = ps[1].sent.length;
+    vi.advanceTimersByTime(300_000);
+    expect(ps[1].sent.length).toBe(before);
+  });
+
   it('keeps running when the host drops and hands the host role on', () => {
     const { ps, host } = room(['Ann', 'Bob', 'Cat'], [easy('liquid')]);
     host.send({ t: 'start' });

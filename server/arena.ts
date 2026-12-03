@@ -300,7 +300,12 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
   const leave = (conn: Conn) => {
     const room = conn.code ? rooms.get(conn.code) : undefined;
     const p = room && conn.playerId ? room.players.get(conn.playerId) : undefined;
-    if (room && p) {
+    if (room && p && room.hostId === p.id) {
+      // The host leaving closes the room for everyone, in any state.
+      clearTimers(room);
+      rooms.delete(room.code);
+      for (const other of room.players.values()) if (other !== p) send(other.ws, { t: 'closed', msg: 'Chủ phòng đã rời đi, phòng đã đóng.' });
+    } else if (room && p) {
       // Mid-tournament the seat stays (they time out and keep a place in the standings).
       if (room.state === 'lobby') room.players.delete(p.id);
       else p.ws = null;

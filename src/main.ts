@@ -15,6 +15,7 @@ const el = {
   lobby: $('lobby'),
   roomCode: $<HTMLButtonElement>('roomCode'),
   btnLeave: $<HTMLButtonElement>('btnLeave'),
+  btnLeaveArena: $<HTMLButtonElement>('btnLeaveArena'),
   playerCount: $('playerCount'),
   players: $<HTMLOListElement>('players'),
   rounds: $<HTMLOListElement>('rounds'),
@@ -253,7 +254,15 @@ el.btnAddRound.addEventListener('click', () =>
   }),
 );
 el.btnStart.addEventListener('click', () => room.send({ t: 'start' }));
-el.btnLeave.addEventListener('click', () => room.leave());
+/** Leaving as the host closes the room for everyone, so ask first when others are in it. */
+function leaveRoom(): void {
+  const r = room.room;
+  const others = r ? r.players.filter((p) => p.id !== store.playerId && p.connected).length : 0;
+  if (r && isHost(r) && others && !confirm('Bạn là chủ phòng: rời đi sẽ đóng phòng và đưa mọi người về màn hình chính. Rời phòng?')) return;
+  room.leave();
+}
+el.btnLeave.addEventListener('click', leaveRoom);
+el.btnLeaveArena.addEventListener('click', leaveRoom);
 el.roomCode.addEventListener('click', () => {
   const link = `${location.origin}/?room=${el.roomCode.textContent}`;
   void navigator.clipboard?.writeText(link).then(() => toast('Đã sao chép link mời'));
@@ -386,7 +395,7 @@ function finalCard(r: RoomView): string {
     <p class="champ-line">${champ}</p>
     <div class="podium">${podium}</div>
     ${rest ? `<ol class="final-list">${rest}</ol>` : ''}
-    ${isHost(r) ? '<button class="btn primary" id="btnReset" type="button">Giải mới</button>' : '<p class="hint">Chờ chủ phòng mở giải mới.</p>'}
+    ${isHost(r) ? '<button class="btn primary" id="btnReset" type="button">Giải mới</button><button class="link" id="btnLeaveFinal" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>Rời phòng</button>' : '<p class="hint">Chờ chủ phòng mở giải mới.</p>'}
   </div>`;
 }
 
@@ -405,6 +414,8 @@ function renderArena(r: RoomView): void {
     : isSurvival(r)
       ? `${racers.filter((p) => p.deadMs === null).length}/${racers.length} còn chạy`
       : `${racers.filter((p) => p.finishedMs !== null).length}/${racers.length} đã xong`;
+  // The host can always get out; the final card has its own button.
+  el.btnLeaveArena.hidden = !isHost(r) || r.state === 'final';
   el.howto.textContent = r.state === 'final' || !spec ? '' : HOWTO[spec.game] + (spec.game === 'runner' ? (isSurvival(r) ? RUNNER_FINAL : RUNNER_GOAL) : '');
   // One chip per colour of the puzzle, lit as this player completes them.
   const showColors = live && inRace && r.total > 0 && !isRunner(r);
@@ -504,6 +515,7 @@ function renderStageMsg(r: RoomView): void {
 
 el.stageMsg.addEventListener('click', (e) => {
   if ((e.target as HTMLElement).closest('#btnReset')) room.send({ t: 'reset' });
+  if ((e.target as HTMLElement).closest('#btnLeaveFinal')) leaveRoom();
 });
 
 const GO = 'Bắt đầu!';

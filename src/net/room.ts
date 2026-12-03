@@ -85,6 +85,13 @@ export class RoomClient {
         this.room = null;
         this.onRoom(null);
         break;
+      case 'closed':
+        // The host closed the room: stop rejoining it, go home and say why.
+        this.rejoin = null;
+        this.room = null;
+        this.onRoom(null);
+        this.onError(msg.msg);
+        break;
       case 'error':
         if (!this.room) this.rejoin = null; // a failed create/join must not keep retrying
         this.onError(msg.msg);
