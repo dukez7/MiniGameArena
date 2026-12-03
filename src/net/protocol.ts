@@ -1,0 +1,76 @@
+/** WebSocket message shapes shared by the arena client and server (`/api/ws`). */
+import type { DiffKey, GameId, Move } from '../../games/registry.ts';
+
+export interface RoundSpec {
+  game: GameId;
+  diff: DiffKey;
+  limitSec: number;
+}
+
+export type RoomState = 'lobby' | 'countdown' | 'playing' | 'result' | 'final';
+
+export interface PlayerView {
+  id: string;
+  name: string;
+  connected: boolean;
+  /** Round index the player was eliminated in; null while still in. */
+  out: number | null;
+  // Current round:
+  finishedMs: number | null;
+  done: number;
+  doneAt: number;
+  timedOut: boolean;
+}
+
+export interface RoomView {
+  code: string;
+  hostId: string;
+  rounds: RoundSpec[];
+  /** Current round index; -1 in the lobby. */
+  round: number;
+  state: RoomState;
+  /** Puzzle seed, sent only once the round's countdown has started. */
+  seed: number | null;
+  /** Server clock (ms since epoch). */
+  startAt: number | null;
+  endAt: number | null;
+  /** When the next round's countdown begins (result screen). */
+  nextAt: number | null;
+  /** Stacks to complete this round. */
+  total: number;
+  /** Live ranking of the current round (player ids). */
+  ranking: string[];
+  /** Players eliminated by the round just closed. */
+  eliminated: string[];
+  /** Overall standings, set in 'final'. */
+  standings: string[] | null;
+  players: PlayerView[];
+}
+
+export type ClientMsg =
+  | { t: 'ping'; c: number }
+  | { t: 'create'; playerId: string; name: string }
+  | { t: 'join'; playerId: string; name: string; code: string }
+  | { t: 'leave' }
+  | { t: 'setRounds'; rounds: RoundSpec[] }
+  | { t: 'start' }
+  | { t: 'progress'; moves: Move[] }
+  | { t: 'finish'; moves: Move[] }
+  | { t: 'reset' };
+
+export type ServerMsg =
+  | { t: 'pong'; c: number; s: number }
+  | { t: 'room'; room: RoomView }
+  | { t: 'left' }
+  | { t: 'error'; msg: string };
+
+export const LIMITS = {
+  countdownMs: 5000,
+  resultMs: 10000,
+  minLimitSec: 30,
+  maxLimitSec: 900,
+  maxPlayers: 16,
+  minPlayers: 2,
+  maxRounds: 10,
+  defaultLimitSec: { easy: 120, medium: 240, hard: 360 } as Record<DiffKey, number>,
+};
