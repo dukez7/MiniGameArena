@@ -36,6 +36,7 @@ const el = {
   stage: $('stage'),
   stageMsg: $('stageMsg'),
   winCard: $('winCard'),
+  confettiRain: $('confettiRain'),
   countdown: $('countdown'),
   ranking: $('ranking'),
   rankingTitle: $('rankingTitle'),
@@ -463,6 +464,25 @@ function renderWinCard(r: RoomView, self: PlayerView | null, racers: PlayerView[
   $('winWait').textContent = !left ? 'Đang tổng kết màn…' : survival ? `Còn ${left} người đang chạy…` : `Đang chờ ${left} người chơi khác…`;
 }
 
+/** Paper confetti falling over the whole screen; random per piece so it looks hand-thrown. */
+function confettiRain(): string {
+  const pieces = window.innerWidth < 700 ? 60 : 110;
+  return Array.from({ length: pieces }, (_, i) => {
+    const w = 6 + Math.random() * 7;
+    const style = [
+      `--x:${(Math.random() * 100).toFixed(1)}vw`,
+      `--sway:${Math.round((Math.random() - 0.5) * 160)}px`,
+      `--spin:${Math.round(360 + Math.random() * 900) * (i % 2 ? 1 : -1)}deg`,
+      `--d:${(Math.random() * 2.6).toFixed(2)}s`,
+      `--t:${(3.2 + Math.random() * 2.8).toFixed(2)}s`,
+      `--w:${w.toFixed(1)}px`,
+      `--h:${(i % 3 ? w * 0.45 : w).toFixed(1)}px`,
+      `--c:${cssColor(PALETTE[i % PALETTE.length])}`,
+    ].join(';');
+    return `<i class="${i % 3 ? '' : 'round'}" style="${style}"></i>`;
+  }).join('');
+}
+
 function renderStageMsg(r: RoomView): void {
   const final = r.state === 'final';
   el.stageMsg.hidden = !final;
@@ -486,6 +506,7 @@ el.stageMsg.addEventListener('click', (e) => {
   if ((e.target as HTMLElement).closest('#btnReset')) room.send({ t: 'reset' });
 });
 
+const GO = 'Bắt đầu!';
 /** Per-frame: countdown overlay, time left, start/stop signals to the game. */
 let lastCount = '';
 let stoppedKey = '';
@@ -496,7 +517,7 @@ function tick(): void {
   if (r && (r.state === 'countdown' || r.state === 'playing') && r.startAt !== null && r.endAt !== null) {
     const toGo = r.startAt - now;
     if (toGo > 0) count = String(Math.ceil(toGo / 1000));
-    else if (toGo > -800) count = 'Bắt đầu!';
+    else if (toGo > -800) count = GO;
     if (toGo <= 0 && frame.key) frame.start();
     if (now >= r.endAt && frame.key && stoppedKey !== frame.key) {
       stoppedKey = frame.key;
@@ -514,14 +535,28 @@ function tick(): void {
     el.countdown.hidden = !count;
     const spec = r && r.round >= 0 ? r.rounds[r.round] : null;
     el.countdown.innerHTML = count && spec
-      ? `<small>Màn ${r!.round + 1} · ${roundLabel(spec)}</small><span>${count}</span>${spec.game === 'runner' ? runnerGuide(isSurvival(r!)) : ''}`
+      ? count === GO
+        ? `<small>Màn ${r!.round + 1} · ${roundLabel(spec)}</small><span class="go">${count}</span>`
+        : `<small>Màn ${r!.round + 1} · ${roundLabel(spec)}</small><span>${count}</span>${spec.game === 'runner' ? runnerGuide(isSurvival(r!)) : ''}`
       : '';
   }
   requestAnimationFrame(tick);
 }
 
 // ---------------------------------------------------------------- wiring
+/** Confetti once per tournament result: later room updates (someone reconnecting) must not restart it. */
+function renderRain(r: RoomView | null): void {
+  const final = r?.state === 'final';
+  const key = final ? `${r.code}:${r.standings?.join(',')}` : '';
+  if (el.confettiRain.dataset.k !== key) {
+    el.confettiRain.dataset.k = key;
+    el.confettiRain.innerHTML = final ? confettiRain() : '';
+  }
+  el.confettiRain.hidden = !final;
+}
+
 function render(r: RoomView | null): void {
+  renderRain(r);
   el.home.hidden = !!r;
   el.lobby.hidden = r?.state !== 'lobby';
   el.arena.hidden = !r || r.state === 'lobby';

@@ -330,7 +330,7 @@ function render(now: number): void {
   ctx.restore();
 
   // Two parallax mountain ridges
-  for (const [k, par, fill, stroke] of [[0, 0.06, '#1d0b3d', '#a142ff'], [1, 0.14, '#140830', '#ff4fd8']] as const) {
+  for (const [k, par, fill, stroke] of [[0, 0.06, '#1a0a36', '#7d3acc'], [1, 0.14, '#12072b', '#b03a9e']] as const) {
     const step = 120 * s;
     const off = (dist * par * s) % step;
     const first = Math.floor((dist * par * s) / step);
@@ -346,7 +346,7 @@ function render(now: number): void {
     ctx.fillStyle = fill;
     ctx.fill();
     ctx.strokeStyle = stroke;
-    ctx.globalAlpha = 0.55;
+    ctx.globalAlpha = 0.4;
     ctx.lineWidth = 1.5;
     ctx.stroke();
     ctx.globalAlpha = 1;
@@ -409,63 +409,105 @@ function render(now: number): void {
       ctx.fill();
     }
 
-    // Obstacles: magenta energy pylons and cyan drones
+    const ellipse = (x: number, y: number, rx: number, ry: number) => {
+      ctx.beginPath();
+      ctx.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), 0, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    // Obstacles: warm hazard pylons that stand out from the purple sky, and cyan drones.
     for (const o of r.obstacles) {
       const x = sx(o.x);
       if (x > cw + 50 || x + o.w * s < -50) continue;
       const top = sy(o.y + o.h);
       const w = o.w * s;
       const h = o.h * s;
+      // A shadow on the floor shows where every obstacle stands.
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      ellipse(x + w / 2, sy(0) + 3 * s, w * 0.6, 4 * s);
       if (o.kind === DRONE) {
-        ctx.shadowColor = '#3ef0ff';
-        ctx.shadowBlur = 16;
-        ctx.fillStyle = '#123a5c';
-        ctx.strokeStyle = '#3ef0ff';
+        const spin = Math.abs(Math.sin(now / 35 + o.x));
+        ctx.strokeStyle = 'rgba(200, 255, 255, 0.85)';
         ctx.lineWidth = 2;
+        for (const rx of [x + w * 0.2, x + w * 0.8]) {
+          ctx.beginPath();
+          ctx.moveTo(rx, top + h * 0.32);
+          ctx.lineTo(rx, top + 3 * s);
+          ctx.moveTo(rx - 10 * s * spin, top + 3 * s);
+          ctx.lineTo(rx + 10 * s * spin, top + 3 * s);
+          ctx.stroke();
+        }
+        ctx.shadowColor = '#3ef0ff';
+        ctx.shadowBlur = 14;
+        ctx.fillStyle = '#0d2a40';
         ctx.beginPath();
-        ctx.roundRect(x, top + h * 0.25, w, h * 0.6, 6 * s);
+        ctx.roundRect(x, top + h * 0.3, w, h * 0.6, 8 * s);
         ctx.fill();
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(x - 4 * s, top + 2);
-        ctx.lineTo(x + w + 4 * s, top + 2);
-        ctx.stroke();
         ctx.shadowBlur = 0;
-        ctx.fillStyle = Math.floor(now / 250) % 2 ? '#ff2d55' : '#ffffff';
-        ctx.beginPath();
-        ctx.arc(x + w / 2, top + h * 0.55, 3 * s, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = '#7ff8ff';
+        ctx.stroke();
+        ctx.fillStyle = Math.floor(now / 250) % 2 ? '#ff2d55' : '#ffe23d';
+        ctx.shadowColor = ctx.fillStyle;
+        ctx.shadowBlur = 10;
+        ellipse(x + w / 2, top + h * 0.6, 4 * s, 4 * s);
+        ctx.shadowBlur = 0;
       } else {
-        const g = ctx.createLinearGradient(x, 0, x + w, 0);
-        g.addColorStop(0, '#9b1f8a');
-        g.addColorStop(0.5, '#ff4fd8');
-        g.addColorStop(1, '#9b1f8a');
-        ctx.shadowColor = '#ff4fd8';
+        const g = ctx.createLinearGradient(0, top, 0, top + h);
+        g.addColorStop(0, '#ffc23d');
+        g.addColorStop(0.5, '#ff7a1a');
+        g.addColorStop(1, '#ff2d55');
+        ctx.shadowColor = '#ff7a1a';
         ctx.shadowBlur = 18;
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.roundRect(x, top, w, h, [4 * s, 4 * s, 0, 0]);
+        ctx.roundRect(x, top, w, h, [5 * s, 5 * s, 1, 1]);
         ctx.fill();
         ctx.shadowBlur = 0;
-        ctx.fillStyle = '#ffd6f6';
-        ctx.fillRect(x + 2, top + 2, w - 4, 3 * s);
+        // Dark diagonal hazard stripes inside the pylon.
+        ctx.save();
+        ctx.clip();
+        ctx.fillStyle = 'rgba(25, 6, 30, 0.42)';
+        const band = 7 * s;
+        for (let yy = top - w; yy < top + h + w; yy += band * 2) {
+          ctx.beginPath();
+          ctx.moveTo(x, yy);
+          ctx.lineTo(x + w, yy - w * 0.6);
+          ctx.lineTo(x + w, yy - w * 0.6 + band);
+          ctx.lineTo(x, yy + band);
+          ctx.fill();
+        }
+        ctx.restore();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#fff1c2';
+        ctx.beginPath();
+        ctx.roundRect(x, top, w, h, [5 * s, 5 * s, 1, 1]);
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.shadowColor = '#ffffff';
+        ctx.shadowBlur = 10;
+        ctx.fillRect(x + 3, top + 2, w - 6, 3 * s);
+        ctx.shadowBlur = 0;
       }
     }
-    ctx.shadowBlur = 0;
 
-    // The runner: a neon bot with a visor; legs cycle while it runs
+    // The runner: a bright bot with a dark outline so it reads on any background; legs cycle while it runs.
     if (!r.dead || Math.floor(now / 120) % 2) {
       // Squash on landing, stretch while rising; the feet stay put.
       land *= 0.86;
       const stretch = r.vy > 2 ? 0.1 : 0;
       const ph = playerH(r) * s * (1 - 0.2 * land + stretch);
       const pw = PLAYER_W * s * (1 + 0.16 * land - stretch * 0.6);
-      const px = sx(r.dist + PLAYER_X) - pw / 2;
+      const cx = sx(r.dist + PLAYER_X);
+      const px = cx - pw / 2;
       const py = sy(r.y) - ph;
       if (!r.dead) {
         trail.push(r.y);
         if (trail.length > 10) trail.shift();
       }
+      // Shadow shrinks as the runner rises: it tells the height of the jump at a glance.
+      const lift = Math.max(0.25, 1 - r.y / 150);
+      ctx.fillStyle = `rgba(0, 0, 0, ${0.5 * lift})`;
+      ellipse(cx, sy(0) + 3 * s, pw * 0.65 * lift, 4.5 * s * lift);
       ctx.globalAlpha = r.dead ? 0.4 : 1;
       // Afterimages follow the path the runner took, fading out behind it.
       for (let k = 1; k <= 4; k++) {
@@ -475,26 +517,44 @@ function render(now: number): void {
         ctx.roundRect(px - k * 10 * s, sy(ty) - ph + 4 * s, pw * 0.8, ph - 8 * s, 6 * s);
         ctx.fill();
       }
+      const stride = r.y === 0 && !r.dead ? Math.floor(r.tick / 6) % 2 : 0;
+      ctx.fillStyle = '#0b0820';
+      ctx.fillRect(px + pw * 0.16, py + ph - 8 * s, pw * 0.26, (stride ? 8 : 5) * s);
+      ctx.fillRect(px + pw * 0.58, py + ph - 8 * s, pw * 0.26, (stride ? 5 : 8) * s);
+      // Antenna with a glowing tip.
+      ctx.strokeStyle = '#0b0820';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(px + pw * 0.32, py + 2 * s);
+      ctx.lineTo(px + pw * 0.2, py - 8 * s);
+      ctx.stroke();
+      ctx.fillStyle = '#ffe23d';
+      ctx.shadowColor = '#ffe23d';
+      ctx.shadowBlur = 10;
+      ellipse(px + pw * 0.2, py - 9 * s, 3.2 * s, 3.2 * s);
       const body = ctx.createLinearGradient(px, py, px, py + ph);
-      body.addColorStop(0, '#3ef0ff');
-      body.addColorStop(1, '#8a5cff');
+      body.addColorStop(0, '#f2feff');
+      body.addColorStop(0.45, '#5ff4ff');
+      body.addColorStop(1, '#7a6bff');
       ctx.shadowColor = '#3ef0ff';
-      ctx.shadowBlur = 16;
+      ctx.shadowBlur = 20;
       ctx.fillStyle = body;
       ctx.beginPath();
-      ctx.roundRect(px, py, pw, ph - 6 * s, 8 * s);
+      ctx.roundRect(px, py, pw, ph - 6 * s, 9 * s);
       ctx.fill();
       ctx.shadowBlur = 0;
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#0b0820';
+      ctx.stroke();
       ctx.fillStyle = '#0b0820';
       ctx.beginPath();
-      ctx.roundRect(px + pw * 0.35, py + 6 * s, pw * 0.58, 10 * s, 4 * s);
+      ctx.roundRect(px + pw * 0.3, py + 6 * s, pw * 0.64, 11 * s, 5 * s);
       ctx.fill();
       ctx.fillStyle = '#ff4fd8';
-      ctx.fillRect(px + pw * 0.45, py + 9 * s, pw * 0.4, 3 * s);
-      const stride = r.y === 0 && !r.dead ? Math.floor(r.tick / 6) % 2 : 0;
-      ctx.fillStyle = '#8a5cff';
-      ctx.fillRect(px + pw * 0.18, py + ph - 7 * s, pw * 0.22, (stride ? 7 : 4) * s);
-      ctx.fillRect(px + pw * 0.6, py + ph - 7 * s, pw * 0.22, (stride ? 4 : 7) * s);
+      ctx.shadowColor = '#ff4fd8';
+      ctx.shadowBlur = 8;
+      ctx.fillRect(px + pw * 0.42, py + 9.5 * s, pw * 0.44, 3.5 * s);
+      ctx.shadowBlur = 0;
       ctx.globalAlpha = 1;
     }
 
@@ -514,7 +574,7 @@ function render(now: number): void {
       const size = (p.size ?? 4) * Math.max(1, s);
       ctx.fillRect(sx(r.dist + p.x) - size / 2, sy(p.y) - size / 2, size, size);
     }
-    ctx.font = `800 ${Math.round(18 * Math.max(0.8, s))}px 'Plus Jakarta Sans', sans-serif`;
+    ctx.font = `800 ${Math.round(18 * Math.max(0.8, s))}px 'Be Vietnam Pro', sans-serif`;
     ctx.textAlign = 'center';
     for (let i = popups.length - 1; i >= 0; i--) {
       const p = popups[i];
