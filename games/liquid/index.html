@@ -13,22 +13,24 @@
 </head>
 <body>
   <div class="app">
-    <header class="hud">
-      <span class="clock-num" id="timer">00:00.0</span>
-      <span class="hud-fact"><b id="moves">0</b> nước</span>
-      <span class="hud-fact"><b id="progress">0/0</b> ống xong</span>
-    </header>
     <main class="bay">
       <div class="board" id="board"></div>
       <div class="gate" id="gate">
         <div class="gate-card"><h2 class="gate-title" id="gateTitle">Chuẩn bị…</h2></div>
+      </div>
+    </main>
+    <footer class="dock">
+      <div class="hud">
+        <span class="clock-num" id="timer">00:00.0</span>
+        <span class="hud-fact"><b id="moves">0</b> nước</span>
+        <span class="hud-fact"><b id="progress">0/0</b> ống</span>
       </div>
       <div class="controls">
         <button class="btn" id="btnUndo" title="Hoàn tác (Z)"><span class="ico">↶</span><span class="txt">Hoàn tác</span></button>
         <button class="btn" id="btnRestart" title="Chơi lại (R)"><span class="ico">⟲</span><span class="txt">Chơi lại</span></button>
         <button class="btn icon" id="btnSound" title="Âm thanh (M)" aria-label="Bật/tắt âm thanh">♪</button>
       </div>
-    </main>
+    </footer>
   </div>
 
   <script type="module" src="/games/liquid/main.ts"></script>

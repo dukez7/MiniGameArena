@@ -550,7 +550,28 @@ body.in-room .howto { display: none; }
 }
 
 /* ---------- arena embed ---------- */
-.hud { display: flex; justify-content: center; align-items: baseline; gap: 22px; }
-.hud .clock-num { font-size: 26px; }
-.hud-fact { color: var(--muted); font-size: 14px; }
-.hud-fact b { color: var(--text); font-variant-numeric: tabular-nums; }
+/* The arena owns the page chrome: the game is just the board plus one dock. */
+.app > .bay { flex: 1; }
+.gate { inset: 0; }
+.dock {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 10px 14px;
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+.hud { display: flex; align-items: baseline; gap: 18px; }
+.hud .clock-num { display: inline; font-size: 24px; }
+.hud-fact { color: var(--muted); font-size: 14px; white-space: nowrap; }
+.hud-fact b { color: var(--text); font-size: 16px; font-variant-numeric: tabular-nums; }
+.dock .controls { gap: 8px; flex-wrap: nowrap; }
+@media (max-width: 620px) {
+  .dock { justify-content: center; padding: 8px 10px; }
+  .hud .clock-num { font-size: 20px; }
+}
