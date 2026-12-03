@@ -1,13 +1,16 @@
-/** Nut colors by color id; chosen to stay distinguishable on a dark background. */
+/**
+ * Nut colors by color id: the arena's neon family, picked so no two read alike on a dark
+ * background and none matches the steel bolts.
+ */
 export const NUT_COLORS: readonly number[] = [
-  0xe5484d, // red
-  0xf76b15, // orange
-  0xffd60a, // yellow
-  0xa3e635, // lime
-  0x16a34a, // green
-  0x22d3ee, // cyan
-  0x2f6bff, // blue
-  0x8b5cf6, // violet
-  0xec4899, // pink
-  0xd4d4d8, // silver
+  0xff2d55, // red
+  0xff9a1f, // orange
+  0xffe23d, // yellow
+  0x1fd36b, // green
+  0x22e4ff, // cyan
+  0x3d6bff, // blue
+  0xa142ff, // purple
+  0xff4fd8, // pink
+  0x9a5b2e, // brown
+  0xf4f6ff, // white
 ];

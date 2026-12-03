@@ -46,7 +46,16 @@ const hitMaterial = new MeshBasicMaterial({ transparent: true, opacity: 0, depth
 function nutMaterial(color: number): MeshStandardMaterial {
   let m = nutMaterials.get(color);
   if (!m) {
-    m = new MeshStandardMaterial({ color: NUT_COLORS[color], metalness: 0.55, roughness: 0.3 });
+    // Saturated painted nuts with a faint glow.
+    m = new MeshStandardMaterial({
+      color: NUT_COLORS[color],
+      metalness: 0.2,
+      roughness: 0.4,
+      // The white room environment would bleach the paint; keep just a little of it for sheen.
+      envMapIntensity: 0.3,
+      emissive: NUT_COLORS[color],
+      emissiveIntensity: 0.08,
+    });
     nutMaterials.set(color, m);
   }
   return m;

@@ -1,5 +1,5 @@
 import {
-  ACESFilmicToneMapping,
+  NeutralToneMapping,
   Box3,
   DirectionalLight,
   HemisphereLight,
@@ -37,8 +37,9 @@ export class Stage {
     const r = new WebGLRenderer({ canvas, antialias: true, alpha: true });
     r.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     r.outputColorSpace = SRGBColorSpace;
-    r.toneMapping = ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.05;
+    r.toneMapping = NeutralToneMapping;
+    // Neutral keeps the nut colours saturated; ACES washed the brights to pastel.
+    r.toneMappingExposure = 0.95;
     r.shadowMap.enabled = true;
     r.shadowMap.type = PCFSoftShadowMap;
     this.renderer = r;

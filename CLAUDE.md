@@ -38,7 +38,8 @@ The games were copied from the CyberLiquidTubes and NutSort-ColorSorting repos; 
 - No Python; the Playwright MCP does not work (no Chrome). Use `playwright-core` with `channel: 'msedge'` from the session
   scratchpad. Run the built server on a spare port (`PORT=3456 node server/index.ts`), one `browser.newContext()` per player.
 - Open the arena with `?debug`: frames get `?debug` too. Liquid: `__clt.scene.onTap(i)` and `__clt.solve(state, cap)`;
-  wait while `__clt.scene.animating`. Nut: dispatch `pointerdown` on `__nut.stage.renderer.domElement` at `__nut.boltScreen(i)`;
-  synthetic taps can miss, so re-solve from `__nut.game.state` after each move.
+  wait while `__clt.scene.animating`. Nut: dispatch `pointerdown` on `__nut.stage.renderer.domElement` at `__nut.boltScreen(i)`,
+  moved up until `__nut.board.boltIndexAt(x, y, lifted) === i` (front rows cover back bolts). Solve once and re-solve
+  only after a missed tap: re-solving every move makes the DFS oscillate between two states.
 - The last finisher closes the round and the iframe is removed at once; don't await anything inside the frame after that tap.
 - Always check a 390×844 viewport too.
