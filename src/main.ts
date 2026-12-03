@@ -1,4 +1,5 @@
 import { DIFFS, GAMES, type DiffKey, type GameId } from '../games/registry.ts';
+import { cssColor, PALETTE } from '../games/liquid/render/palette.ts';
 import { GameFrame } from './frame.ts';
 import { LIMITS, type PlayerView, type RoomView, type RoundSpec } from './net/protocol.ts';
 import { RoomClient } from './net/room.ts';
@@ -32,7 +33,6 @@ const el = {
   rankingTitle: $('rankingTitle'),
   rankList: $<HTMLOListElement>('rankList'),
   rankingFoot: $('rankingFoot'),
-  btnReset: $<HTMLButtonElement>('btnReset'),
   toast: $('toast'),
 };
 
@@ -229,25 +229,71 @@ function statusOf(r: RoomView, p: PlayerView): string {
 }
 
 function renderRanking(r: RoomView): void {
-  const final = r.state === 'final' && r.standings;
-  const ids = final ? r.standings! : r.ranking;
-  el.rankingTitle.textContent = final ? 'Bảng xếp hạng chung cuộc' : `Bảng xếp hạng màn ${r.round + 1}`;
-  el.rankList.innerHTML = ids
+  el.rankingTitle.textContent = `Bảng xếp hạng màn ${r.round + 1}`;
+  el.rankList.innerHTML = r.ranking
     .map((id, i) => {
       const p = r.players.find((x) => x.id === id);
       if (!p) return '';
-      const out = !final && r.eliminated.includes(id);
-      const sub = final ? (p.out === null ? 'Vào chung kết' : `Bị loại ở màn ${p.out + 1}`) : statusOf(r, p);
-      return `<li class="${id === store.playerId ? 'me' : ''}${out ? ' out' : ''}${final && i === 0 ? ' champ' : ''}">
+      const out = r.eliminated.includes(id);
+      return `<li class="${id === store.playerId ? 'me' : ''}${out ? ' out' : ''}">
         <span class="rk">${i + 1}</span>
         <span class="nm">${escapeHtml(p.name)}${p.connected ? '' : ' <small>mất kết nối</small>'}</span>
-        <span class="st">${sub}${out ? '<small>bị loại</small>' : ''}</span>
+        <span class="st">${statusOf(r, p)}${out ? '<small>bị loại</small>' : ''}</span>
       </li>`;
     })
     .join('');
   el.rankingFoot.textContent =
-    r.state === 'playing' || r.state === 'countdown' ? 'Cập nhật trực tiếp.' : r.state === 'result' ? 'Người bị loại vẫn xem được đến hết giải.' : '';
-  el.btnReset.hidden = !(final && isHost(r));
+    r.state === 'playing' || r.state === 'countdown' ? 'Cập nhật trực tiếp.' : 'Người bị loại vẫn xem được đến hết giải.';
+}
+
+function avatar(name: string): string {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.codePointAt(0)!) >>> 0;
+  const initial = [...name.trim()][0]?.toUpperCase() ?? '?';
+  return `<span class="avatar" style="--a:${cssColor(PALETTE[h % PALETTE.length])}">${escapeHtml(initial)}</span>`;
+}
+
+/** Final-round result for finalists, elimination round for everyone else. */
+function finalLine(r: RoomView, p: PlayerView): { main: string; sub: string } {
+  if (p.out !== null) return { main: `Màn ${p.out + 1}`, sub: 'bị loại' };
+  if (p.finishedMs !== null) return { main: formatTime(p.finishedMs), sub: 'chung kết' };
+  return { main: `${r.total ? Math.round((p.done / r.total) * 100) : 0}%`, sub: 'chung kết, hết giờ' };
+}
+
+/** Final screen: podium for the top three (2nd, 1st, 3rd on screen), then the rest. */
+function finalCard(r: RoomView): string {
+  const ps = (r.standings ?? []).map((id) => r.players.find((p) => p.id === id)).filter((p): p is PlayerView => !!p);
+  const podium = [1, 0, 2]
+    .map((i) => {
+      const p = ps[i];
+      if (!p) return `<div class="pod pod-${i + 1} empty"><span class="medal">${i + 1}</span><span class="pn">Trống</span></div>`;
+      const l = finalLine(r, p);
+      return `<div class="pod pod-${i + 1}${p.id === store.playerId ? ' me' : ''}">
+        <span class="medal">${i + 1}</span>${avatar(p.name)}
+        <span class="pn">${escapeHtml(p.name)}</span>
+        <span class="pt">${l.main}</span><span class="pm">${l.sub}</span>
+      </div>`;
+    })
+    .join('');
+  const rest = ps
+    .slice(3)
+    .map((p, k) => {
+      const l = finalLine(r, p);
+      return `<li class="${p.id === store.playerId ? 'me' : ''}">
+        <span class="rk">#${k + 4}</span>${avatar(p.name)}<span class="nm">${escapeHtml(p.name)}</span>
+        <span class="tm">${l.main}<small>${l.sub}</small></span>
+      </li>`;
+    })
+    .join('');
+  const champ = ps[0] ? `Vô địch: <b>${escapeHtml(ps[0].name)}</b>` : '';
+  return `<div class="final-card">
+    <span class="pill">Giải đấu kết thúc</span>
+    <h2>Bảng xếp hạng chung cuộc</h2>
+    <p class="champ-line">${champ}</p>
+    <div class="podium">${podium}</div>
+    ${rest ? `<ol class="final-list">${rest}</ol>` : ''}
+    ${isHost(r) ? '<button class="btn primary" id="btnReset" type="button">Giải mới</button>' : '<p class="hint">Chờ chủ phòng mở giải mới.</p>'}
+  </div>`;
 }
 
 function renderArena(r: RoomView): void {
@@ -267,9 +313,10 @@ function renderArena(r: RoomView): void {
     if (frame.key !== key) frame.load(key, spec.game, spec.diff, r.seed);
   } else frame.destroy();
 
-  const showRank = !live || !inRace || self?.finishedMs !== null;
+  const showRank = r.state !== 'final' && (!live || !inRace || self?.finishedMs !== null);
   el.ranking.hidden = !showRank;
-  el.arena.classList.toggle('watching', !live || !inRace);
+  el.arena.classList.toggle('watching', r.state !== 'final' && (!live || !inRace));
+  el.arena.classList.toggle('final', r.state === 'final');
   if (showRank) renderRanking(r);
   renderStageMsg(r);
 }
@@ -277,10 +324,8 @@ function renderArena(r: RoomView): void {
 function renderStageMsg(r: RoomView): void {
   const self = me(r);
   let msg = '';
-  if (r.state === 'final') {
-    const champ = r.standings?.[0];
-    msg = champ ? `🏆 Vô địch: <b>${escapeHtml(playerName(r, champ))}</b>` : 'Giải đấu kết thúc';
-  } else if (r.state === 'result') {
+  if (r.state === 'final') msg = finalCard(r);
+  else if (r.state === 'result') {
     const outNames = r.eliminated.map((id) => escapeHtml(playerName(r, id)));
     const iOut = r.eliminated.includes(store.playerId);
     msg = `${iOut ? 'Bạn đã bị loại ở màn này.' : outNames.length ? `Bị loại: <b>${outNames.join(', ')}</b>` : 'Không ai bị loại.'}
@@ -292,7 +337,9 @@ function renderStageMsg(r: RoomView): void {
   el.stageMsg.innerHTML = msg;
 }
 
-el.btnReset.addEventListener('click', () => room.send({ t: 'reset' }));
+el.stageMsg.addEventListener('click', (e) => {
+  if ((e.target as HTMLElement).closest('#btnReset')) room.send({ t: 'reset' });
+});
 
 /** Per-frame: countdown overlay, time left, start/stop signals to the game. */
 let lastCount = '';
