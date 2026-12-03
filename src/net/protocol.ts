@@ -72,6 +72,8 @@ export type ServerMsg =
 
 export const LIMITS = {
   countdownMs: 5000,
+  /** Neon Runner: longer, so players can read the controls on the countdown screen. */
+  survivalCountdownMs: 10000,
   resultMs: 10000,
   minLimitSec: 30,
   maxLimitSec: 900,

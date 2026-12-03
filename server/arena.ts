@@ -202,7 +202,7 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
     const game = GAMES[spec.game];
     room.puzzle = game.kind === 'puzzle' ? game.create(spec.diff, room.seed) : null;
     room.state = 'countdown';
-    room.startAt = Date.now() + LIMITS.countdownMs;
+    room.startAt = Date.now() + (game.kind === 'survival' ? LIMITS.survivalCountdownMs : LIMITS.countdownMs);
     room.endAt = room.startAt + spec.limitSec * 1000;
     room.nextAt = null;
     room.eliminated = [];

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { solve as solveLiquid } from '../games/liquid/core/solver.ts';
 import { solve as solveNut } from '../games/nut/core/solver.ts';
 import { GAMES, type Move } from '../games/registry.ts';
-import type { RoomView, RoundSpec, ServerMsg } from '../src/net/protocol.ts';
+import { LIMITS, type RoomView, type RoundSpec, type ServerMsg } from '../src/net/protocol.ts';
 import { autoplay, createRun, TICK_MS } from '../games/runner/core/sim.ts';
 import { createArena } from './arena.ts';
 
@@ -174,6 +174,13 @@ describe('arena', () => {
       }
     };
     let host: (v: RoomView) => RoomView | undefined = () => undefined;
+
+    it('counts down longer so players can read the controls', () => {
+      const { host: h } = room(['A1', 'B2'], [runner()]);
+      h.send({ t: 'start' });
+      expect(h.view().startAt! - Date.now()).toBe(LIMITS.survivalCountdownMs);
+      expect(LIMITS.survivalCountdownMs).toBe(10_000);
+    });
 
     it('lets every survivor through with no quota and eliminates whoever fell', () => {
       const { ps, host: h } = room(['A1', 'B2', 'C3', 'D4', 'E5'], [runner(), runner(), runner()]);

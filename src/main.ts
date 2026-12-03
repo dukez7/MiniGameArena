@@ -107,6 +107,12 @@ const HOWTO: Record<GameId, string> = {
   runner: 'Chạm màn hình, Space hoặc ↑ để nhảy, giữ lâu để nhảy cao. Vuốt xuống hoặc ↓ để cúi né drone. Còn sống khi hết giờ là qua màn; ở chung kết, người trụ lại cuối cùng vô địch.',
 };
 /** Survival round (Neon Runner): ranked by who is still running, not by solving. */
+/** Controls shown on the runner's countdown screen. */
+const RUNNER_GUIDE = `<div class="cd-guide">
+  <div class="cd-key"><span><kbd>Space</kbd><kbd>↑</kbd><kbd>chạm</kbd><kbd class="ic">▲</kbd></span><b>Nhảy</b><em>giữ lâu để nhảy cao</em></div>
+  <div class="cd-key"><span><kbd>↓</kbd><kbd>vuốt xuống</kbd><kbd class="ic">▼</kbd></span><b>Cúi</b><em>né drone bay thấp</em></div>
+  <p>Né cột và drone, nhặt năng lượng. Ngã là hết lượt, không chơi lại.</p>
+</div>`;
 const isSurvival = (r: RoomView) => r.round >= 0 && GAMES[r.rounds[r.round].game].kind === 'survival';
 const roundLabel = (s: RoundSpec) => `${GAMES[s.game].label} · ${DIFFS[s.diff].label}`;
 
@@ -503,7 +509,9 @@ function tick(): void {
     lastCount = count;
     el.countdown.hidden = !count;
     const spec = r && r.round >= 0 ? r.rounds[r.round] : null;
-    el.countdown.innerHTML = count && spec ? `<small>Màn ${r!.round + 1} · ${roundLabel(spec)}</small><span>${count}</span>` : '';
+    el.countdown.innerHTML = count && spec
+      ? `<small>Màn ${r!.round + 1} · ${roundLabel(spec)}</small><span>${count}</span>${spec.game === 'runner' ? RUNNER_GUIDE : ''}`
+      : '';
   }
   requestAnimationFrame(tick);
 }

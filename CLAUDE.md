@@ -58,7 +58,7 @@ The games were copied from the CyberLiquidTubes and NutSort-ColorSorting repos; 
 - Puzzles are deterministic: `generateLevel(diff, seed)` in each `core/` must keep its hash input, or replays break.
 - Embed handshake: a game sends `arena:ready` once its listener is up; only then does the arena post `arena:load`
   (and `arena:start` if already due). Liquid's scene init is async, so posting on iframe `load` would lose messages.
-- Room states: lobby → countdown (5 s) → playing → result (10 s) → … → final → (host reset) → lobby. Only known
+- Room states: lobby → countdown (5 s; 10 s for survival, with a controls guide) → playing → result (10 s) → … → final → (host reset) → lobby. Only known
   players can rejoin after the lobby. Players who drop or leave mid-tournament keep their seat until reset.
 - Rule B: after each non-final round eliminate `max(timeouts, quota)` from the bottom, where quota spreads eliminations
   so the final has 3 players (2 if fewer than 4 started). Nobody finished → quota only. Always keep at least one.

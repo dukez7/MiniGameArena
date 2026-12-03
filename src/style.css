@@ -170,6 +170,13 @@ ol { margin: 0; padding: 0; list-style: none; }
 @keyframes confetti { 0% { opacity: 1; transform: translate(0, 0) rotate(0); } 100% { opacity: 0; transform: translate(var(--x), calc(var(--y) + 60px)) rotate(540deg); } }
 @media (prefers-reduced-motion: reduce) { .win-card, .win-pop { animation-duration: 0.01s; } .confetti { display: none; } }
 .countdown { position: fixed; inset: 0; z-index: 40; display: grid; place-content: center; justify-items: center; gap: 8px; background: rgba(13, 10, 36, 0.75); backdrop-filter: blur(12px); font-size: clamp(64px, 14vw, 150px); font-weight: 800; line-height: 1; }
+.cd-guide { display: grid; gap: 10px; margin-top: 18px; max-width: min(92vw, 520px); font-size: 15px; font-weight: 500; line-height: 1.35; }
+.cd-key { display: grid; grid-template-columns: minmax(0, 200px) 1fr; align-items: center; gap: 2px 14px; padding: 10px 14px; background: rgba(29, 24, 70, 0.85); border: 1px solid var(--line); border-radius: 14px; }
+.cd-key span { grid-row: span 2; display: flex; flex-wrap: wrap; gap: 4px; max-width: 210px; }
+.cd-key b { font-size: 18px; color: var(--accent, #3ef0ff); }
+.cd-key em { font-style: normal; color: var(--muted); font-size: 13px; }
+.cd-guide kbd { padding: 3px 8px; border: 1px solid var(--line); border-bottom-width: 3px; border-radius: 8px; background: var(--panel, #161236); font: 600 13px/1.2 var(--font); }
+.cd-guide p { margin: 2px 0 0; text-align: center; color: var(--muted); font-size: 14px; }
 .countdown small { font-size: clamp(16px, 2.2vw, 22px); font-weight: 600; color: var(--muted); }
 .ranking { overflow: auto; }
 .rank-list { display: flex; flex-direction: column; gap: 6px; }
