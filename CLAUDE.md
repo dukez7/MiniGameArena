@@ -36,6 +36,7 @@ The games were copied from the CyberLiquidTubes and NutSort-ColorSorting repos; 
 - `server/arena.ts`: `createArena(cleanName)` returns the hub. `beginRound` picks the seed and arms the countdown/end
   timers; `closeRound` ranks (`rules.ts`), eliminates and schedules the next round or `final`. If the host drops,
   `tidy` hands host to a connected player. An eliminated host stays host and can still `reset` at the final.
+  The host *leaving* (`leave`, any state) closes the room: everyone else gets `{t:'closed'}` and goes home.
 - Registry kinds: `puzzle` (liquid, nut: move lists replayed via `create`/`apply`/`doneCount`) and `survival` (runner:
   `progress`/`finish` carry an input log `[sessionTick, action]`; `finish` means "goal reached" or "I fell" in the
   final). `arena:load` carries `goal` (ticks, 0 = one life). The server judges runners
