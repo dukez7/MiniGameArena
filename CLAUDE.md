@@ -8,8 +8,10 @@ The games were copied from the CyberLiquidTubes and NutSort-ColorSorting repos; 
 ## Commands
 - `npm run dev`: Vite on :5173 plus API on :3000 (Vite proxies `/api`, including the WebSocket)
 - `npm test`: Vitest. Run it from PowerShell: under Git Bash (`/e/...` paths) Vitest fails with "reading 'config'".
-- `npm run e2e`: builds, then clicks Liquid Tubes' undo/restart in Edge (`PW_CHANNEL=chrome` to switch) and checks
-  the board fills the page. Run it after any layout change to a game page.
+- `npm run e2e` (~3 min, Edge; `PW_CHANNEL=chrome` to switch): builds, then `e2e/liquid-controls.mjs` (undo/restart
+  real clicks, board fills the page), `e2e/tournament.mjs` (3 players, one eliminated, podium) and `e2e/host-out.mjs`
+  (host eliminated, tournament continues, host resets). Shared setup and solvers: `e2e/arena.mjs`. Run after any
+  layout or flow change.
 - `npx tsc --noEmit`: typecheck (TypeScript 7; `erasableSyntaxOnly`, so no enums or parameter properties; imports end in `.ts`)
 - `npm run build && npm start`: production; Fastify serves `dist/` and the API on `PORT`.
 - Node 26 runs the server's `.ts` files directly (type stripping).
