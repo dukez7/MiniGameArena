@@ -263,7 +263,7 @@ function renderRanking(r: RoomView): void {
       const out = r.eliminated.includes(id);
       const pct = p.finishedMs !== null ? 100 : r.total ? Math.round((p.done / r.total) * 100) : 0;
       return `<li class="${id === store.playerId ? 'me' : ''}${out ? ' out' : ''}${p.finishedMs !== null ? ' done' : ''}" style="--p:${pct}%">
-        <span class="rk">${i + 1}</span>
+        <span class="rk">${i < 3 && p.finishedMs !== null ? medal(i + 1) : i + 1}</span>
         <span class="nm">${escapeHtml(p.name)}${id === store.playerId ? ' <small>bạn</small>' : ''}${p.connected ? '' : ' <small>mất kết nối</small>'}</span>
         <span class="st">${statusOf(r, p)}${out ? '<small class="bad">bị loại</small>' : ''}</span>
       </li>`;
@@ -274,6 +274,31 @@ function renderRanking(r: RoomView): void {
   // The phone strip shows only a few rows: keep the player's own row in view.
   el.rankList.querySelector('.me')?.scrollIntoView({ block: 'nearest' });
 }
+
+// Flat fills only: shared SVG gradient ids break when the first copy sits in a hidden element.
+const MEDAL = [
+  { rim: '#c98a00', face: '#ffd34d', shine: '#fff1b8' },
+  { rim: '#8e98ad', face: '#e3e8f2', shine: '#ffffff' },
+  { rim: '#9a4f22', face: '#ef9a5c', shine: '#ffd2ad' },
+];
+
+/** Gold, silver or bronze medal on a ribbon, with the place number. */
+function medal(place: number): string {
+  const c = MEDAL[place - 1];
+  return `<svg class="medal" viewBox="0 0 24 30" role="img" aria-label="Hạng ${place}">
+    <path d="M5 0h6l3 10-5 3z" fill="#3de8ff"/><path d="M19 0h-6l-3 10 5 3z" fill="#ff4fd8"/>
+    <circle cx="12" cy="20" r="9.5" fill="${c.rim}"/><circle cx="12" cy="20" r="7.5" fill="${c.face}"/>
+    <path d="M7 17a6 6 0 0 1 6-4.4" fill="none" stroke="${c.shine}" stroke-width="1.6" stroke-linecap="round"/>
+    <text x="12" y="23.6" text-anchor="middle" font-size="10" font-weight="800" fill="${c.rim}">${place}</text>
+  </svg>`;
+}
+
+const TROPHY = `<svg class="trophy" viewBox="0 0 64 64" aria-hidden="true">
+  <path d="M18 16h-7a2 2 0 0 0-2 2v3a11 11 0 0 0 10 11M46 16h7a2 2 0 0 1 2 2v3a11 11 0 0 1-10 11" fill="none" stroke="#e0a100" stroke-width="4" stroke-linecap="round"/>
+  <path d="M17 8h30v16a15 15 0 0 1-30 0z" fill="#ffc23d"/><path d="M22 12v11a10 10 0 0 0 5 8.5" fill="none" stroke="#fff1b8" stroke-width="3" stroke-linecap="round"/>
+  <path d="M28 38h8v9h-8z" fill="#e0a100"/><rect x="18" y="47" width="28" height="8" rx="3" fill="#ffc23d"/><rect x="22" y="55" width="20" height="4" rx="2" fill="#c98a00"/>
+  <path d="m32 13 2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.5-4.8 2.5.9-5.4-3.9-3.8 5.4-.8z" fill="#fff"/>
+</svg>`;
 
 function avatar(name: string): string {
   let h = 0;
@@ -299,10 +324,10 @@ function finalCard(r: RoomView): string {
     .map((i) => {
       if (i >= onPodium) return '<div class="pod-gap"></div>';
       const p = ps[i];
-      if (!p) return `<div class="pod pod-${i + 1} empty"><span class="medal">${i + 1}</span><span class="pn">Trống</span></div>`;
+      if (!p) return `<div class="pod pod-${i + 1} empty">${medal(i + 1)}<span class="pn">Trống</span></div>`;
       const l = finalLine(r, p);
       return `<div class="pod pod-${i + 1}${p.id === store.playerId ? ' me' : ''}${p.out !== null ? ' out' : ''}">
-        <span class="medal">${i + 1}</span>${avatar(p.name)}
+        ${medal(i + 1)}${avatar(p.name)}
         <span class="pn">${escapeHtml(p.name)}</span>
         <span class="pt">${l.main}</span><span class="pm">${l.sub}</span>
       </div>`;
@@ -326,6 +351,7 @@ function finalCard(r: RoomView): string {
     .join('');
   const champ = ps[0] ? `Vô địch: <b>${escapeHtml(ps[0].name)}</b>` : '';
   return `<div class="final-card">
+    ${TROPHY}
     <span class="pill">${r.finalists === null ? 'Giải đấu kết thúc' : `Top ${prizes} ăn giải`}</span>
     <h2>Bảng xếp hạng chung cuộc</h2>
     <p class="champ-line">${champ}</p>
