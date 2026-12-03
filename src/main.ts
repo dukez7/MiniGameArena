@@ -108,12 +108,12 @@ const HOWTO: Record<GameId, string> = {
 const roundLabel =(s: RoundSpec) => `${GAMES[s.game].label} · ${DIFFS[s.diff].label}`;
 
 // ---------------------------------------------------------------- home
-// A fresh suggestion on every load; an empty name field takes it as the player's name.
+// A fresh example name in the placeholder on every load (a hint only, never used as the name).
 const SUGGESTED_NAMES = ['Duke', 'DukeTheBot', 'Jvke', 'JuemiAnCut', 'Trốn Lì', 'ChoHoang', 'HồnLoàn'];
-el.nameInput.placeholder = SUGGESTED_NAMES[Math.floor(Math.random() * SUGGESTED_NAMES.length)];
+el.nameInput.placeholder = `VD: ${SUGGESTED_NAMES[Math.floor(Math.random() * SUGGESTED_NAMES.length)]}`;
 
 function readName(): string | null {
-  const name = (el.nameInput.value || el.nameInput.placeholder).replace(/\s+/g, ' ').trim();
+  const name = el.nameInput.value.replace(/\s+/g, ' ').trim();
   if (name.length < 2) {
     el.homeErr.textContent = 'Tên cần từ 2 đến 16 ký tự.';
     el.nameInput.focus();
