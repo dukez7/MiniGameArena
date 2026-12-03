@@ -67,7 +67,7 @@ The games were copied from the CyberLiquidTubes and NutSort-ColorSorting repos; 
   If the host picks N prize winners (`room.finalists`), the quota aims for N finalists and eliminations never go
   below N (timeouts included); the final card then shows a top N.
 - Runner rounds before the final (`room.goal` = `goalTicks(limit)`, 75% of the limit): reach the goal in one unbroken
-  run; after a fall the player may RESTART (the clock keeps going). Scored like a puzzle (`done` = longest run,
+  run (each orb in the run adds `ORB_BONUS` ticks); after a fall the player may RESTART (the clock keeps going). Scored like a puzzle (`done` = longest run,
   `total` = goal) under Rule B. A runner final is one life (`room.goal` 0, `rankSurvival`: alive by score, then
   fallen by survival time); it ends as soon as one runner is left, orb score breaks ties at the time limit.
 - `[hidden] { display: none !important; }` is required in every stylesheet because `.btn` sets `display`.

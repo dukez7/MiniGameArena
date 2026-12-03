@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advance, advanceSession, autoplay, createRun, createSession, goalTicks, JUMP, RELEASE, RESTART, TICK_MS, type Input } from './sim.ts';
+import { advance, advanceSession, autoplay, createRun, createSession, goalTicks, JUMP, ORB_BONUS, RELEASE, RESTART, TICK_MS, type Input } from './sim.ts';
 
 const ticks = (sec: number) => Math.round((sec * 1000) / TICK_MS);
 
@@ -63,10 +63,15 @@ describe('runner sim', () => {
       expect(goalTicks(60)).toBe(ticks(45));
     });
 
-    it('reaches the goal on a clean run and reports when', () => {
+    it('reaches the goal on a clean run, each orb taking ORB_BONUS ticks off the distance', () => {
       const s = createSession('easy', SEED, ticks(20));
       advanceSession(s, runFrom(0, ticks(30)), 0, ticks(60));
-      expect(s.doneAt).toBe(ticks(20));
+      // Same run without the goal: count the orbs it had collected when it got there.
+      const plain = createRun('easy', SEED);
+      advance(plain, runFrom(0, ticks(30)), 0, s.doneAt);
+      expect(plain.score).toBeGreaterThan(0);
+      expect(s.doneAt + plain.score * ORB_BONUS).toBeGreaterThanOrEqual(ticks(20));
+      expect(s.doneAt).toBeLessThan(ticks(20));
       expect(s.best).toBe(ticks(20));
     });
 
@@ -79,7 +84,10 @@ describe('runner sim', () => {
       const firstFall = s.best;
       expect(firstFall).toBeGreaterThan(0);
       advanceSession(s, log, idx, ticks(60));
-      expect(s.doneAt).toBe(ticks(32));
+      // The second run is the same clean run as above, 12 s later.
+      const clean = createSession('easy', SEED, ticks(20));
+      advanceSession(clean, runFrom(0, ticks(30)), 0, ticks(60));
+      expect(s.doneAt).toBe(clean.doneAt + ticks(12));
       expect(s.best).toBe(ticks(20));
     });
 
@@ -89,7 +97,8 @@ describe('runner sim', () => {
       const at = log.findIndex(([t]) => t > 60);
       log.splice(at, 0, [61, RESTART]);
       advanceSession(live, log, 0, ticks(60));
-      expect(live.doneAt).toBe(ticks(20));
+      expect(live.doneAt).toBeGreaterThan(0);
+      expect(live.best).toBe(ticks(20));
 
       const once = createSession('easy', SEED, 0);
       advanceSession(once, [[ticks(12), RESTART]], 0, ticks(30));

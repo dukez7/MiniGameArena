@@ -250,6 +250,10 @@ export const RESTART = 4;
 /** Share of the round's limit a single run must last to reach the goal. */
 const GOAL_SHARE = 0.75;
 export const goalTicks = (limitSec: number) => Math.round((limitSec * 1000 * GOAL_SHARE) / TICK_MS);
+/** Goal rounds: each orb collected in the current run counts as this many extra ticks of distance (1 s). */
+export const ORB_BONUS = 60;
+/** How far the current run is toward the goal, in ticks: time survived plus the orb bonus. */
+export const runProgress = (r: Run) => r.tick + r.score * ORB_BONUS;
 
 /**
  * The runs of one round. Input ticks count from the round's start (session ticks), so time lost to falls counts.
@@ -263,7 +267,7 @@ export interface Session {
   run: Run;
   /** Session ticks elapsed. */
   tick: number;
-  /** Longest run so far, in ticks. */
+  /** Best run so far (time plus orb bonus), in ticks; capped at the goal. */
   best: number;
   /** Session tick the goal was reached at, or -1. */
   doneAt: number;
@@ -285,8 +289,9 @@ export function stepSession(s: Session): void {
   s.tick++;
   if (s.run.dead) return;
   step(s.run);
-  s.best = Math.max(s.best, s.run.tick);
-  if (s.goal && !s.run.dead && s.run.tick >= s.goal) s.doneAt = s.tick;
+  const progress = s.goal ? Math.min(s.goal, runProgress(s.run)) : s.run.tick;
+  s.best = Math.max(s.best, progress);
+  if (s.goal && !s.run.dead && progress >= s.goal) s.doneAt = s.tick;
 }
 
 /** Steps `s` up to session tick `untilTick` applying inputs from `idx` on; returns the next input index. */

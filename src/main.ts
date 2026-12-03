@@ -108,7 +108,7 @@ const HOWTO: Record<GameId, string> = {
   runner: 'Chạm màn hình, Space hoặc ↑ để nhảy, giữ lâu để nhảy cao. Ctrl, ↓ hoặc vuốt xuống để cúi né drone. ',
 };
 /** Survival round (Neon Runner): ranked by who is still running, not by solving. */
-const RUNNER_GOAL = 'Chạy liền một mạch đủ quãng đường để về đích. Ngã thì chạy lại từ đầu (R hoặc Enter), đồng hồ vẫn chạy.';
+const RUNNER_GOAL = 'Chạy liền một mạch đủ quãng đường để về đích, mỗi năng lượng nhặt được cộng thêm 1 giây quãng đường. Ngã thì chạy lại từ đầu (R hoặc Enter), đồng hồ vẫn chạy.';
 const RUNNER_FINAL = 'Chung kết: một mạng, ngã là hết lượt. Người trụ lại cuối cùng vô địch.';
 /** Controls shown on the runner's countdown screen. */
 const runnerGuide = (final: boolean) => `<div class="cd-guide">

@@ -2,7 +2,7 @@
 import type { DiffKey } from '../liquid/core/types.ts';
 import { onHostMessage, sendToHost } from '../shared/embed.ts';
 import {
-  applySession, autopilot, createSession, DRONE, DUCK, JUMP, PLAYER_W, PLAYER_X, playerH, RELEASE, RESTART, sessionOver, STAND,
+  applySession, autopilot, createSession, ORB_BONUS, runProgress, DRONE, DUCK, JUMP, PLAYER_W, PLAYER_X, playerH, RELEASE, RESTART, sessionOver, STAND,
   stepSession, TICK_MS, VIEW_H, VIEW_W, type Input, type Run, type Session,
 } from './core/sim.ts';
 
@@ -132,7 +132,7 @@ function update(now: number): void {
     stepSession(ses);
     if (run.score > score) {
       burst(PLAYER_X + 10, run.y + 30, ['#ffe23d', '#fff4a8'], 14, 3);
-      popups.push({ x: PLAYER_X + 10, y: run.y + 64, life: 1 });
+      popups.push({ x: PLAYER_X + 10, y: run.y + 64, life: 1, text: ses.goal ? `+${ORB_BONUS / 60}s` : '+1' });
     }
     if (!wasDead && run.dead) crash();
     else if (!run.dead) {
@@ -207,7 +207,7 @@ ui.restart.addEventListener('click', () => press(RESTART));
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; color: string; size?: number; }
 const fx: Particle[] = [];
 /** Floating "+1" over collected orbs (x relative to the player like particles). */
-const popups: { x: number; y: number; life: number }[] = [];
+const popups: { x: number; y: number; life: number; text: string }[] = [];
 /** Recent heights of the runner, newest last, for the afterimage trail. */
 const trail: number[] = [];
 let shake = 0;
@@ -588,7 +588,7 @@ function render(now: number): void {
       ctx.fillStyle = '#ffe23d';
       ctx.shadowColor = '#ffe23d';
       ctx.shadowBlur = 10;
-      ctx.fillText('+1', sx(r.dist + p.x), sy(p.y));
+      ctx.fillText(p.text, sx(r.dist + p.x), sy(p.y));
     }
     ctx.shadowBlur = 0;
     ctx.globalAlpha = 1;
@@ -603,7 +603,7 @@ function render(now: number): void {
     ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
     ctx.fillRect(12, 12, (w * ses.best) / ses.goal, 6);
     ctx.fillStyle = '#3ef0ff';
-    ctx.fillRect(12, 12, (w * Math.min(run.tick, ses.goal)) / ses.goal, 6);
+    ctx.fillRect(12, 12, (w * Math.min(runProgress(run), ses.goal)) / ses.goal, 6);
   }
 
   if (flash > 0.02) {
@@ -619,7 +619,7 @@ function frame(now: number): void {
     const ms = started ? (run.dead ? run.deadTick : run.tick) * TICK_MS : 0;
     ui.timer.textContent = formatTime(ms);
     ui.score.textContent = String(run.score);
-    if (ses?.goal) ui.goal.textContent = `${Math.min(100, Math.floor((run.tick / ses.goal) * 100))}%`;
+    if (ses?.goal) ui.goal.textContent = `${Math.min(100, Math.floor((runProgress(run) / ses.goal) * 100))}%`;
   }
   render(now);
   requestAnimationFrame(frame);

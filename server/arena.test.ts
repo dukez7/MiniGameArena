@@ -182,7 +182,7 @@ describe('arena', () => {
       expect(LIMITS.survivalCountdownMs).toBe(10_000);
     });
 
-    it('before the final, is a race to one unbroken run of 75% of the limit, with restarts after a fall', () => {
+    it('before the final, is a race to one unbroken run of 75% of the limit (orbs shorten it), with restarts after a fall', () => {
       const { ps, host: h } = room(['A1', 'B2', 'C3', 'D4', 'E5'], [runner(), runner(), runner()]);
       host = () => h.view();
       h.send({ t: 'start' });
@@ -198,8 +198,9 @@ describe('arena', () => {
       const r = h.view();
       expect(r.state).toBe('result');
       const pl = (i: number) => r.players.find((p) => p.id === ps[i].id)!;
-      expect(pl(0).finishedMs).toBeCloseTo(45_000, -1);
-      expect(pl(2).finishedMs).toBeCloseTo(55_000, -1);
+      // Orbs shorten the distance, so a clean run gets there before 45 s; C3 is exactly the 10 s it lost behind.
+      expect(pl(0).finishedMs).toBeLessThan(45_000);
+      expect(pl(2).finishedMs! - pl(0).finishedMs!).toBeCloseTo(10_000, -1);
       expect(pl(3).finishedMs).toBeNull();
       expect(pl(3).done).toBeGreaterThan(pl(4).done);
       expect(r.ranking.slice(2)).toEqual([ps[2].id, ps[3].id, ps[4].id]);
