@@ -7,7 +7,8 @@
     "dev": "concurrently -k -n web,api -c cyan,magenta \"vite\" \"node --watch server/index.ts\"",
     "build": "tsc --noEmit && vite build",
     "start": "node server/index.ts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "e2e": "vite build && node e2e/liquid-controls.mjs"
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",
@@ -22,6 +23,7 @@
     "@types/three": "^0.187.0",
     "@types/ws": "^8.18.2",
     "concurrently": "^10.1.0",
+    "playwright-core": "^1.65.2",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"
