@@ -104,13 +104,13 @@ const isHost = (r: RoomView) => r.hostId === store.playerId;
 const HOWTO: Record<GameId, string> = {
   liquid: 'Chạm một ống để nhấc lên, chạm ống khác để rót. Chỉ rót lên lớp cùng màu hoặc vào ống trống. Gom mỗi màu vào một ống.',
   nut: 'Chạm một bu lông để nhấc đai ốc trên cùng, chạm bu lông khác để thả. Chỉ thả lên đai ốc cùng màu hoặc bu lông trống. Gom mỗi màu vào một bu lông.',
-  runner: 'Chạm màn hình, Space hoặc ↑ để nhảy, giữ lâu để nhảy cao. Vuốt xuống hoặc ↓ để cúi né drone. Còn sống khi hết giờ là qua màn; ở chung kết, người trụ lại cuối cùng vô địch.',
+  runner: 'Chạm màn hình, Space hoặc ↑ để nhảy, giữ lâu để nhảy cao. Ctrl, ↓ hoặc vuốt xuống để cúi né drone. Còn sống khi hết giờ là qua màn; ở chung kết, người trụ lại cuối cùng vô địch.',
 };
 /** Survival round (Neon Runner): ranked by who is still running, not by solving. */
 /** Controls shown on the runner's countdown screen. */
 const RUNNER_GUIDE = `<div class="cd-guide">
   <div class="cd-key"><span><kbd>Space</kbd><kbd>↑</kbd><kbd>chạm</kbd><kbd class="ic">▲</kbd></span><b>Nhảy</b><em>giữ lâu để nhảy cao</em></div>
-  <div class="cd-key"><span><kbd>↓</kbd><kbd>vuốt xuống</kbd><kbd class="ic">▼</kbd></span><b>Cúi</b><em>né drone bay thấp</em></div>
+  <div class="cd-key"><span><kbd>Ctrl</kbd><kbd>↓</kbd><kbd>vuốt xuống</kbd><kbd class="ic">▼</kbd></span><b>Cúi</b><em>né drone bay thấp</em></div>
   <p>Né cột và drone, nhặt năng lượng. Ngã là hết lượt, không chơi lại.</p>
 </div>`;
 const isSurvival = (r: RoomView) => r.round >= 0 && GAMES[r.rounds[r.round].game].kind === 'survival';

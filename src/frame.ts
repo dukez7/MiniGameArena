@@ -27,6 +27,15 @@ export class GameFrame {
         if (this.wantStart) this.post({ type: 'arena:start' });
       } else this.onMsg(m);
     });
+    // Keys pressed while the arena page has focus (after a click outside the game) still reach the game.
+    const forward = (e: KeyboardEvent) => {
+      const w = this.frame?.contentWindow;
+      if (!w || (e.target as HTMLElement).closest?.('input, select, textarea')) return;
+      const copy = new KeyboardEvent(e.type, { code: e.code, key: e.key, repeat: e.repeat, ctrlKey: e.ctrlKey, cancelable: true });
+      if (!w.dispatchEvent(copy)) e.preventDefault();
+    };
+    window.addEventListener('keydown', forward);
+    window.addEventListener('keyup', forward);
   }
 
   load(key: string, game: GameId, diff: DiffKey, seed: number): void {
@@ -44,6 +53,7 @@ export class GameFrame {
   start(): void {
     if (this.wantStart) return;
     this.wantStart = true;
+    this.frame?.contentWindow?.focus();
     if (this.ready) this.post({ type: 'arena:start' });
   }
 

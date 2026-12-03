@@ -107,7 +107,7 @@ function update(now: number): void {
 
 // ---------------------------------------------------------------- input
 const KEYS_JUMP = new Set(['Space', 'ArrowUp', 'KeyW']);
-const KEYS_DUCK = new Set(['ArrowDown', 'KeyS']);
+const KEYS_DUCK = new Set(['ControlLeft', 'ControlRight', 'ArrowDown', 'KeyS']);
 window.addEventListener('keydown', (e) => {
   if (KEYS_JUMP.has(e.code)) press(JUMP);
   else if (KEYS_DUCK.has(e.code)) press(DUCK);
