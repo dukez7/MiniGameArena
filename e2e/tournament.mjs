@@ -7,8 +7,12 @@ await withTournament(process.env.E2E_PORT ?? '3458', async ({ host, bob, cat }) 
   await gameFrame(cat);
   log('round 1 moves', await Promise.all([solveLiquid(fh), solveLiquid(fb, 1500)]));
   await host.waitForSelector('#ranking:not([hidden]) .rank-list li', { timeout: 10000 });
-  await host.waitForFunction(() => document.querySelector('#banner')?.textContent.includes('Bị loại'), null, { timeout: 70000 });
-  assert.match(await cat.textContent('#banner'), /Bạn đã bị loại/);
+  // Cat still races, so the finished card waits on the others and shows the host's rank.
+  await host.waitForSelector('#winCard:not([hidden])');
+  assert.match(await host.textContent('#winCard'), /Hoàn thành![\s\S]*Đang chờ 1 người/);
+  await cat.waitForFunction(() => document.querySelector('#banner')?.textContent.includes('Bạn đã bị loại'), null, { timeout: 70000 });
+  assert.match(await host.textContent('#banner'), /Bạn đi tiếp/);
+  assert.equal(await host.isVisible('#winCard'), false, 'finished card outlives the round');
 
   const [fh2, fb2] = [await gameFrame(host), await gameFrame(bob)];
   assert.equal(await cat.$('iframe.game-frame'), null, 'eliminated player still has a game frame');

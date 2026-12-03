@@ -18,9 +18,6 @@ const ui = {
   undo: $<HTMLButtonElement>('btn-undo'),
   restart: $<HTMLButtonElement>('btn-restart'),
   gate: $<HTMLDivElement>('gate'),
-  win: $<HTMLDivElement>('win'),
-  winTime: $<HTMLElement>('win-time'),
-  winMoves: $<HTMLElement>('win-moves'),
 };
 
 const stage = new Stage($<HTMLCanvasElement>('stage'));
@@ -32,7 +29,6 @@ stage.onResize = () => {
 };
 
 let game: Game | null = null;
-let winTimer = 0;
 /** Set by the arena when time is up or the round closed; blocks all input. */
 let stopped = false;
 
@@ -65,14 +61,12 @@ function reportProgress(): void {
 
 function load(diff: DiffKey, seed: number): void {
   animator.finish();
-  clearTimeout(winTimer);
   stopped = false;
   game = new Game(generateLevel(diff, seed));
   board.build(game.state, game.cap);
   board.setNutsVisible(false);
   board.setSelected(null);
   ui.gate.hidden = false;
-  ui.win.hidden = true;
   refreshButtons();
 }
 
@@ -108,13 +102,10 @@ function show(r: TapResult): void {
   refreshButtons();
 }
 
+// The arena shows the finished card (rank, time) over the board.
 function onWin(): void {
   if (!game) return;
-  const elapsedMs = game.elapsedMs();
   sendToHost({ type: 'arena:finish', moves: game.moves() });
-  ui.winTime.textContent = formatTime(elapsedMs);
-  ui.winMoves.textContent = String(game.history.length);
-  winTimer = window.setTimeout(() => (ui.win.hidden = false), 850);
 }
 
 function undo(): void {

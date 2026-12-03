@@ -30,6 +30,7 @@ const el = {
   finishedCount: $('finishedCount'),
   stage: $('stage'),
   stageMsg: $('stageMsg'),
+  winCard: $('winCard'),
   countdown: $('countdown'),
   ranking: $('ranking'),
   rankingTitle: $('rankingTitle'),
@@ -95,7 +96,6 @@ const frame = new GameFrame(el.stage, (m) => {
 
 const me = (r: RoomView) => r.players.find((p) => p.id === store.playerId);
 const isHost = (r: RoomView) => r.hostId === store.playerId;
-const playerName = (r: RoomView, id: string) => r.players.find((p) => p.id === id)?.name ?? '?';
 const roundLabel = (s: RoundSpec) => `${GAMES[s.game].label} · ${DIFFS[s.diff].label}`;
 
 // ---------------------------------------------------------------- home
@@ -328,6 +328,34 @@ function renderArena(r: RoomView): void {
   el.arena.classList.toggle('final', r.state === 'final');
   if (showRank) renderRanking(r);
   renderStageMsg(r);
+  renderWinCard(r, live && inRace && self!.finishedMs !== null ? self! : null, racers);
+}
+
+/** "Finished" card over this player's board while the others still race; built once per round so it animates once. */
+function renderWinCard(r: RoomView, self: PlayerView | null, racers: PlayerView[]): void {
+  el.winCard.hidden = !self;
+  if (!self) {
+    el.winCard.dataset.k = '';
+    return;
+  }
+  if (el.winCard.dataset.k !== frame.key) {
+    el.winCard.dataset.k = frame.key;
+    const confetti = Array.from({ length: 18 }, (_, i) => {
+      const a = (i / 18) * Math.PI * 2;
+      const d = 110 + (i % 3) * 40;
+      return `<i style="--x:${Math.round(Math.cos(a) * d)}px;--y:${Math.round(Math.sin(a) * d)}px;--c:${cssColor(PALETTE[i % PALETTE.length])}"></i>`;
+    }).join('');
+    el.winCard.innerHTML = `<div class="win-pop">
+      <div class="confetti" aria-hidden="true">${confetti}</div>
+      <span class="win-rank" id="winRank"></span>
+      <h2>Hoàn thành!</h2>
+      <p class="win-time">${formatTime(self.finishedMs!)}</p>
+      <p class="win-wait" id="winWait"></p>
+    </div>`;
+  }
+  const left = racers.filter((p) => p.finishedMs === null && !p.timedOut).length;
+  $('winRank').textContent = `Hạng ${r.ranking.indexOf(self.id) + 1}/${racers.length}`;
+  $('winWait').textContent = left ? `Đang chờ ${left} người chơi khác…` : 'Đang tổng kết màn…';
 }
 
 function renderStageMsg(r: RoomView): void {
@@ -335,20 +363,15 @@ function renderStageMsg(r: RoomView): void {
   el.stageMsg.hidden = !final;
   el.stageMsg.innerHTML = final ? finalCard(r) : '';
 
-  // Short status line on top of the centered ranking while this player only watches.
+  // Short line about this player only: who else is out is already marked in the ranking below.
   const self = me(r);
+  const sub = r.state === 'result' ? '<span id="nextIn"></span>' : '<span>Theo dõi đến khi có nhà vô địch</span>';
   let tone = '';
   let msg = '';
-  if (r.state === 'result') {
-    const outNames = r.eliminated.map((id) => escapeHtml(playerName(r, id)));
-    const iOut = r.eliminated.includes(store.playerId);
-    tone = iOut ? 'bad' : '';
-    msg = `<b>${iOut ? 'Bạn đã bị loại' : outNames.length ? `Bị loại: ${outNames.join(', ')}` : 'Không ai bị loại'}</b>
-      <span id="nextIn"></span>`;
-  } else if (!final && self && self.out !== null) {
+  if (!final && self && self.out !== null) {
     tone = 'bad';
-    msg = `<b>Bạn đã bị loại ở màn ${self.out + 1}</b><span>Theo dõi đến khi có nhà vô địch</span>`;
-  }
+    msg = `<b>${self.out === r.round ? 'Bạn đã bị loại' : `Bạn đã bị loại ở màn ${self.out + 1}`}</b>${sub}`;
+  } else if (r.state === 'result') msg = `<b>Bạn đi tiếp</b>${sub}`;
   el.banner.hidden = !msg;
   el.banner.className = `banner ${tone}`;
   el.banner.innerHTML = msg;
