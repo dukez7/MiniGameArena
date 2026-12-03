@@ -548,3 +548,9 @@ body.in-room .howto { display: none; }
   .pod-1 .avatar { width: 46px; height: 46px; }
   .pod .pt { font-size: 15px; }
 }
+
+/* ---------- arena embed ---------- */
+.hud { display: flex; justify-content: center; align-items: baseline; gap: 22px; }
+.hud .clock-num { font-size: 26px; }
+.hud-fact { color: var(--muted); font-size: 14px; }
+.hud-fact b { color: var(--text); font-variant-numeric: tabular-nums; }

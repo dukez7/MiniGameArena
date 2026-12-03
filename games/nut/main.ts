@@ -71,7 +71,6 @@ function load(diff: DiffKey, seed: number): void {
   ui.gate.hidden = false;
   ui.win.hidden = true;
   refreshButtons();
-  sendToHost({ type: 'arena:ready' });
 }
 
 function start(): void {
@@ -170,6 +169,8 @@ const tick = () => {
 };
 
 tick();
+// The listener is registered above, so the arena may now send the puzzle.
+sendToHost({ type: 'arena:ready' });
 
 if (debug) {
   const hook = {
