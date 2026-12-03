@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Nut Sort</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/games/nut/style.css" />
+</head>
+<body>
+  <header class="hud">
+    <div class="seg" id="diffs" role="radiogroup" aria-label="Độ khó"></div>
+    <div class="timer" id="timer" aria-live="off">00:00.0</div>
+    <div class="actions">
+      <button class="btn" id="btn-undo" type="button">Hoàn tác</button>
+      <button class="btn" id="btn-restart" type="button">Chơi lại</button>
+      <button class="btn" id="btn-new" type="button">Màn mới</button>
+    </div>
+  </header>
+
+  <main class="board">
+    <canvas id="stage"></canvas>
+    <div class="overlay" id="gate">
+      <button class="btn btn-primary btn-lg" id="btn-start" type="button">Bắt đầu chơi</button>
+      <p class="gate-wait" id="gate-wait" hidden>Chờ chủ phòng bắt đầu…</p>
+    </div>
+    <div class="overlay" id="win" hidden>
+      <div class="card">
+        <h2>Hoàn thành!</h2>
+        <dl class="stats">
+          <div><dt>Thời gian</dt><dd id="win-time">00:00.0</dd></div>
+          <div><dt>Số lượt</dt><dd id="win-moves">0</dd></div>
+        </dl>
+        <button class="btn btn-primary" id="btn-win-new" type="button">Màn mới</button>
+      </div>
+    </div>
+  </main>
+
+  <script type="module" src="/games/nut/main.ts"></script>
+</body>
+</html>
