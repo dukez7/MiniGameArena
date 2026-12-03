@@ -1,0 +1,66 @@
+// Bots that join a live room and play every round they are alive in.
+// Usage: node e2e/bots.mjs <base url> <room code> [count] [name prefix]; how long runner bots last: e2e/bots-tune.json.
+import { chromium } from 'playwright-core';
+import { readFileSync } from 'node:fs';
+// Re-read every round, so how long bots last can change while they sit in a running tournament.
+const tune = () => JSON.parse(readFileSync(new URL('./bots-tune.json', import.meta.url), 'utf8'));
+import { playRunner, solveLiquid, solveNut } from './arena.mjs';
+
+const [base, code, count = '3', prefix = ''] = process.argv.slice(2);
+const names = prefix ? Array.from({ length: Number(count) }, (_, i) => `${prefix} ${i + 1}`) : ['Bot An', 'Bot Bình', 'Bot Chi', 'Bot Dũng', 'Bot Giang', 'Bot Hà', 'Bot Khoa', 'Bot Lan', 'Bot Minh', 'Bot Nga'].slice(0, Number(count));
+const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
+const browser = await chromium.launch({ channel: 'msedge' });
+
+async function bot(name, i) {
+  // Dev tunnels show an anti-phishing page to browsers unless this header is sent.
+  const ctx = await browser.newContext({ extraHTTPHeaders: { 'X-Tunnel-Skip-AntiPhishing-Page': 'true' } });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => log(name, 'pageerror', e.message));
+  await page.goto(`${base}/?room=${code}&debug`);
+  await page.fill('#nameInput', name);
+  await page.fill('#codeInput', code);
+  await page.click('#joinForm button[type=submit]');
+  await page.waitForSelector('#lobby:not([hidden])', { timeout: 60000 });
+  log(name, 'joined room', code);
+  for (;;) {
+    const h = await page.waitForSelector('iframe.game-frame', { timeout: 0 });
+    const src = await h.getAttribute('src');
+    const frame = await h.contentFrame();
+    // Think for 15-50% of the round's clock so bots finish inside short limits too.
+    const [m, s] = ((await page.textContent('#timeLeft')) ?? '').split(':').map(Number);
+    const limit = Number.isFinite(m) && Number.isFinite(s) && m * 60 + s > 0 ? (m * 60 + s) * 1000 : 30000;
+    const delay = limit * (0.15 + Math.random() * 0.3 + i * 0.02);
+    log(name, 'round started', src, `thinking ${(delay / 1000).toFixed(0)}s`);
+    if (src.includes('/runner')) {
+      // Final (one life): about a third survive, the rest stop steering at a random time.
+      // Goal rounds: each try steers for a random while; after a fall the bot restarts like a person would.
+      await frame.evaluate(async ([limit, t]) => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        while (!window.__runner?.started) await wait(50);
+        const h = window.__runner;
+        if (!h.session.goal) return h.auto(Math.random() < t.finalSurvive ? Infinity : limit * (t.finalStop[0] + Math.random() * (t.finalStop[1] - t.finalStop[0])));
+        const goalMs = (h.session.goal * 1000) / 60;
+        for (;;) {
+          h.auto(goalMs * (t.goalTry[0] + Math.random() * (t.goalTry[1] - t.goalTry[0])));
+          while (!h.run.dead && h.session.doneAt < 0) await wait(100);
+          if (h.session.doneAt >= 0) return;
+          await wait(700 + Math.random() * 1500);
+          h.press(4);
+        }
+      }, [limit, tune()]).catch((e) => log(name, 'runner:', e.message.split('\n')[0]));
+      await page.waitForFunction(() => !document.querySelector('iframe.game-frame'), null, { timeout: 0 }).catch(() => {});
+      continue;
+    }
+    try {
+      const n = await (src.includes('/nut') ? solveNut(frame, delay) : solveLiquid(frame, delay));
+      log(name, 'solved in', n, 'moves');
+    } catch (e) {
+      log(name, 'round ended before solving:', e.message.split('\n')[0]);
+    }
+    await h.waitForElementState('hidden').catch(() => {});
+    await page.waitForFunction(() => !document.querySelector('iframe.game-frame'), null, { timeout: 0 }).catch(() => {});
+  }
+}
+
+await Promise.all(names.map((n, i) => bot(n, i).catch((e) => log(n, 'stopped:', e.message.split('\n')[0]))));
+await browser.close();
