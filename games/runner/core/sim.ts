@@ -242,3 +242,56 @@ export function autoplay(r: Run, untilTick: number, log: Input[] = []): Input[] 
   }
   return log;
 }
+
+// ---------------------------------------------------------------- session: one player's whole round
+export const RESTART = 4;
+/** Share of the round's limit a single run must last to reach the goal. */
+const GOAL_SHARE = 0.75;
+export const goalTicks = (limitSec: number) => Math.round((limitSec * 1000 * GOAL_SHARE) / TICK_MS);
+
+/**
+ * The runs of one round. Input ticks count from the round's start (session ticks), so time lost to falls counts.
+ * With a goal, a fallen runner may RESTART on the same course and is done once a run lasts `goal` ticks.
+ * Without one (the final) there is a single life: the session ends with the run.
+ */
+export interface Session {
+  diff: DiffKey;
+  seed: number;
+  goal: number;
+  run: Run;
+  /** Session ticks elapsed. */
+  tick: number;
+  /** Longest run so far, in ticks. */
+  best: number;
+  /** Session tick the goal was reached at, or -1. */
+  doneAt: number;
+}
+
+export const createSession = (diff: DiffKey, seed: number, goal: number): Session =>
+  ({ diff, seed, goal, run: createRun(diff, seed), tick: 0, best: 0, doneAt: -1 });
+
+/** True once nothing can change any more: goal reached, or the single life lost. */
+export const sessionOver = (s: Session) => s.doneAt >= 0 || (!s.goal && s.run.dead);
+
+export function applySession(s: Session, action: number): void {
+  if (action !== RESTART) applyInput(s.run, action);
+  else if (s.goal && s.run.dead && s.doneAt < 0) s.run = createRun(s.diff, s.seed);
+}
+
+export function stepSession(s: Session): void {
+  if (sessionOver(s)) return;
+  s.tick++;
+  if (s.run.dead) return;
+  step(s.run);
+  s.best = Math.max(s.best, s.run.tick);
+  if (s.goal && !s.run.dead && s.run.tick >= s.goal) s.doneAt = s.tick;
+}
+
+/** Steps `s` up to session tick `untilTick` applying inputs from `idx` on; returns the next input index. */
+export function advanceSession(s: Session, inputs: readonly Input[], idx: number, untilTick: number): number {
+  while (!sessionOver(s) && s.tick < untilTick) {
+    while (idx < inputs.length && inputs[idx][0] <= s.tick) applySession(s, inputs[idx++][1]);
+    stepSession(s);
+  }
+  return idx;
+}

@@ -2,8 +2,8 @@
 import type { DiffKey } from '../liquid/core/types.ts';
 import { onHostMessage, sendToHost } from '../shared/embed.ts';
 import {
-  applyInput, autopilot, createRun, DRONE, DUCK, JUMP, PLAYER_W, PLAYER_X, playerH, RELEASE, STAND, step, TICK_MS, VIEW_H, VIEW_W,
-  type Input, type Run,
+  applySession, autopilot, createSession, DRONE, DUCK, JUMP, PLAYER_W, PLAYER_X, playerH, RELEASE, RESTART, sessionOver, STAND,
+  stepSession, TICK_MS, VIEW_H, VIEW_W, type Input, type Run, type Session,
 } from './core/sim.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -15,9 +15,16 @@ const ui = {
   score: $('score'),
   jump: $<HTMLButtonElement>('btnJump'),
   duck: $<HTMLButtonElement>('btnDuck'),
+  goalFact: $('goalFact'),
+  scoreFact: $('scoreFact'),
+  goal: $('goal'),
+  restartBox: $('restartBox'),
+  restart: $<HTMLButtonElement>('btnRestart'),
 };
 const ctx = ui.canvas.getContext('2d')!;
 
+let ses: Session | null = null;
+/** The current run of the session (a new one after each restart). */
 let run: Run | null = null;
 let inputs: Input[] = [];
 let startedAt = 0;
@@ -37,14 +44,21 @@ function formatTime(ms: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${tenths % 10}`;
 }
 
-function load(diff: DiffKey, seed: number): void {
-  run = createRun(diff, seed);
+function load(diff: DiffKey, seed: number, goal: number): void {
+  ses = createSession(diff, seed, goal);
+  run = ses.run;
+  ui.goalFact.hidden = !goal;
+  // Orbs only break ties in the one-life final.
+  ui.scoreFact.hidden = !!goal;
+  ui.restartBox.hidden = true;
   inputs = [];
   sent = 0;
   started = false;
   stopped = false;
   autoQueue = [];
   fx.length = 0;
+  popups.length = 0;
+  trail.length = 0;
   ui.gate.hidden = false;
 }
 
@@ -62,13 +76,20 @@ function stop(): void {
 
 /** Records and applies one input at the current tick; ignores repeats that change nothing. */
 function press(action: number): void {
-  if (!run || !started || stopped || run.dead) return;
+  if (!ses || !run || !started || stopped || sessionOver(ses)) return;
+  if (action === RESTART ? !ses.goal || !run.dead : run.dead) return;
   if (action === JUMP && run.jumpHeld) return;
   if (action === RELEASE && !run.jumpHeld) return;
   if (action === DUCK && run.ducking) return;
   if (action === STAND && !run.ducking) return;
-  inputs.push([run.tick, action]);
-  applyInput(run, action);
+  inputs.push([ses.tick, action]);
+  applySession(ses, action);
+  if (action === RESTART) {
+    run = ses.run;
+    autoQueue = [];
+    fx.length = 0;
+    ui.restartBox.hidden = true;
+  }
 }
 
 /** Sends the input log to the arena (every half second, and at once on a fall or stop). */
@@ -80,36 +101,61 @@ function flush(force = false): void {
   sendToHost({ type: 'arena:progress', moves: inputs });
 }
 
-/** The arena shows the "fell" card with the rank; here only the crash effect. */
-function fell(): void {
-  sendToHost({ type: 'arena:finish', moves: inputs });
-  sent = inputs.length;
+/** Crash effect; with a goal the runner may go again, so the restart button shows and the log goes out now. */
+function crash(): void {
   shake = 14;
   flash = 1;
   burst(PLAYER_X, run!.y + playerH(run!) / 2, ['#3ef0ff', '#ff4fd8', '#ffe23d'], 46, 7);
+  if (ses!.goal) {
+    ui.restartBox.hidden = false;
+    flush(true);
+  }
+}
+
+/** The session is over (goal reached, or the single life lost): the arena shows the card with the rank. */
+function over(): void {
+  sendToHost({ type: 'arena:finish', moves: inputs });
+  sent = inputs.length;
+  if (ses!.doneAt >= 0) burst(PLAYER_X, run!.y + 30, ['#3ef0ff', '#ffe23d', '#8affc1'], 60, 8);
 }
 
 function update(now: number): void {
-  if (!run || !started || stopped || run.dead) return;
+  if (!ses || !run || !started || stopped || sessionOver(ses)) return;
   const target = Math.floor((now - startedAt) / TICK_MS);
-  while (run.tick < target && !run.dead) {
-    if (run.tick < autoUntil) {
+  while (ses.tick < target && !sessionOver(ses)) {
+    if (ses.tick < autoUntil) {
+      if (run.dead) press(RESTART);
       if (!autoQueue.length) autoQueue = autopilot(run);
       while (autoQueue.length && autoQueue[0][0] <= run.tick) press(autoQueue.shift()![1]);
     } else if (autoUntil >= 0 && run.jumpHeld) press(RELEASE);
-    const score = run.score;
-    step(run);
-    if (run.score > score) burst(PLAYER_X + 10, run.y + 30, ['#ffe23d', '#fff4a8'], 14, 3);
+    const [wasDead, score, wasUp] = [run.dead, run.score, run.y > 0];
+    stepSession(ses);
+    if (run.score > score) {
+      burst(PLAYER_X + 10, run.y + 30, ['#ffe23d', '#fff4a8'], 14, 3);
+      popups.push({ x: PLAYER_X + 10, y: run.y + 64, life: 1 });
+    }
+    if (!wasDead && run.dead) crash();
+    else if (!run.dead) {
+      // Dust: a puff on take-off and landing, a light trail while running.
+      const up = run.y > 0;
+      if (up && !wasUp) dust(7, 2);
+      else if (!up && wasUp) {
+        dust(12, 3);
+        land = 1;
+      } else if (!up && run.tick % 4 === 0) dust(1, 1);
+    }
   }
-  if (run.dead) fell();
+  if (sessionOver(ses)) over();
   else flush();
 }
 
 // ---------------------------------------------------------------- input
 const KEYS_JUMP = new Set(['Space', 'ArrowUp', 'KeyW']);
 const KEYS_DUCK = new Set(['ControlLeft', 'ControlRight', 'ArrowDown', 'KeyS']);
+const KEYS_RESTART = new Set(['KeyR', 'Enter', 'NumpadEnter']);
 window.addEventListener('keydown', (e) => {
-  if (KEYS_JUMP.has(e.code)) press(JUMP);
+  if (KEYS_RESTART.has(e.code)) press(RESTART);
+  else if (KEYS_JUMP.has(e.code)) press(JUMP);
   else if (KEYS_DUCK.has(e.code)) press(DUCK);
   else return;
   e.preventDefault();
@@ -155,12 +201,34 @@ const hold = (btn: HTMLButtonElement, down: number, up: number) => {
 };
 hold(ui.jump, JUMP, RELEASE);
 hold(ui.duck, DUCK, STAND);
+ui.restart.addEventListener('click', () => press(RESTART));
 
 // ---------------------------------------------------------------- rendering
-interface Particle { x: number; y: number; vx: number; vy: number; life: number; color: string; }
+interface Particle { x: number; y: number; vx: number; vy: number; life: number; color: string; size?: number; }
 const fx: Particle[] = [];
+/** Floating "+1" over collected orbs (x relative to the player like particles). */
+const popups: { x: number; y: number; life: number }[] = [];
+/** Recent heights of the runner, newest last, for the afterimage trail. */
+const trail: number[] = [];
 let shake = 0;
 let flash = 0;
+/** Landing squash, 1 right after touching down. */
+let land = 0;
+
+/** Ground dust at the runner's feet, left behind as the world scrolls. */
+function dust(n: number, power: number): void {
+  for (let i = 0; i < n; i++) {
+    fx.push({
+      x: PLAYER_X - 10 + Math.random() * 10,
+      y: 2,
+      vx: -run!.speed * (0.5 + Math.random() * 0.5) - Math.random() * power,
+      vy: 0.6 + Math.random() * power,
+      life: 0.7,
+      color: i % 2 ? '#c9a8ff' : '#ff9be8',
+      size: 2 + Math.random() * 2,
+    });
+  }
+}
 
 function burst(x: number, y: number, colors: string[], n: number, speed: number): void {
   for (let i = 0; i < n; i++) {
@@ -189,10 +257,10 @@ resize();
 function render(now: number): void {
   const r = run;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  // World units → pixels: the whole 900-unit view stays visible; the ground sits a bit below centre.
+  // World units → pixels: the whole 900-unit view stays visible; the ground sits low, under the jump arc.
   const s = Math.min(cw / VIEW_W, ch / VIEW_H);
   const ox = (cw - VIEW_W * s) / 2;
-  const groundY = Math.round(ch * 0.5 + VIEW_H * s * 0.28);
+  const groundY = Math.round(Math.min(ch - 40 * s, Math.max(260 * s, ch * 0.68)));
   const dist = r?.dist ?? 0;
   const sx = (wx: number) => ox + (wx - dist) * s;
   const sy = (wy: number) => groundY - wy * s;
@@ -217,11 +285,33 @@ function render(now: number): void {
     ctx.fillRect(x, st.y * groundY, st.r, st.r);
   }
   ctx.globalAlpha = 1;
+  // Speed streaks, stronger as the run speeds up.
+  if (r && !r.dead) {
+    const k = Math.min(1, Math.max(0, (r.speed - r.tune.speed0) / (r.tune.maxSpeed - r.tune.speed0)));
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 12; i++) {
+      const y = ((i * 0.618) % 1) * groundY * 0.85;
+      const len = (40 + (i % 4) * 30) * s;
+      const x = cw - ((now * (0.5 + (i % 3) * 0.3) * (0.6 + k) + i * 211) % (cw + len * 2)) + len;
+      ctx.globalAlpha = 0.04 + 0.18 * k;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + len, y);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
 
   // Striped synthwave sun
   const sunR = Math.min(110 * s, groundY * 0.42);
   const sunX = cw * 0.7;
   const sunY = groundY - sunR * 0.35;
+  const halo = ctx.createRadialGradient(sunX, sunY, sunR * 0.6, sunX, sunY, sunR * (1.9 + 0.08 * Math.sin(now / 700)));
+  halo.addColorStop(0, 'rgba(255, 122, 61, 0.35)');
+  halo.addColorStop(1, 'rgba(255, 45, 149, 0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(sunX - sunR * 2.1, sunY - sunR * 2.1, sunR * 4.2, sunR * 4.2);
   ctx.save();
   ctx.beginPath();
   ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
@@ -291,7 +381,7 @@ function render(now: number): void {
     ctx.stroke();
   }
   ctx.shadowColor = '#3ef0ff';
-  ctx.shadowBlur = 12;
+  ctx.shadowBlur = 12 + 6 * Math.sin(now / 400);
   ctx.strokeStyle = '#3ef0ff';
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -365,13 +455,26 @@ function render(now: number): void {
 
     // The runner: a neon bot with a visor; legs cycle while it runs
     if (!r.dead || Math.floor(now / 120) % 2) {
-      const ph = playerH(r) * s;
-      const pw = PLAYER_W * s;
+      // Squash on landing, stretch while rising; the feet stay put.
+      land *= 0.86;
+      const stretch = r.vy > 2 ? 0.1 : 0;
+      const ph = playerH(r) * s * (1 - 0.2 * land + stretch);
+      const pw = PLAYER_W * s * (1 + 0.16 * land - stretch * 0.6);
       const px = sx(r.dist + PLAYER_X) - pw / 2;
       const py = sy(r.y) - ph;
+      if (!r.dead) {
+        trail.push(r.y);
+        if (trail.length > 10) trail.shift();
+      }
       ctx.globalAlpha = r.dead ? 0.4 : 1;
-      ctx.fillStyle = 'rgba(62, 240, 255, 0.18)';
-      for (let k = 1; k <= 3; k++) ctx.fillRect(px - k * 9 * s, py + 6 * s, pw * 0.7, ph - 12 * s);
+      // Afterimages follow the path the runner took, fading out behind it.
+      for (let k = 1; k <= 4; k++) {
+        const ty = trail[trail.length - 1 - k * 2] ?? r.y;
+        ctx.fillStyle = `rgba(${k % 2 ? '62, 240, 255' : '255, 79, 216'}, ${0.22 - k * 0.045})`;
+        ctx.beginPath();
+        ctx.roundRect(px - k * 10 * s, sy(ty) - ph + 4 * s, pw * 0.8, ph - 8 * s, 6 * s);
+        ctx.fill();
+      }
       const body = ctx.createLinearGradient(px, py, px, py + ph);
       body.addColorStop(0, '#3ef0ff');
       body.addColorStop(1, '#8a5cff');
@@ -408,11 +511,40 @@ function render(now: number): void {
       }
       ctx.globalAlpha = p.life;
       ctx.fillStyle = p.color;
-      ctx.fillRect(sx(r.dist + p.x) - 2, sy(p.y) - 2, 4, 4);
+      const size = (p.size ?? 4) * Math.max(1, s);
+      ctx.fillRect(sx(r.dist + p.x) - size / 2, sy(p.y) - size / 2, size, size);
     }
+    ctx.font = `800 ${Math.round(18 * Math.max(0.8, s))}px 'Plus Jakarta Sans', sans-serif`;
+    ctx.textAlign = 'center';
+    for (let i = popups.length - 1; i >= 0; i--) {
+      const p = popups[i];
+      p.y += 1.2;
+      p.life -= 0.02;
+      if (p.life <= 0) {
+        popups.splice(i, 1);
+        continue;
+      }
+      ctx.globalAlpha = p.life;
+      ctx.fillStyle = '#ffe23d';
+      ctx.shadowColor = '#ffe23d';
+      ctx.shadowBlur = 10;
+      ctx.fillText('+1', sx(r.dist + p.x), sy(p.y));
+    }
+    ctx.shadowBlur = 0;
     ctx.globalAlpha = 1;
   }
   ctx.restore();
+
+  // Goal rounds: how far this run is toward the finish (the faint mark is the best run so far).
+  if (ses?.goal && run) {
+    const w = cw - 24;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.fillRect(12, 12, w, 6);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.fillRect(12, 12, (w * ses.best) / ses.goal, 6);
+    ctx.fillStyle = '#3ef0ff';
+    ctx.fillRect(12, 12, (w * Math.min(run.tick, ses.goal)) / ses.goal, 6);
+  }
 
   if (flash > 0.02) {
     ctx.fillStyle = `rgba(255, 79, 216, ${flash * 0.35})`;
@@ -427,13 +559,14 @@ function frame(now: number): void {
     const ms = started ? (run.dead ? run.deadTick : run.tick) * TICK_MS : 0;
     ui.timer.textContent = formatTime(ms);
     ui.score.textContent = String(run.score);
+    if (ses?.goal) ui.goal.textContent = `${Math.min(100, Math.floor((run.tick / ses.goal) * 100))}%`;
   }
   render(now);
   requestAnimationFrame(frame);
 }
 
 onHostMessage((m) => {
-  if (m.type === 'arena:load') load(m.diff, m.seed);
+  if (m.type === 'arena:load') load(m.diff, m.seed, m.goal);
   else if (m.type === 'arena:start') start();
   else stop();
 });
@@ -447,12 +580,15 @@ if (debug) {
       get run() {
         return run;
       },
+      get session() {
+        return ses;
+      },
       get started() {
         return started;
       },
       /** Let the autopilot play for `ms` from now (Infinity: for good). */
       auto(ms = Infinity) {
-        autoUntil = run ? run.tick + Math.floor(ms / TICK_MS) : 0;
+        autoUntil = ses ? ses.tick + Math.floor(ms / TICK_MS) : 0;
       },
       press,
     },

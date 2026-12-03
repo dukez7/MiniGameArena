@@ -32,6 +32,8 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 
 .overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(7, 5, 23, 0.45); }
+.btn.restart { flex-direction: column; gap: 2px; padding: 14px 30px; font-size: 20px; font-weight: 800; color: #0b0820; background: linear-gradient(180deg, #6ff6ff, #3ef0ff); border-color: #3ef0ff; box-shadow: 0 0 28px rgba(62, 240, 255, 0.55); }
+.btn.restart small { font-size: 12px; font-weight: 600; opacity: 0.7; }
 .gate-wait { margin: 0; font-size: 18px; font-weight: 600; color: var(--muted); }
 
 /* Same dock as the other games. */

@@ -3,7 +3,7 @@ import { solve as solveLiquid } from '../games/liquid/core/solver.ts';
 import { solve as solveNut } from '../games/nut/core/solver.ts';
 import { GAMES, type Move } from '../games/registry.ts';
 import { LIMITS, type RoomView, type RoundSpec, type ServerMsg } from '../src/net/protocol.ts';
-import { autoplay, createRun, TICK_MS } from '../games/runner/core/sim.ts';
+import { autoplay, createRun, goalTicks, RESTART, TICK_MS } from '../games/runner/core/sim.ts';
 import { createArena } from './arena.ts';
 
 type Handler = (data?: unknown) => void;
@@ -182,24 +182,30 @@ describe('arena', () => {
       expect(LIMITS.survivalCountdownMs).toBe(10_000);
     });
 
-    it('lets every survivor through with no quota and eliminates whoever fell', () => {
+    it('before the final, is a race to one unbroken run of 75% of the limit, with restarts after a fall', () => {
       const { ps, host: h } = room(['A1', 'B2', 'C3', 'D4', 'E5'], [runner(), runner(), runner()]);
       host = () => h.view();
       h.send({ t: 'start' });
       const v = h.view();
-      // Four runners play the whole minute; E5 never presses anything.
-      const full = inputsUntil(v, 60_000);
-      const runners = ps.slice(0, 4).map((p) => [p, full] as [typeof p, Move[]]);
-      drive(v, runners, 500, 30_000);
-      const mid = h.view();
-      expect(mid.players.find((p) => p.id === ps[4].id)!.deadMs).toBeGreaterThan(0);
-      expect(mid.ranking[mid.ranking.length - 1]).toBe(ps[4].id);
-      drive(v, runners, 30_500, 61_500);
+      expect(v.total).toBe(goalTicks(60));
+      const clean = inputsUntil(v, 60_000);
+      // C3 falls at once, restarts at 10 s and then runs cleanly: done 10 s after the others.
+      const shifted = clean.map(([t, a]) => [t + Math.round(10_000 / TICK_MS), a] as Move);
+      const comeback: Move[] = [[Math.round(10_000 / TICK_MS), RESTART], ...shifted];
+      // D4 stops playing after 30 s and never restarts; E5 never presses anything.
+      drive(v, [[ps[0], clean], [ps[1], clean], [ps[2], comeback], [ps[3], inputsUntil(v, 30_000)]], 500, 61_500);
       at(v, 61_600);
       const r = h.view();
       expect(r.state).toBe('result');
-      // quota(5,5,0,3) would be 1 more, but survivors are never cut.
-      expect(r.eliminated).toEqual([ps[4].id]);
+      const pl = (i: number) => r.players.find((p) => p.id === ps[i].id)!;
+      expect(pl(0).finishedMs).toBeCloseTo(45_000, -1);
+      expect(pl(2).finishedMs).toBeCloseTo(55_000, -1);
+      expect(pl(3).finishedMs).toBeNull();
+      expect(pl(3).done).toBeGreaterThan(pl(4).done);
+      expect(r.ranking.slice(2)).toEqual([ps[2].id, ps[3].id, ps[4].id]);
+      // Rule B as in the puzzles: both who did not reach the goal are out.
+      expect(r.eliminated).toEqual([ps[3].id, ps[4].id]);
+      expect(pl(0).deadMs).toBeNull();
     });
 
     it('in the final, ends as soon as one runner is left standing and ranks by who fell last', () => {
@@ -217,7 +223,7 @@ describe('arena', () => {
     });
 
     it('accepts a fall report at once, and ignores one the replay does not confirm', () => {
-      const { ps, host: h } = room(['A1', 'B2', 'C3'], [runner(), runner()]);
+      const { ps, host: h } = room(['A1', 'B2', 'C3'], [runner()]);
       host = () => h.view();
       h.send({ t: 'start' });
       const v = h.view();

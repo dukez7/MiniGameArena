@@ -1,16 +1,20 @@
-// Neon Runner: survivors all go through, whoever falls is out; the final ends as soon as one runner is left.
+// Neon Runner: before the final, a race to one unbroken run (restarts allowed); the final is one life and ends
+// as soon as one runner is left.
 import assert from 'node:assert/strict';
 import { gameFrame, log, playRunner, podium, sleep, withTournament } from './arena.mjs';
 
 const rounds = [{ game: 'runner', limit: 30 }, { game: 'runner', limit: 120 }];
 await withTournament(process.env.E2E_PORT ?? '3460', async ({ host, bob, cat }) => {
-  // Round 1: Host and Bob survive the 30 s, Cat never jumps.
-  const [fh, fb] = [await gameFrame(host), await gameFrame(bob)];
-  await gameFrame(cat);
+  // Round 1 (goal: 22.5 s in one run): Host and Bob run cleanly; Cat never jumps, falls, restarts once, falls again.
+  const [fh, fb, fc] = [await gameFrame(host), await gameFrame(bob), await gameFrame(cat)];
   await Promise.all([playRunner(fh), playRunner(fb)]);
-  await cat.waitForSelector('#winCard:not([hidden])', { timeout: 20000 });
-  assert.match(await cat.textContent('#winCard'), /Bạn đã ngã!/);
-  assert.match(await host.textContent('#finishedCount'), /2\/3 còn chạy/);
+  await fc.waitForSelector('#restartBox:not([hidden])', { timeout: 30000 });
+  await cat.keyboard.press('KeyR');
+  await fc.waitForSelector('#restartBox', { state: 'hidden' });
+  await host.waitForSelector('#winCard:not([hidden])', { timeout: 40000 });
+  assert.match(await host.textContent('#winCard'), /Về đích!/);
+  await bob.waitForSelector('#winCard:not([hidden])', { timeout: 10000 });
+  assert.match(await host.textContent('#finishedCount'), /2\/3 đã xong/);
   await cat.waitForFunction(() => document.querySelector('#banner')?.textContent.includes('Bạn đã bị loại'), null, { timeout: 40000 });
   assert.match(await host.textContent('#banner'), /Bạn đi tiếp/);
   assert.match(await bob.textContent('#banner'), /Bạn đi tiếp/);

@@ -3,7 +3,8 @@ import { MAX_MOVES, parseGameMsg, parseHostMsg } from './embed.ts';
 
 describe('parseHostMsg', () => {
   it('accepts valid messages', () => {
-    expect(parseHostMsg({ type: 'arena:load', diff: 'hard', seed: 123456 })).toEqual({ type: 'arena:load', diff: 'hard', seed: 123456 });
+    expect(parseHostMsg({ type: 'arena:load', diff: 'hard', seed: 123456 })).toEqual({ type: 'arena:load', diff: 'hard', seed: 123456, goal: 0 });
+    expect(parseHostMsg({ type: 'arena:load', diff: 'easy', seed: 1, goal: 2700 })).toEqual({ type: 'arena:load', diff: 'easy', seed: 1, goal: 2700 });
     expect(parseHostMsg({ type: 'arena:start' })).toEqual({ type: 'arena:start' });
     expect(parseHostMsg({ type: 'arena:stop', extra: 1 })).toEqual({ type: 'arena:stop' });
   });

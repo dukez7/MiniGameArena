@@ -4,7 +4,7 @@ import { parseGameMsg, type GameMsg, type HostMsg } from '../games/shared/embed.
 
 export class GameFrame {
   private frame: HTMLIFrameElement | null = null;
-  private puzzle: { diff: DiffKey; seed: number } | null = null;
+  private puzzle: { diff: DiffKey; seed: number; goal: number } | null = null;
   private wantStart = false;
   private ready = false;
   /** Identifies the loaded round so repeated room updates don't reload it. */
@@ -38,10 +38,10 @@ export class GameFrame {
     window.addEventListener('keyup', forward);
   }
 
-  load(key: string, game: GameId, diff: DiffKey, seed: number): void {
+  load(key: string, game: GameId, diff: DiffKey, seed: number, goal: number): void {
     this.destroy();
     this.key = key;
-    this.puzzle = { diff, seed };
+    this.puzzle = { diff, seed, goal };
     const f = document.createElement('iframe');
     f.className = 'game-frame';
     f.title = GAMES[game].label;

@@ -16,12 +16,16 @@
     <div class="overlay" id="gate">
       <p class="gate-wait">Chuẩn bị…</p>
     </div>
+    <div class="overlay" id="restartBox" hidden>
+      <button class="btn restart" id="btnRestart" type="button">Chạy lại <small>R / Enter</small></button>
+    </div>
   </main>
 
   <footer class="dock">
     <div class="hud">
       <span class="timer" id="timer" aria-live="off">00:00.0</span>
-      <span class="hud-fact"><b id="score">0</b> năng lượng</span>
+      <span class="hud-fact" id="goalFact" hidden><b id="goal">0%</b> tới đích</span>
+      <span class="hud-fact" id="scoreFact"><b id="score">0</b> năng lượng</span>
     </div>
     <div class="actions">
       <button class="btn icon" id="btnDuck" type="button" title="Cúi (Ctrl / ↓)" aria-label="Cúi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>

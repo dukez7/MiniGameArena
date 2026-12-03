@@ -4,7 +4,7 @@ import { isDiffKey, isMove, type DiffKey, type Move } from '../registry.ts';
 /** Puzzle moves or runner inputs (a long survival round logs several thousand). */
 export const MAX_MOVES = 8000;
 
-export type HostMsg = { type: 'arena:load'; diff: DiffKey; seed: number } | { type: 'arena:start' } | { type: 'arena:stop' };
+export type HostMsg = { type: 'arena:load'; diff: DiffKey; seed: number; goal: number } | { type: 'arena:start' } | { type: 'arena:stop' };
 export type GameMsg = { type: 'arena:ready' } | { type: 'arena:progress'; moves: Move[] } | { type: 'arena:finish'; moves: Move[] };
 
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
@@ -15,7 +15,8 @@ export function parseHostMsg(data: unknown): HostMsg | null {
   if (!isRecord(data)) return null;
   if (data.type === 'arena:start' || data.type === 'arena:stop') return { type: data.type };
   if (data.type === 'arena:load' && isDiffKey(data.diff) && isSeed(data.seed)) {
-    return { type: 'arena:load', diff: data.diff, seed: data.seed };
+    // goal: runner ticks to reach (0 = one life); the puzzles ignore it.
+    return { type: 'arena:load', diff: data.diff, seed: data.seed, goal: isSeed(data.goal) ? data.goal : 0 };
   }
   return null;
 }

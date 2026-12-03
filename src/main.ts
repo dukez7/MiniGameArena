@@ -104,16 +104,20 @@ const isHost = (r: RoomView) => r.hostId === store.playerId;
 const HOWTO: Record<GameId, string> = {
   liquid: 'Chạm một ống để nhấc lên, chạm ống khác để rót. Chỉ rót lên lớp cùng màu hoặc vào ống trống. Gom mỗi màu vào một ống.',
   nut: 'Chạm một bu lông để nhấc đai ốc trên cùng, chạm bu lông khác để thả. Chỉ thả lên đai ốc cùng màu hoặc bu lông trống. Gom mỗi màu vào một bu lông.',
-  runner: 'Chạm màn hình, Space hoặc ↑ để nhảy, giữ lâu để nhảy cao. Ctrl, ↓ hoặc vuốt xuống để cúi né drone. Còn sống khi hết giờ là qua màn; ở chung kết, người trụ lại cuối cùng vô địch.',
+  runner: 'Chạm màn hình, Space hoặc ↑ để nhảy, giữ lâu để nhảy cao. Ctrl, ↓ hoặc vuốt xuống để cúi né drone. ',
 };
 /** Survival round (Neon Runner): ranked by who is still running, not by solving. */
+const RUNNER_GOAL = 'Chạy liền một mạch đủ quãng đường để về đích. Ngã thì chạy lại từ đầu (R hoặc Enter), đồng hồ vẫn chạy.';
+const RUNNER_FINAL = 'Chung kết: một mạng, ngã là hết lượt. Người trụ lại cuối cùng vô địch.';
 /** Controls shown on the runner's countdown screen. */
-const RUNNER_GUIDE = `<div class="cd-guide">
+const runnerGuide = (final: boolean) => `<div class="cd-guide">
   <div class="cd-key"><span><kbd>Space</kbd><kbd>↑</kbd><kbd>chạm</kbd><kbd class="ic">▲</kbd></span><b>Nhảy</b><em>giữ lâu để nhảy cao</em></div>
   <div class="cd-key"><span><kbd>Ctrl</kbd><kbd>↓</kbd><kbd>vuốt xuống</kbd><kbd class="ic">▼</kbd></span><b>Cúi</b><em>né drone bay thấp</em></div>
-  <p>Né cột và drone, nhặt năng lượng. Ngã là hết lượt, không chơi lại.</p>
+  <p>${final ? RUNNER_FINAL : RUNNER_GOAL}</p>
 </div>`;
-const isSurvival = (r: RoomView) => r.round >= 0 && GAMES[r.rounds[r.round].game].kind === 'survival';
+const isRunner = (r: RoomView) => r.round >= 0 && GAMES[r.rounds[r.round].game].kind === 'survival';
+/** One-life runner round (the final): ranked by who is still running. Earlier runner rounds race to a goal. */
+const isSurvival = (r: RoomView) => isRunner(r) && r.round === r.rounds.length - 1;
 const roundLabel = (s: RoundSpec) => `${GAMES[s.game].label} · ${DIFFS[s.diff].label}`;
 
 // ---------------------------------------------------------------- home
@@ -400,9 +404,9 @@ function renderArena(r: RoomView): void {
     : isSurvival(r)
       ? `${racers.filter((p) => p.deadMs === null).length}/${racers.length} còn chạy`
       : `${racers.filter((p) => p.finishedMs !== null).length}/${racers.length} đã xong`;
-  el.howto.textContent = r.state === 'final' || !spec ? '' : HOWTO[spec.game];
+  el.howto.textContent = r.state === 'final' || !spec ? '' : HOWTO[spec.game] + (spec.game === 'runner' ? (isSurvival(r) ? RUNNER_FINAL : RUNNER_GOAL) : '');
   // One chip per colour of the puzzle, lit as this player completes them.
-  const showColors = live && inRace && r.total > 0;
+  const showColors = live && inRace && r.total > 0 && !isRunner(r);
   el.colorsBox.hidden = !showColors;
   if (showColors) {
     const done = self!.finishedMs !== null ? r.total : self!.done;
@@ -413,7 +417,7 @@ function renderArena(r: RoomView): void {
   // The game frame lives only while this player races the current round.
   if (live && inRace && r.seed !== null) {
     const key = `${r.code}:${r.round}:${r.seed}`;
-    if (frame.key !== key) frame.load(key, spec.game, spec.diff, r.seed);
+    if (frame.key !== key) frame.load(key, spec.game, spec.diff, r.seed, r.total && isRunner(r) ? r.total : 0);
   } else frame.destroy();
 
   // The ranking stays visible to everyone for the whole round; the final card lists everyone instead.
@@ -448,7 +452,7 @@ function renderWinCard(r: RoomView, self: PlayerView | null, racers: PlayerView[
     el.winCard.innerHTML = `<div class="win-pop${fellDown ? ' fell' : ''}">
       <div class="confetti" aria-hidden="true">${confetti}</div>
       <span class="win-rank" id="winRank"></span>
-      <h2>${fellDown ? 'Bạn đã ngã!' : 'Hoàn thành!'}</h2>
+      <h2>${fellDown ? 'Bạn đã ngã!' : isRunner(r) ? 'Về đích!' : 'Hoàn thành!'}</h2>
       <p class="win-time">${formatTime(fellDown ? self.deadMs! : self.finishedMs!)}</p>
       <p class="win-wait" id="winWait"></p>
     </div>`;
@@ -510,7 +514,7 @@ function tick(): void {
     el.countdown.hidden = !count;
     const spec = r && r.round >= 0 ? r.rounds[r.round] : null;
     el.countdown.innerHTML = count && spec
-      ? `<small>Màn ${r!.round + 1} · ${roundLabel(spec)}</small><span>${count}</span>${spec.game === 'runner' ? RUNNER_GUIDE : ''}`
+      ? `<small>Màn ${r!.round + 1} · ${roundLabel(spec)}</small><span>${count}</span>${spec.game === 'runner' ? runnerGuide(isSurvival(r!)) : ''}`
       : '';
   }
   requestAnimationFrame(tick);
