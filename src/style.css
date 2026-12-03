@@ -250,6 +250,12 @@ ol { margin: 0; padding: 0; list-style: none; }
 .final-list .tm { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--cyan); }
 .final-list .tm small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
 .final-card .btn { min-width: 200px; margin-top: 8px; }
+/* Eliminated players read as out at a glance: dimmed, red result, in their own group. */
+.pod.out { filter: saturate(0.5); opacity: 0.75; }
+.pod.out .pt, .final-list li.out .tm { color: var(--danger); }
+.final-list li.out { opacity: 0.6; background: transparent; border: 1px dashed var(--line); }
+.final-list .final-sep { display: flex; padding: 0 4px; background: none; align-items: center; gap: 10px; margin-top: 8px; color: var(--danger); font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.final-list .final-sep::after { content: ''; flex: 1; height: 1px; background: rgba(255, 93, 122, 0.3); }
 @media (max-width: 520px) {
   .podium { gap: 6px; }
   .pod { padding: 20px 4px 10px; }

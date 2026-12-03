@@ -282,18 +282,23 @@ function finalCard(r: RoomView): string {
       const p = ps[i];
       if (!p) return `<div class="pod pod-${i + 1} empty"><span class="medal">${i + 1}</span><span class="pn">Trống</span></div>`;
       const l = finalLine(r, p);
-      return `<div class="pod pod-${i + 1}${p.id === store.playerId ? ' me' : ''}">
+      return `<div class="pod pod-${i + 1}${p.id === store.playerId ? ' me' : ''}${p.out !== null ? ' out' : ''}">
         <span class="medal">${i + 1}</span>${avatar(p.name)}
         <span class="pn">${escapeHtml(p.name)}</span>
         <span class="pt">${l.main}</span><span class="pm">${l.sub}</span>
       </div>`;
     })
     .join('');
+  // Below the podium: finalists first, then everyone eliminated earlier as a separate, dimmed group.
+  let sepDone = false;
   const rest = ps
     .slice(3)
     .map((p, k) => {
       const l = finalLine(r, p);
-      return `<li class="${p.id === store.playerId ? 'me' : ''}">
+      const out = p.out !== null;
+      const sep = out && !sepDone ? '<li class="final-sep">Bị loại trước chung kết</li>' : '';
+      if (out) sepDone = true;
+      return `${sep}<li class="${p.id === store.playerId ? 'me' : ''}${out ? ' out' : ''}">
         <span class="rk">#${k + 4}</span>${avatar(p.name)}<span class="nm">${escapeHtml(p.name)}</span>
         <span class="tm">${l.main}<small>${l.sub}</small></span>
       </li>`;
