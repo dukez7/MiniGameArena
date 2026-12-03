@@ -11,13 +11,7 @@
   <link rel="stylesheet" href="/games/nut/style.css" />
 </head>
 <body>
-  <header class="hud">
-    <div class="timer" id="timer" aria-live="off">00:00.0</div>
-    <div class="actions">
-      <button class="btn" id="btn-undo" type="button">Hoàn tác</button>
-      <button class="btn" id="btn-restart" type="button">Chơi lại</button>
-    </div>
-  </header>
+  
 
   <main class="board">
     <canvas id="stage"></canvas>
@@ -34,6 +28,17 @@
       </div>
     </div>
   </main>
+
+  <footer class="dock">
+    <div class="hud">
+      <span class="timer" id="timer" aria-live="off">00:00.0</span>
+      <span class="hud-fact"><b id="progress">0/0</b> vít</span>
+    </div>
+    <div class="actions">
+      <button class="btn icon" id="btn-undo" type="button" title="Hoàn tác" aria-label="Hoàn tác"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+      <button class="btn icon" id="btn-restart" type="button" title="Chơi lại từ đầu, đồng hồ vẫn chạy" aria-label="Chơi lại"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg></button>
+    </div>
+  </footer>
 
   <script type="module" src="/games/nut/main.ts"></script>
 </body>

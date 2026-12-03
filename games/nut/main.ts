@@ -1,7 +1,7 @@
 import { generateLevel } from './core/generator.ts';
 import { isBoltDone, topRun } from './core/rules.ts';
 import { solve } from './core/solver.ts';
-import type { DiffKey } from './core/types.ts';
+import { DIFFS, type DiffKey } from './core/types.ts';
 import { onHostMessage, sendToHost } from '../shared/embed.ts';
 import { Game, type TapResult } from './game.ts';
 import { Animator } from './render/animate.ts';
@@ -14,6 +14,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const debug = new URLSearchParams(location.search).has('debug');
 const ui = {
   timer: $<HTMLDivElement>('timer'),
+  progress: $<HTMLElement>('progress'),
   undo: $<HTMLButtonElement>('btn-undo'),
   restart: $<HTMLButtonElement>('btn-restart'),
   gate: $<HTMLDivElement>('gate'),
@@ -44,6 +45,8 @@ function formatTime(ms: number): string {
 
 function refreshButtons(): void {
   if (!game) return;
+  const g = game;
+  ui.progress.textContent = `${g.state.filter((b) => isBoltDone(b, g.cap)).length}/${DIFFS[g.level.diff].colors}`;
   const playing = game.phase === 'playing' && !stopped;
   ui.undo.disabled = !playing || (game.history.length === 0 && game.selected === null);
   ui.restart.disabled = !playing || game.history.length === 0;

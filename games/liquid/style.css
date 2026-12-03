@@ -571,7 +571,14 @@ body.in-room .howto { display: none; }
 .hud-fact { color: var(--muted); font-size: 14px; white-space: nowrap; }
 .hud-fact b { color: var(--text); font-size: 16px; font-variant-numeric: tabular-nums; }
 .dock .controls { gap: 8px; flex-wrap: nowrap; }
+.dock { flex-wrap: nowrap; }
 @media (max-width: 620px) {
-  .dock { justify-content: center; padding: 8px 10px; }
+  .dock { padding: 8px 10px; }
+  .hud { gap: 12px; }
   .hud .clock-num { font-size: 20px; }
 }
+/* Phones: the move count is the least useful number, so it gives way to the buttons. */
+@media (max-width: 420px) { .hud-fact.moves { display: none; } }
+.btn.icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.btn.icon.off { text-decoration: none; }
+.btn.icon.off .wave { display: none; }
