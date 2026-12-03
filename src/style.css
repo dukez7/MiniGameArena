@@ -197,3 +197,15 @@ ol { margin: 0; padding: 0; list-style: none; }
   .pod-1 .avatar { width: 46px; height: 46px; }
   .pod .pt { font-size: 15px; }
 }
+
+/* ---------- live ranking next to a running game ---------- */
+.arena.racing .ranking { padding: 14px; gap: 8px; }
+.arena.racing .ranking h2 { font-size: 16px; }
+.arena.racing .rank-list li { padding: 6px 10px; }
+@media (max-width: 1080px) {
+  /* Phones: a short strip under the board, scrollable, so the game keeps most of the screen. */
+  .arena.racing .ranking { max-height: 22dvh; padding: 8px 10px; }
+  .arena.racing .ranking h2, .arena.racing #rankingFoot { display: none; }
+  .arena.racing .rank-list { gap: 4px; }
+  .arena.racing .rank-list li { padding: 4px 8px; font-size: 14px; }
+}

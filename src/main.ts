@@ -313,9 +313,11 @@ function renderArena(r: RoomView): void {
     if (frame.key !== key) frame.load(key, spec.game, spec.diff, r.seed);
   } else frame.destroy();
 
-  const showRank = r.state !== 'final' && (!live || !inRace || self?.finishedMs !== null);
+  // The live ranking stays visible to everyone for the whole round, racing players included.
+  const showRank = r.state !== 'final';
   el.ranking.hidden = !showRank;
   el.arena.classList.toggle('watching', r.state !== 'final' && (!live || !inRace));
+  el.arena.classList.toggle('racing', live && inRace);
   el.arena.classList.toggle('final', r.state === 'final');
   if (showRank) renderRanking(r);
   renderStageMsg(r);
