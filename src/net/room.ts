@@ -13,7 +13,7 @@ export class RoomClient {
   private opening: Promise<void> | null = null;
   private offset = 0;
   private bestRtt = Infinity;
-  private rejoin: { playerId: string; name: string; code: string } | null = null;
+  private rejoin: { playerId: string; secret: string; name: string; code: string } | null = null;
   private retry = 0;
 
   /** Current time on the server's clock, in ms since epoch. */
@@ -96,16 +96,16 @@ export class RoomClient {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
   }
 
-  async create(playerId: string, name: string): Promise<void> {
+  async create(playerId: string, secret: string, name: string): Promise<void> {
     await this.open();
-    this.rejoin = { playerId, name, code: '' };
-    this.send({ t: 'create', playerId, name });
+    this.rejoin = { playerId, secret, name, code: '' };
+    this.send({ t: 'create', playerId, secret, name });
   }
 
-  async join(playerId: string, name: string, code: string): Promise<void> {
+  async join(playerId: string, secret: string, name: string, code: string): Promise<void> {
     await this.open();
-    this.rejoin = { playerId, name, code };
-    this.send({ t: 'join', playerId, name, code });
+    this.rejoin = { playerId, secret, name, code };
+    this.send({ t: 'join', playerId, secret, name, code });
   }
 
   leave(): void {

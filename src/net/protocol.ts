@@ -49,8 +49,8 @@ export interface RoomView {
 
 export type ClientMsg =
   | { t: 'ping'; c: number }
-  | { t: 'create'; playerId: string; name: string }
-  | { t: 'join'; playerId: string; name: string; code: string }
+  | { t: 'create'; playerId: string; secret: string; name: string }
+  | { t: 'join'; playerId: string; secret: string; name: string; code: string }
   | { t: 'leave' }
   | { t: 'setRounds'; rounds: RoundSpec[] }
   | { t: 'start' }

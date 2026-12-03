@@ -12,6 +12,8 @@ const EMPTY_ROOM_TTL_MS = 60_000;
 
 interface Player {
   id: string;
+  /** Known only to the player's own browser; required to take the seat back over. */
+  secret: string;
   name: string;
   ws: WebSocket | null;
   out: number | null;
@@ -47,8 +49,9 @@ interface Conn {
   code: string | null;
 }
 
-const newPlayer = (id: string, name: string, ws: WebSocket): Player => ({
+const newPlayer = (id: string, secret: string, name: string, ws: WebSocket): Player => ({
   id,
+  secret,
   name,
   ws,
   out: null,
@@ -70,6 +73,10 @@ export function cleanRounds(raw: unknown): RoundSpec[] | null {
   }
   return out;
 }
+
+const validIds = (msg: Record<string, unknown>): msg is { playerId: string; secret: string } =>
+  typeof msg.playerId === 'string' && msg.playerId.length >= 8 && msg.playerId.length <= 64 &&
+  typeof msg.secret === 'string' && msg.secret.length >= 8 && msg.secret.length <= 128;
 
 export function createArena(cleanName: (raw: unknown) => string | null) {
   const rooms = new Map<string, Room>();
@@ -250,7 +257,7 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
 
     create(conn, msg) {
       const name = cleanName(msg.name);
-      if (!name || typeof msg.playerId !== 'string') return send(conn.ws, { t: 'error', msg: 'Tên không hợp lệ' });
+      if (!name || !validIds(msg)) return send(conn.ws, { t: 'error', msg: 'Tên không hợp lệ' });
       leave(conn);
       const room: Room = {
         code: newCode(),
@@ -269,7 +276,7 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
         players: new Map(),
         timers: [],
       };
-      room.players.set(msg.playerId, newPlayer(msg.playerId, name, conn.ws));
+      room.players.set(msg.playerId, newPlayer(msg.playerId, msg.secret, name, conn.ws));
       rooms.set(room.code, room);
       conn.playerId = msg.playerId;
       conn.code = room.code;
@@ -280,10 +287,12 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
       const name = cleanName(msg.name);
       const code = typeof msg.code === 'string' ? msg.code.trim() : '';
       const room = rooms.get(code);
-      if (!name || typeof msg.playerId !== 'string') return send(conn.ws, { t: 'error', msg: 'Tên không hợp lệ' });
+      if (!name || !validIds(msg)) return send(conn.ws, { t: 'error', msg: 'Tên không hợp lệ' });
       if (!room) return send(conn.ws, { t: 'error', msg: `Không có phòng ${code || 'này'}. Kiểm tra lại mã.` });
       const existing = room.players.get(msg.playerId);
       if (existing) {
+        // Player ids are public (they are in every room view); only the secret proves it is the same person.
+        if (existing.secret !== msg.secret) return send(conn.ws, { t: 'error', msg: 'Tên người chơi này đang được dùng trong phòng.' });
         // Reconnect: keep progress, swap the socket.
         if (existing.ws && existing.ws !== conn.ws) existing.ws.close(4000, 'replaced');
         existing.ws = conn.ws;
@@ -291,7 +300,7 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
       } else {
         if (room.state !== 'lobby') return send(conn.ws, { t: 'error', msg: 'Giải đấu đang diễn ra, chờ giải sau nhé.' });
         if (room.players.size >= LIMITS.maxPlayers) return send(conn.ws, { t: 'error', msg: `Phòng đã đủ ${LIMITS.maxPlayers} người.` });
-        room.players.set(msg.playerId, newPlayer(msg.playerId, name, conn.ws));
+        room.players.set(msg.playerId, newPlayer(msg.playerId, msg.secret, name, conn.ws));
       }
       if (conn.code && conn.code !== code) leave(conn);
       conn.playerId = msg.playerId;

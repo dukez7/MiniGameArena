@@ -38,7 +38,8 @@ function setup() {
       return (rooms[rooms.length - 1] as { room: RoomView }).room;
     };
     const lastError = () => [...s.sent].reverse().find((m) => m.t === 'error');
-    return { id, name, send, view, lastError, close: () => s.ws.close(), sent: s.sent };
+    const secret = `secret-${id}`;
+    return { id, secret, name, send, view, lastError, close: () => s.ws.close(), sent: s.sent };
   };
   return { hub, connect };
 }
@@ -55,9 +56,9 @@ const easy = (game: 'liquid' | 'nut'): RoundSpec => ({ game, diff: 'easy', limit
 function room(names: string[], rounds: RoundSpec[]) {
   const { connect } = setup();
   const ps = names.map(connect);
-  ps[0].send({ t: 'create', playerId: ps[0].id, name: ps[0].name });
+  ps[0].send({ t: 'create', playerId: ps[0].id, secret: ps[0].secret, name: ps[0].name });
   const code = ps[0].view().code;
-  for (const p of ps.slice(1)) p.send({ t: 'join', playerId: p.id, name: p.name, code });
+  for (const p of ps.slice(1)) p.send({ t: 'join', playerId: p.id, secret: p.secret, name: p.name, code });
   ps[0].send({ t: 'setRounds', rounds });
   return { ps, host: ps[0], code, connect };
 }
@@ -233,11 +234,20 @@ describe('arena', () => {
     host.send({ t: 'start' });
     ps[1].close();
     const bob = connect('Bob');
-    bob.send({ t: 'join', playerId: ps[1].id, name: 'Bob', code });
+    bob.send({ t: 'join', playerId: ps[1].id, secret: ps[1].secret, name: 'Bob', code });
     expect(bob.lastError()).toBeUndefined();
     expect(bob.view().players.find((p) => p.id === ps[1].id)!.connected).toBe(true);
     const eve = connect('Eve');
-    eve.send({ t: 'join', playerId: eve.id, name: 'Eve', code });
+    eve.send({ t: 'join', playerId: eve.id, secret: eve.secret, name: 'Eve', code });
     expect(eve.lastError()).toBeTruthy();
+  });
+
+  it('refuses to hand a seat to someone who only knows the public player id', () => {
+    const { ps, code, connect } = room(['Ann', 'Bob'], [easy('liquid')]);
+    const thief = connect('Eve');
+    thief.send({ t: 'join', playerId: ps[1].id, secret: 'guess', name: 'Eve', code });
+    expect(thief.lastError()).toBeTruthy();
+    expect(ps[0].view().players.find((p) => p.id === ps[1].id)!.name).toBe('Bob');
+    expect(ps[1].view().players.find((p) => p.id === ps[1].id)!.connected).toBe(true);
   });
 });

@@ -69,6 +69,14 @@ const store = {
     }
     return id;
   },
+  get secret(): string {
+    let s = localStorage.getItem('arena.secret');
+    if (!s) {
+      s = crypto.randomUUID();
+      localStorage.setItem('arena.secret', s);
+    }
+    return s;
+  },
   get name(): string {
     return localStorage.getItem('arena.name') ?? '';
   },
@@ -102,7 +110,7 @@ function readName(): string | null {
 
 el.btnCreate.addEventListener('click', () => {
   const name = readName();
-  if (name) room.create(store.playerId, name).catch((e: Error) => (el.homeErr.textContent = e.message));
+  if (name) room.create(store.playerId, store.secret, name).catch((e: Error) => (el.homeErr.textContent = e.message));
 });
 
 el.joinForm.addEventListener('submit', (e) => {
@@ -114,7 +122,7 @@ el.joinForm.addEventListener('submit', (e) => {
     el.homeErr.textContent = 'Mã phòng gồm đúng 6 chữ số.';
     return;
   }
-  room.join(store.playerId, name, code).catch((err: Error) => (el.homeErr.textContent = err.message));
+  room.join(store.playerId, store.secret, name, code).catch((err: Error) => (el.homeErr.textContent = err.message));
 });
 el.codeInput.addEventListener('input', () => (el.codeInput.value = el.codeInput.value.replace(/\D/g, '').slice(0, 6)));
 
@@ -344,6 +352,6 @@ const params = new URLSearchParams(location.search);
 el.codeInput.value = (params.get('room') ?? '').replace(/\D/g, '').slice(0, 6);
 // A reload mid-tournament rejoins the same seat.
 const lastRoom = sessionStorage.getItem('arena.room');
-if (lastRoom && store.name) room.join(store.playerId, store.name, lastRoom).catch(() => sessionStorage.removeItem('arena.room'));
+if (lastRoom && store.name) room.join(store.playerId, store.secret, store.name, lastRoom).catch(() => sessionStorage.removeItem('arena.room'));
 render(null);
 tick();
