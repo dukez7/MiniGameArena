@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseGameMsg, parseHostMsg } from './embed.ts';
+import { MAX_MOVES, parseGameMsg, parseHostMsg } from './embed.ts';
 
 describe('parseHostMsg', () => {
   it('accepts valid messages', () => {
@@ -23,7 +23,7 @@ describe('parseGameMsg', () => {
     expect(parseGameMsg({ type: 'arena:finish', moves: [] })).toEqual({ type: 'arena:finish', moves: [] });
   });
   it('rejects bad move lists and unknown types', () => {
-    expect(parseGameMsg({ type: 'arena:progress', moves: Array(3001).fill([0, 1]) })).toBeNull();
+    expect(parseGameMsg({ type: 'arena:progress', moves: Array(MAX_MOVES + 1).fill([0, 1]) })).toBeNull();
     expect(parseGameMsg({ type: 'arena:progress', moves: [[1]] })).toBeNull();
     expect(parseGameMsg({ type: 'arena:finish' })).toBeNull();
     expect(parseGameMsg({ type: 'arena:whatever' })).toBeNull();

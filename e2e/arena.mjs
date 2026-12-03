@@ -1,4 +1,5 @@
-// Shared setup for the multi-player tournament checks: a built server, three players, two rounds (Liquid, Nut).
+// Shared setup for the multi-player tournament checks: a built server, three players, and the given rounds
+// (default: Liquid then Nut, 60 s each).
 // Each player gets its own browser context; Bob plays at 390×844 so the mobile layout is covered too.
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright-core';
@@ -6,8 +7,8 @@ import { chromium } from 'playwright-core';
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
-/** Runs `body({ host, bob, cat })` with a fresh server and three players already in one lobby with two rounds set. */
-export async function withTournament(port, body) {
+/** Runs `body({ host, bob, cat })` with a fresh server and three players already in one lobby with the rounds set. */
+export async function withTournament(port, body, rounds = [{ game: 'liquid', limit: 60 }, { game: 'nut', limit: 60 }]) {
   const server = spawn('node', ['server/index.ts'], { env: { ...process.env, PORT: port, LOG_LEVEL: 'warn' }, stdio: 'inherit' });
   const browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? 'msedge' });
   const errors = [];
@@ -41,20 +42,21 @@ export async function withTournament(port, body) {
     }
     await host.waitForFunction(() => document.querySelectorAll('#players li').length === 3);
 
-    // Round setup through the UI: round 1 Liquid 60 s, round 2 Nut 60 s.
-    const setLimit = async (i) => {
-      const input = `#rounds li[data-i="${i}"] input[data-k=limitSec]`;
-      await host.fill(input, '60');
+    // Round setup through the UI, the way a host does it.
+    for (const [i, { game, limit }] of rounds.entries()) {
+      const li = `#rounds li[data-i="${i}"]`;
+      if (i > 0) {
+        await host.click('#btnAddRound');
+        await host.waitForSelector(li);
+      }
+      await host.selectOption(`${li} select[data-k=game]`, game);
+      await host.waitForFunction(([s, g]) => document.querySelector(s).value === g, [`${li} select[data-k=game]`, game]);
+      const input = `${li} input[data-k=limitSec]`;
+      await host.fill(input, String(limit));
       await host.press(input, 'Tab');
-      await host.waitForFunction((s) => document.querySelector(s).value === '60', input);
-    };
-    await setLimit(0);
-    await host.click('#btnAddRound');
-    await host.waitForSelector('#rounds li[data-i="1"]');
-    await host.selectOption('#rounds li[data-i="1"] select[data-k=game]', 'nut');
-    await host.waitForFunction(() => document.querySelector('#rounds li[data-i="1"] select[data-k=game]').value === 'nut');
-    await setLimit(1);
-    await bob.waitForFunction(() => document.querySelector('#rounds').textContent.includes('Nut Sort'));
+      await host.waitForFunction(([s, v]) => document.querySelector(s).value === v, [input, String(limit)]);
+    }
+    await bob.waitForFunction((n) => document.querySelectorAll('#rounds li').length === n, rounds.length);
 
     await host.click('#btnStart');
     await host.waitForSelector('#countdown:not([hidden])');
@@ -90,6 +92,13 @@ export const solveLiquid = (frame, delay = 0) =>
     }
     return moves.length;
   }, delay);
+
+/** Lets the runner's autopilot play for `ms` once the round has started (Infinity: until the round ends). */
+export const playRunner = (frame, ms = Infinity) =>
+  frame.evaluate(async (ms) => {
+    while (!window.__runner?.started) await new Promise((r) => setTimeout(r, 50));
+    window.__runner.auto(ms);
+  }, ms);
 
 export const solveNut = (frame, delay = 0) =>
   frame.evaluate(async (delay) => {

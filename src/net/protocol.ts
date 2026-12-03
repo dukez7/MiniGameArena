@@ -20,6 +20,9 @@ export interface PlayerView {
   done: number;
   doneAt: number;
   timedOut: boolean;
+  /** Survival rounds: when this runner fell (ms since start), null while running; orbs collected. */
+  deadMs: number | null;
+  score: number;
 }
 
 export interface RoomView {

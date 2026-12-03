@@ -3,6 +3,7 @@ import { solve as solveLiquid } from '../games/liquid/core/solver.ts';
 import { solve as solveNut } from '../games/nut/core/solver.ts';
 import { GAMES, type Move } from '../games/registry.ts';
 import type { RoomView, RoundSpec, ServerMsg } from '../src/net/protocol.ts';
+import { autoplay, createRun, TICK_MS } from '../games/runner/core/sim.ts';
 import { createArena } from './arena.ts';
 
 type Handler = (data?: unknown) => void;
@@ -46,7 +47,7 @@ function setup() {
 
 function solution(v: RoomView): Move[] {
   const spec = v.rounds[v.round];
-  const p = GAMES[spec.game].create(spec.diff, v.seed!);
+  const p = GAMES[spec.game as 'liquid' | 'nut'].create(spec.diff, v.seed!);
   return (spec.game === 'liquid' ? solveLiquid : solveNut)(p.state, p.cap)!;
 }
 
@@ -157,6 +158,73 @@ describe('arena', () => {
     const r = host.view();
     expect(r.eliminated).toHaveLength(2);
     expect(r.players.filter((p) => p.out === null)).toHaveLength(4);
+  });
+
+  describe('survival rounds (Neon Runner)', () => {
+    const runner = (limitSec = 60): RoundSpec => ({ game: 'runner', diff: 'easy', limitSec });
+    /** Autopilot inputs for this round's seed, surviving until `untilMs` (then no more inputs). */
+    const inputsUntil = (v: RoomView, untilMs: number) =>
+      autoplay(createRun('easy', v.seed!), Math.floor(untilMs / TICK_MS));
+    /** Plays like a browser: every 500 ms each runner sends the part of its log that has happened by then. */
+    const drive = (v: RoomView, runners: [ReturnType<typeof room>['ps'][number], Move[]][], fromMs: number, toMs: number) => {
+      for (let ms = fromMs; ms <= toMs; ms += 500) {
+        at(v, ms);
+        if (host(v)?.state !== 'playing') return;
+        for (const [p, log] of runners) p.send({ t: 'progress', moves: log.filter(([t]) => t * TICK_MS <= ms) });
+      }
+    };
+    let host: (v: RoomView) => RoomView | undefined = () => undefined;
+
+    it('lets every survivor through with no quota and eliminates whoever fell', () => {
+      const { ps, host: h } = room(['A1', 'B2', 'C3', 'D4', 'E5'], [runner(), runner(), runner()]);
+      host = () => h.view();
+      h.send({ t: 'start' });
+      const v = h.view();
+      // Four runners play the whole minute; E5 never presses anything.
+      const full = inputsUntil(v, 60_000);
+      const runners = ps.slice(0, 4).map((p) => [p, full] as [typeof p, Move[]]);
+      drive(v, runners, 500, 30_000);
+      const mid = h.view();
+      expect(mid.players.find((p) => p.id === ps[4].id)!.deadMs).toBeGreaterThan(0);
+      expect(mid.ranking[mid.ranking.length - 1]).toBe(ps[4].id);
+      drive(v, runners, 30_500, 61_500);
+      at(v, 61_600);
+      const r = h.view();
+      expect(r.state).toBe('result');
+      // quota(5,5,0,3) would be 1 more, but survivors are never cut.
+      expect(r.eliminated).toEqual([ps[4].id]);
+    });
+
+    it('in the final, ends as soon as one runner is left standing and ranks by who fell last', () => {
+      const { ps, host: h } = room(['A1', 'B2', 'C3'], [runner(300)]);
+      host = () => h.view();
+      h.send({ t: 'start' });
+      const v = h.view();
+      // A1 plays on; B2 stops jumping after 20 s; C3 never jumps.
+      drive(v, [[ps[0], inputsUntil(v, 300_000)], [ps[1], inputsUntil(v, 20_000)]], 500, 60_000);
+      const f = h.view();
+      expect(f.state).toBe('final');
+      expect(f.standings).toEqual([ps[0].id, ps[1].id, ps[2].id]);
+      const b = f.players.find((p) => p.id === ps[1].id)!;
+      expect(b.deadMs).toBeGreaterThan(20_000);
+    });
+
+    it('accepts a fall report at once, and ignores one the replay does not confirm', () => {
+      const { ps, host: h } = room(['A1', 'B2', 'C3'], [runner(), runner()]);
+      host = () => h.view();
+      h.send({ t: 'start' });
+      const v = h.view();
+      const log = inputsUntil(v, 60_000);
+      // B2 hits the first obstacle about 3.3 s in; the periodic judge, 1.5 s behind, has not seen it yet.
+      drive(v, [[ps[0], log]], 500, 3_800);
+      const b = () => h.view().players.find((p) => p.id === ps[1].id)!;
+      expect(b().deadMs).toBeNull();
+      ps[1].send({ t: 'finish', moves: [] });
+      ps[0].send({ t: 'finish', moves: log.filter(([t]) => t * TICK_MS <= 3_800) }); // still running per the replay
+      const r = h.view();
+      expect(r.players.find((p) => p.id === ps[0].id)!.deadMs).toBeNull();
+      expect(r.players.find((p) => p.id === ps[1].id)!.deadMs).toBeGreaterThan(0);
+    });
   });
 
   it('ranks by progress when nobody finishes and only applies the quota', () => {

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Neon Runner</title>
+  <link rel="icon" href="/icons/runner.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/games/runner/style.css" />
+</head>
+<body>
+  <main class="board">
+    <canvas id="stage"></canvas>
+    <div class="overlay" id="gate">
+      <p class="gate-wait">Chuẩn bị…</p>
+    </div>
+  </main>
+
+  <footer class="dock">
+    <div class="hud">
+      <span class="timer" id="timer" aria-live="off">00:00.0</span>
+      <span class="hud-fact"><b id="score">0</b> năng lượng</span>
+    </div>
+    <div class="actions">
+      <button class="btn icon" id="btnDuck" type="button" title="Cúi (↓ / S)" aria-label="Cúi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+      <button class="btn icon jump" id="btnJump" type="button" title="Nhảy (Space / ↑), giữ để nhảy cao" aria-label="Nhảy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>
+    </div>
+  </footer>
+
+  <script type="module" src="/games/runner/main.ts"></script>
+</body>
+</html>

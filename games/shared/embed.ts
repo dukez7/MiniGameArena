@@ -1,7 +1,8 @@
 // postMessage protocol between the arena page (parent) and a game iframe (same origin).
 import { isDiffKey, isMove, type DiffKey, type Move } from '../registry.ts';
 
-export const MAX_MOVES = 3000;
+/** Puzzle moves or runner inputs (a long survival round logs several thousand). */
+export const MAX_MOVES = 8000;
 
 export type HostMsg = { type: 'arena:load'; diff: DiffKey; seed: number } | { type: 'arena:start' } | { type: 'arena:stop' };
 export type GameMsg = { type: 'arena:ready' } | { type: 'arena:progress'; moves: Move[] } | { type: 'arena:finish'; moves: Move[] };

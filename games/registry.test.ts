@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { solve as solveLiquid } from './liquid/core/solver.ts';
 import { solve as solveNut } from './nut/core/solver.ts';
-import { GAMES, isMove, type GameId } from './registry.ts';
+import { GAMES, isMove } from './registry.ts';
 
 const solvers = { liquid: solveLiquid, nut: solveNut };
 
-describe.each(['liquid', 'nut'] as GameId[])('%s', (id) => {
+describe.each(['liquid', 'nut'] as const)('%s', (id) => {
   const g = GAMES[id];
 
   it('creates the same puzzle for the same seed', () => {

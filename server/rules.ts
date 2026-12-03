@@ -21,6 +21,20 @@ export function rankRound(entries: RoundEntry[]): string[] {
     .map((e) => e.id);
 }
 
+export interface SurvivalEntry {
+  id: string;
+  /** When the runner fell (ms since round start); null while still running. */
+  deadMs: number | null;
+  /** Energy orbs collected. */
+  score: number;
+}
+
+/** Survival rounds: runners still alive first (more orbs first), then the fallen, last to fall first. */
+export function rankSurvival(entries: SurvivalEntry[]): string[] {
+  const lasted = (e: SurvivalEntry) => (e.deadMs === null ? Infinity : e.deadMs);
+  return [...entries].sort((a, b) => lasted(b) - lasted(a) || b.score - a.score).map((e) => e.id);
+}
+
 /** Finalists to aim for: the host's choice (at most everyone who started), or 3 (2 if fewer than 4 started). */
 export function finalTarget(startCount: number, wanted: number | null = null): number {
   if (wanted !== null) return Math.min(wanted, startCount);

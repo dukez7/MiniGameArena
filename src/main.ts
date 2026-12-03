@@ -104,8 +104,11 @@ const isHost = (r: RoomView) => r.hostId === store.playerId;
 const HOWTO: Record<GameId, string> = {
   liquid: 'Chạm một ống để nhấc lên, chạm ống khác để rót. Chỉ rót lên lớp cùng màu hoặc vào ống trống. Gom mỗi màu vào một ống.',
   nut: 'Chạm một bu lông để nhấc đai ốc trên cùng, chạm bu lông khác để thả. Chỉ thả lên đai ốc cùng màu hoặc bu lông trống. Gom mỗi màu vào một bu lông.',
+  runner: 'Chạm màn hình, Space hoặc ↑ để nhảy, giữ lâu để nhảy cao. Vuốt xuống hoặc ↓ để cúi né drone. Còn sống khi hết giờ là qua màn; ở chung kết, người trụ lại cuối cùng vô địch.',
 };
-const roundLabel =(s: RoundSpec) => `${GAMES[s.game].label} · ${DIFFS[s.diff].label}`;
+/** Survival round (Neon Runner): ranked by who is still running, not by solving. */
+const isSurvival = (r: RoomView) => r.round >= 0 && GAMES[r.rounds[r.round].game].kind === 'survival';
+const roundLabel = (s: RoundSpec) => `${GAMES[s.game].label} · ${DIFFS[s.diff].label}`;
 
 // ---------------------------------------------------------------- home
 // A fresh example name in the placeholder on every load (a hint only, never used as the name).
@@ -248,6 +251,10 @@ el.roomCode.addEventListener('click', () => {
 // ---------------------------------------------------------------- arena
 function statusOf(r: RoomView, p: PlayerView): string {
   if (r.state === 'countdown') return 'Sẵn sàng';
+  if (isSurvival(r)) {
+    if (p.deadMs !== null) return `Ngã · ${formatTime(p.deadMs)}`;
+    return `${r.state === 'playing' ? 'Đang chạy' : 'Sống sót'} · ${p.score} ⚡`;
+  }
   const pct = r.total ? Math.round((p.done / r.total) * 100) : 0;
   if (p.finishedMs !== null) return formatTime(p.finishedMs);
   if (p.timedOut) return `Hết giờ · ${pct}%`;
@@ -261,9 +268,15 @@ function renderRanking(r: RoomView): void {
       const p = r.players.find((x) => x.id === id);
       if (!p) return '';
       const out = r.eliminated.includes(id);
-      const pct = p.finishedMs !== null ? 100 : r.total ? Math.round((p.done / r.total) * 100) : 0;
-      return `<li class="${id === store.playerId ? 'me' : ''}${out ? ' out' : ''}${p.finishedMs !== null ? ' done' : ''}" style="--p:${pct}%">
-        <span class="rk">${i < 3 && p.finishedMs !== null ? medal(i + 1) : i + 1}</span>
+      const survival = isSurvival(r);
+      const limitMs = r.endAt !== null && r.startAt !== null ? r.endAt - r.startAt : 1;
+      // Survival bars: full while running, the share of the round lasted once fallen.
+      const pct = survival
+        ? p.deadMs === null ? 100 : Math.round((p.deadMs / limitMs) * 100)
+        : p.finishedMs !== null ? 100 : r.total ? Math.round((p.done / r.total) * 100) : 0;
+      const done = survival ? p.deadMs === null && r.state === 'result' : p.finishedMs !== null;
+      return `<li class="${id === store.playerId ? 'me' : ''}${out ? ' out' : ''}${done ? ' done' : ''}" style="--p:${pct}%">
+        <span class="rk">${i < 3 && (done || (survival && r.state === 'result')) ? medal(i + 1) : i + 1}</span>
         <span class="nm">${escapeHtml(p.name)}${id === store.playerId ? ' <small>bạn</small>' : ''}${p.connected ? '' : ' <small>mất kết nối</small>'}</span>
         <span class="st">${statusOf(r, p)}${out ? '<small class="bad">bị loại</small>' : ''}</span>
       </li>`;
@@ -310,6 +323,11 @@ function avatar(name: string): string {
 /** Final-round result for finalists, elimination round for everyone else. */
 function finalLine(r: RoomView, p: PlayerView): { main: string; sub: string } {
   if (p.out !== null) return { main: `Màn ${p.out + 1}`, sub: 'bị loại' };
+  if (isSurvival(r)) {
+    return p.deadMs === null
+      ? { main: 'Trụ đến cuối', sub: `${p.score} năng lượng` }
+      : { main: formatTime(p.deadMs), sub: 'chung kết, ngã' };
+  }
   if (p.finishedMs !== null) return { main: formatTime(p.finishedMs), sub: 'chung kết' };
   return { main: `${r.total ? Math.round((p.done / r.total) * 100) : 0}%`, sub: 'chung kết, hết giờ' };
 }
@@ -371,7 +389,11 @@ function renderArena(r: RoomView): void {
   el.roundSub.textContent = r.state === 'final' ? '' : roundLabel(spec);
   el.roundDots.innerHTML = r.state === 'final' ? '' : r.rounds.map((_, i) => `<i class="${i < r.round ? 'past' : i === r.round ? 'now' : ''}"></i>`).join('');
   const racers = r.players.filter((p) => p.out === null || (r.state === 'result' && p.out === r.round));
-  el.finishedCount.textContent = live ? `${racers.filter((p) => p.finishedMs !== null).length}/${racers.length} đã xong` : '';
+  el.finishedCount.textContent = !live
+    ? ''
+    : isSurvival(r)
+      ? `${racers.filter((p) => p.deadMs === null).length}/${racers.length} còn chạy`
+      : `${racers.filter((p) => p.finishedMs !== null).length}/${racers.length} đã xong`;
   el.howto.textContent = r.state === 'final' || !spec ? '' : HOWTO[spec.game];
   // One chip per colour of the puzzle, lit as this player completes them.
   const showColors = live && inRace && r.total > 0;
@@ -396,10 +418,13 @@ function renderArena(r: RoomView): void {
   el.arena.classList.toggle('final', r.state === 'final');
   if (showRank) renderRanking(r);
   renderStageMsg(r);
-  renderWinCard(r, live && inRace && self!.finishedMs !== null ? self! : null, racers);
+  renderWinCard(r, live && inRace && (self!.finishedMs !== null || self!.deadMs !== null) ? self! : null, racers);
 }
 
-/** "Finished" card over this player's board while the others still race; built once per round so it animates once. */
+/**
+ * Card over this player's board once they are done while others still play: "finished" with confetti, or, in a
+ * survival round, "fell". Built once per round so it animates once.
+ */
 function renderWinCard(r: RoomView, self: PlayerView | null, racers: PlayerView[]): void {
   el.winCard.hidden = !self;
   if (!self) {
@@ -408,22 +433,24 @@ function renderWinCard(r: RoomView, self: PlayerView | null, racers: PlayerView[
   }
   if (el.winCard.dataset.k !== frame.key) {
     el.winCard.dataset.k = frame.key;
-    const confetti = Array.from({ length: 18 }, (_, i) => {
+    const fellDown = self.deadMs !== null;
+    const confetti = fellDown ? '' : Array.from({ length: 18 }, (_, i) => {
       const a = (i / 18) * Math.PI * 2;
       const d = 110 + (i % 3) * 40;
       return `<i style="--x:${Math.round(Math.cos(a) * d)}px;--y:${Math.round(Math.sin(a) * d)}px;--c:${cssColor(PALETTE[i % PALETTE.length])}"></i>`;
     }).join('');
-    el.winCard.innerHTML = `<div class="win-pop">
+    el.winCard.innerHTML = `<div class="win-pop${fellDown ? ' fell' : ''}">
       <div class="confetti" aria-hidden="true">${confetti}</div>
       <span class="win-rank" id="winRank"></span>
-      <h2>Hoàn thành!</h2>
-      <p class="win-time">${formatTime(self.finishedMs!)}</p>
+      <h2>${fellDown ? 'Bạn đã ngã!' : 'Hoàn thành!'}</h2>
+      <p class="win-time">${formatTime(fellDown ? self.deadMs! : self.finishedMs!)}</p>
       <p class="win-wait" id="winWait"></p>
     </div>`;
   }
-  const left = racers.filter((p) => p.finishedMs === null && !p.timedOut).length;
+  const survival = isSurvival(r);
+  const left = racers.filter((p) => (survival ? p.deadMs === null : p.finishedMs === null && !p.timedOut)).length;
   $('winRank').textContent = `Hạng ${r.ranking.indexOf(self.id) + 1}/${racers.length}`;
-  $('winWait').textContent = left ? `Đang chờ ${left} người chơi khác…` : 'Đang tổng kết màn…';
+  $('winWait').textContent = !left ? 'Đang tổng kết màn…' : survival ? `Còn ${left} người đang chạy…` : `Đang chờ ${left} người chơi khác…`;
 }
 
 function renderStageMsg(r: RoomView): void {
