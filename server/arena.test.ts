@@ -145,6 +145,20 @@ describe('arena', () => {
     expect(host.view().finalists).toBe(5);
   });
 
+  it('guarantees the chosen prize winners reach the final even when most time out', () => {
+    const { ps, host } = room(['A1', 'B2', 'C3', 'D4', 'E5', 'F6'], [easy('liquid'), easy('liquid')]);
+    host.send({ t: 'setFinalists', n: 4 });
+    host.send({ t: 'start' });
+    const v = host.view();
+    const moves = solution(v);
+    at(v, 30_000);
+    ps[0].send({ t: 'finish', moves });
+    at(v, 120_000); // five players time out
+    const r = host.view();
+    expect(r.eliminated).toHaveLength(2);
+    expect(r.players.filter((p) => p.out === null)).toHaveLength(4);
+  });
+
   it('ranks by progress when nobody finishes and only applies the quota', () => {
     const { ps, host } = room(['Ann', 'Bob', 'Cat'], [easy('liquid'), easy('liquid')]);
     host.send({ t: 'start' });

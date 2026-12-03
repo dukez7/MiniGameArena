@@ -34,11 +34,12 @@ export function quota(alive: number, startCount: number, round: number, rounds: 
   return Math.max(0, Math.ceil((alive - finalTarget(startCount, wanted)) / left));
 }
 
-export function eliminate(ranked: string[], finished: ReadonlySet<string>, q: number, isFinal: boolean): string[] {
+/** `keep`: players that must survive (the host's prize winners), so timeouts can't thin the final below it. */
+export function eliminate(ranked: string[], finished: ReadonlySet<string>, q: number, isFinal: boolean, keep = 1): string[] {
   if (isFinal) return [];
   const anyFinished = ranked.some((id) => finished.has(id));
   const timeouts = ranked.filter((id) => !finished.has(id)).length;
-  const count = Math.min(anyFinished ? Math.max(timeouts, q) : q, ranked.length - 1);
+  const count = Math.min(anyFinished ? Math.max(timeouts, q) : q, ranked.length - Math.max(1, keep));
   return count > 0 ? ranked.slice(ranked.length - count) : [];
 }
 

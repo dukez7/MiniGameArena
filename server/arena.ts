@@ -3,7 +3,7 @@ import { randomInt } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import { GAMES, isDiffKey, isGameId, isMove, type Move, type Puzzle } from '../games/registry.ts';
 import { LIMITS, type PlayerView, type RoomState, type RoomView, type RoundSpec, type ServerMsg } from '../src/net/protocol.ts';
-import { eliminate, overallStandings, quota, rankRound } from './rules.ts';
+import { eliminate, finalTarget, overallStandings, quota, rankRound } from './rules.ts';
 
 const MIN_MS_PER_MOVE = 120;
 const MAX_MOVES = 3000;
@@ -201,7 +201,9 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
     ranked.forEach((id, i) => (room.players.get(id)!.lastRank = i));
     const finished = new Set(players.filter((p) => p.finishedMs !== null).map((p) => p.id));
     const isFinal = room.round === room.rounds.length - 1;
-    room.eliminated = eliminate(ranked, finished, quota(players.length, room.startCount, room.round, room.rounds.length, room.finalists), isFinal);
+    const q = quota(players.length, room.startCount, room.round, room.rounds.length, room.finalists);
+    const keep = room.finalists === null ? 1 : finalTarget(room.startCount, room.finalists);
+    room.eliminated = eliminate(ranked, finished, q, isFinal, keep);
     for (const id of room.eliminated) room.players.get(id)!.out = room.round;
 
     if (isFinal || alive(room).length <= 1) {

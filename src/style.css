@@ -255,6 +255,7 @@ ol { margin: 0; padding: 0; list-style: none; }
 /* Eliminated players read as out at a glance: dimmed, red result, in their own group. */
 .pod.out { filter: saturate(0.5); opacity: 0.75; }
 .pod.out .pt, .final-list li.out .tm { color: var(--danger); }
+.final-list li.prize .rk { color: var(--gold); }
 .final-list li.out { opacity: 0.6; background: transparent; border: 1px dashed var(--line); }
 .final-list .final-sep { display: flex; padding: 0 4px; background: none; align-items: center; gap: 10px; margin-top: 8px; color: var(--danger); font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
 .final-list .final-sep::after { content: ''; flex: 1; height: 1px; background: rgba(255, 93, 122, 0.3); }

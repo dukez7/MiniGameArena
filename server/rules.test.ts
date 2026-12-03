@@ -55,6 +55,10 @@ describe('eliminate', () => {
   it('uses only the quota when nobody finished', () => {
     expect(eliminate(ranked, new Set(), 2, false)).toEqual(['d', 'e']);
   });
+  it('keeps the host-chosen number of prize winners alive even when more time out', () => {
+    expect(eliminate(ranked, new Set(['a']), 1, false, 3)).toEqual(['d', 'e']);
+    expect(eliminate(ranked, new Set(), 9, false, 4)).toEqual(['e']);
+  });
   it('always keeps at least one player', () => {
     expect(eliminate(ranked, new Set(), 9, false)).toEqual(['b', 'c', 'd', 'e']);
   });

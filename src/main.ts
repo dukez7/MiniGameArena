@@ -182,13 +182,13 @@ function renderLobby(r: RoomView): void {
   el.lobbyHint.textContent = host
     ? ready < LIMITS.minPlayers
       ? 'Cần ít nhất 2 người. Gửi mã phòng cho bạn bè.'
-      : `${ready} người sẵn sàng. ${r.finalists !== null && r.finalists >= ready ? 'Ai không hết giờ đều vào chung kết.' : 'Mỗi màn loại bớt người chậm nhất.'}`
+      : `${ready} người sẵn sàng. ${r.finalists !== null ? `Top ${Math.min(r.finalists, ready)} sẽ cùng đấu chung kết và ăn giải.` : 'Mỗi màn loại bớt người chậm nhất.'}`
     : 'Đang chờ chủ phòng chọn màn và bắt đầu.';
 }
 
 el.finalists.innerHTML =
-  '<option value="auto">Tự động (3, hoặc 2 nếu dưới 4 người)</option>' +
-  Array.from({ length: LIMITS.maxPlayers }, (_, i) => `<option value="${i + 1}">${i + 1} người</option>`).join('');
+  '<option value="auto">Mặc định (top 3)</option>' +
+  Array.from({ length: LIMITS.maxPlayers }, (_, i) => `<option value="${i + 1}">Top ${i + 1}</option>`).join('');
 el.finalists.addEventListener('change', () =>
   room.send({ t: 'setFinalists', n: el.finalists.value === 'auto' ? null : Number(el.finalists.value) }),
 );
@@ -285,11 +285,15 @@ function finalLine(r: RoomView, p: PlayerView): { main: string; sub: string } {
   return { main: `${r.total ? Math.round((p.done / r.total) * 100) : 0}%`, sub: 'chung kết, hết giờ' };
 }
 
-/** Final screen: podium for the top three (2nd, 1st, 3rd on screen), then the rest. */
+/** Final screen: podium for the top three (2nd, 1st, 3rd on screen), the rest of the top N, then everyone else. */
 function finalCard(r: RoomView): string {
   const ps = (r.standings ?? []).map((id) => r.players.find((p) => p.id === id)).filter((p): p is PlayerView => !!p);
+  // Prize places: the host's choice, else the classic top three.
+  const prizes = r.finalists ?? 3;
+  const onPodium = Math.min(3, prizes);
   const podium = [1, 0, 2]
     .map((i) => {
+      if (i >= onPodium) return '<div class="pod-gap"></div>';
       const p = ps[i];
       if (!p) return `<div class="pod pod-${i + 1} empty"><span class="medal">${i + 1}</span><span class="pn">Trống</span></div>`;
       const l = finalLine(r, p);
@@ -300,24 +304,25 @@ function finalCard(r: RoomView): string {
       </div>`;
     })
     .join('');
-  // Below the podium: finalists first, then everyone eliminated earlier as a separate, dimmed group.
+  // Below the podium: the rest of the prize places, then everyone else as a separate, dimmed group.
   let sepDone = false;
   const rest = ps
-    .slice(3)
+    .slice(onPodium)
     .map((p, k) => {
       const l = finalLine(r, p);
-      const out = p.out !== null;
-      const sep = out && !sepDone ? '<li class="final-sep">Bị loại trước chung kết</li>' : '';
+      const place = k + onPodium + 1;
+      const out = p.out !== null || (r.finalists !== null && place > prizes);
+      const sep = out && !sepDone ? `<li class="final-sep">${r.finalists === null ? 'Bị loại trước chung kết' : `Ngoài top ${prizes}`}</li>` : '';
       if (out) sepDone = true;
-      return `${sep}<li class="${p.id === store.playerId ? 'me' : ''}${out ? ' out' : ''}">
-        <span class="rk">#${k + 4}</span>${avatar(p.name)}<span class="nm">${escapeHtml(p.name)}</span>
+      return `${sep}<li class="${p.id === store.playerId ? 'me' : ''}${out ? ' out' : ' prize'}">
+        <span class="rk">#${place}</span>${avatar(p.name)}<span class="nm">${escapeHtml(p.name)}</span>
         <span class="tm">${l.main}<small>${l.sub}</small></span>
       </li>`;
     })
     .join('');
   const champ = ps[0] ? `Vô địch: <b>${escapeHtml(ps[0].name)}</b>` : '';
   return `<div class="final-card">
-    <span class="pill">Giải đấu kết thúc</span>
+    <span class="pill">${r.finalists === null ? 'Giải đấu kết thúc' : `Top ${prizes} ăn giải`}</span>
     <h2>Bảng xếp hạng chung cuộc</h2>
     <p class="champ-line">${champ}</p>
     <div class="podium">${podium}</div>
