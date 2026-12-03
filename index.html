@@ -59,7 +59,7 @@
   <section class="screen arena" id="arena" hidden>
     <header class="bar">
       <div class="round-info">
-        <b id="roundTitle"></b>
+        <b id="roundTitle"></b><span class="dots" id="roundDots" aria-hidden="true"></span>
         <span id="roundSub"></span>
       </div>
       <div class="time-left" id="timeLeft">--:--</div>
@@ -71,6 +71,7 @@
         <div class="countdown" id="countdown" hidden aria-live="assertive"></div>
       </main>
       <aside class="panel ranking" id="ranking" hidden>
+        <div class="banner" id="banner" hidden></div>
         <h2 id="rankingTitle">Bảng xếp hạng</h2>
         <ol class="rank-list" id="rankList"></ol>
         <p class="hint" id="rankingFoot"></p>

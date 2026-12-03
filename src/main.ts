@@ -24,6 +24,8 @@ const el = {
   arena: $('arena'),
   roundTitle: $('roundTitle'),
   roundSub: $('roundSub'),
+  roundDots: $('roundDots'),
+  banner: $('banner'),
   timeLeft: $('timeLeft'),
   finishedCount: $('finishedCount'),
   stage: $('stage'),
@@ -236,15 +238,16 @@ function renderRanking(r: RoomView): void {
       const p = r.players.find((x) => x.id === id);
       if (!p) return '';
       const out = r.eliminated.includes(id);
-      return `<li class="${id === store.playerId ? 'me' : ''}${out ? ' out' : ''}">
+      const pct = p.finishedMs !== null ? 100 : r.total ? Math.round((p.done / r.total) * 100) : 0;
+      return `<li class="${id === store.playerId ? 'me' : ''}${out ? ' out' : ''}${p.finishedMs !== null ? ' done' : ''}" style="--p:${pct}%">
         <span class="rk">${i + 1}</span>
-        <span class="nm">${escapeHtml(p.name)}${p.connected ? '' : ' <small>mất kết nối</small>'}</span>
-        <span class="st">${statusOf(r, p)}${out ? '<small>bị loại</small>' : ''}</span>
+        <span class="nm">${escapeHtml(p.name)}${id === store.playerId ? ' <small>bạn</small>' : ''}${p.connected ? '' : ' <small>mất kết nối</small>'}</span>
+        <span class="st">${statusOf(r, p)}${out ? '<small class="bad">bị loại</small>' : ''}</span>
       </li>`;
     })
     .join('');
   el.rankingFoot.textContent =
-    r.state === 'playing' || r.state === 'countdown' ? 'Cập nhật trực tiếp.' : 'Người bị loại vẫn xem được đến hết giải.';
+    r.state === 'playing' || r.state === 'countdown' ? 'Cập nhật trực tiếp.' : '';
   // The phone strip shows only a few rows: keep the player's own row in view.
   el.rankList.querySelector('.me')?.scrollIntoView({ block: 'nearest' });
 }
@@ -307,6 +310,7 @@ function renderArena(r: RoomView): void {
 
   el.roundTitle.textContent = r.state === 'final' ? 'Kết thúc giải' : `Màn ${r.round + 1}/${r.rounds.length}`;
   el.roundSub.textContent = r.state === 'final' ? '' : roundLabel(spec);
+  el.roundDots.innerHTML = r.state === 'final' ? '' : r.rounds.map((_, i) => `<i class="${i < r.round ? 'past' : i === r.round ? 'now' : ''}"></i>`).join('');
   const racers = r.players.filter((p) => p.out === null || (r.state === 'result' && p.out === r.round));
   el.finishedCount.textContent = live ? `${racers.filter((p) => p.finishedMs !== null).length}/${racers.length} đã xong` : '';
 
@@ -327,19 +331,27 @@ function renderArena(r: RoomView): void {
 }
 
 function renderStageMsg(r: RoomView): void {
+  const final = r.state === 'final';
+  el.stageMsg.hidden = !final;
+  el.stageMsg.innerHTML = final ? finalCard(r) : '';
+
+  // Short status line on top of the centered ranking while this player only watches.
   const self = me(r);
+  let tone = '';
   let msg = '';
-  if (r.state === 'final') msg = finalCard(r);
-  else if (r.state === 'result') {
+  if (r.state === 'result') {
     const outNames = r.eliminated.map((id) => escapeHtml(playerName(r, id)));
     const iOut = r.eliminated.includes(store.playerId);
-    msg = `${iOut ? 'Bạn đã bị loại ở màn này.' : outNames.length ? `Bị loại: <b>${outNames.join(', ')}</b>` : 'Không ai bị loại.'}
-      <span class="next" id="nextIn"></span>`;
-  } else if (self && self.out !== null) {
-    msg = `Bạn đã bị loại ở màn ${self.out + 1}. Theo dõi bảng xếp hạng đến khi có người vô địch nhé.`;
+    tone = iOut ? 'bad' : '';
+    msg = `<b>${iOut ? 'Bạn đã bị loại' : outNames.length ? `Bị loại: ${outNames.join(', ')}` : 'Không ai bị loại'}</b>
+      <span id="nextIn"></span>`;
+  } else if (!final && self && self.out !== null) {
+    tone = 'bad';
+    msg = `<b>Bạn đã bị loại ở màn ${self.out + 1}</b><span>Theo dõi đến khi có nhà vô địch</span>`;
   }
-  el.stageMsg.hidden = !msg;
-  el.stageMsg.innerHTML = msg;
+  el.banner.hidden = !msg;
+  el.banner.className = `banner ${tone}`;
+  el.banner.innerHTML = msg;
 }
 
 el.stageMsg.addEventListener('click', (e) => {
@@ -367,7 +379,7 @@ function tick(): void {
   } else if (r?.state === 'result' && r.nextAt !== null) {
     el.timeLeft.textContent = '';
     const next = document.getElementById('nextIn');
-    if (next) next.textContent = `Màn tiếp theo sau ${Math.max(0, Math.ceil((r.nextAt - now) / 1000))} giây`;
+    if (next) next.textContent = `Màn ${r.round + 2} bắt đầu sau ${Math.max(0, Math.ceil((r.nextAt - now) / 1000))} giây`;
   } else el.timeLeft.textContent = '';
   if (count !== lastCount) {
     lastCount = count;
