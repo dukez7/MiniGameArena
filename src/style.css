@@ -79,7 +79,8 @@ ol { margin: 0; padding: 0; list-style: none; }
 /* ---------- home ---------- */
 .home { display: grid; place-items: center; }
 .card { width: min(420px, 100%); display: flex; flex-direction: column; gap: 14px; }
-.logo { font-size: clamp(32px, 6vw, 44px); font-weight: 800; letter-spacing: -0.02em; background: linear-gradient(90deg, var(--cyan), var(--magenta)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.logo { font-size: clamp(32px, 6vw, 44px); font-weight: 800; letter-spacing: -0.02em; background: linear-gradient(90deg, var(--cyan), var(--magenta)); -webkit-background-clip: text; background-clip: text; color: transparent; display: flex; align-items: center; gap: 12px; }
+.logo-mark { width: 1.1em; height: 1.1em; flex: none; }
 .sub { margin: 0; color: var(--muted); }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--muted); }
 .field .input { color: var(--text); }
