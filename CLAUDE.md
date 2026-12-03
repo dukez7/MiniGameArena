@@ -23,6 +23,23 @@ The games were copied from the CyberLiquidTubes and NutSort-ColorSorting repos; 
 - `games/shared/embed.ts`: `arena:*` postMessage protocol used by both games
 - `games/liquid/`: Cyber Liquid Tubes (PixiJS), embed-only. `games/nut/`: Nut Sort (Three.js), embed-only.
 
+## How the pieces fit (read this before opening files)
+- Protocol: client → server `create`/`join` (playerId + per-player `secret`, both in localStorage; a known playerId with
+  the wrong secret is refused), host-only `setRounds`/`start` (lobby) and `reset` (final), player `progress`/`finish`
+  (move lists). Server → client: one `RoomView` snapshot per change, plus errors. `LIMITS` in `src/net/protocol.ts`.
+- `server/arena.ts`: `createArena(cleanName)` returns the hub. `beginRound` picks the seed and arms the countdown/end
+  timers; `closeRound` ranks (`rules.ts`), eliminates and schedules the next round or `final`. If the host drops,
+  `tidy` hands host to a connected player. An eliminated host stays host and can still `reset` at the final.
+- Ranking: finishers by time, then non-finishers by best % done (earlier reach wins ties). Timeouts are eliminated.
+- `src/main.ts` renders everything from the latest `RoomView`: `renderLobby` (round editor, host only), `renderArena`
+  (iframe only while the round is live and you are still racing; `.arena` classes `racing` / `watching` / `final`),
+  `renderRanking` (live rows with a progress bar, own row tagged "bạn"), `renderStageMsg` (`#banner` for result /
+  eliminated, `finalCard` podium 2-1-3 + `#btnReset` at the final), `tick` (clock and the `#countdown` overlay).
+- `#countdown` sits at body level, not in `.stage`: spectators' stage is hidden and they must still see each round start.
+- Each game's `main.ts` is an embed-only controller: `load(diff, seed)` → `start()` → taps → `reportProgress()` per move
+  → `finish` on win; `stop()` locks the board. Undo/restart only change the local board; the server clock keeps going.
+  Controls sit in a bottom dock (`footer.dock`, icon buttons `#btnUndo`/`#btnRestart`). Nut colours: `render/palette.ts`.
+
 ## Invariants (don't break)
 - The server is authoritative: it picks the seed when a round's countdown starts, measures time from `startAt`,
   replays every `progress`/`finish` move list through `games/registry.ts`, and rejects finishes after `endAt`.
