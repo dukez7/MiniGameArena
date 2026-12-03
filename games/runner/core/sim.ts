@@ -38,9 +38,11 @@ interface Tuning {
 }
 
 const TUNING: Record<DiffKey, Tuning> = {
-  easy: { speed0: 6, accel: 0.001, maxSpeed: 11, gapMin: 46, gapMax: 84, droneFrom: 2500, orbChance: 0.45 },
-  medium: { speed0: 7, accel: 0.0013, maxSpeed: 13, gapMin: 42, gapMax: 74, droneFrom: 1500, orbChance: 0.4 },
-  hard: { speed0: 8, accel: 0.0016, maxSpeed: 15, gapMin: 40, gapMax: 66, droneFrom: 700, orbChance: 0.35 },
+  // Easy: slow start, slow speed-up (top speed after ~2¼ min). Medium: slow start, faster speed-up (~1½ min).
+  // Hard: medium start, fast speed-up (~1 min).
+  easy: { speed0: 4.5, accel: 0.0008, maxSpeed: 11, gapMin: 46, gapMax: 84, droneFrom: 2500, orbChance: 0.45 },
+  medium: { speed0: 4.5, accel: 0.0016, maxSpeed: 13, gapMin: 42, gapMax: 74, droneFrom: 1500, orbChance: 0.4 },
+  hard: { speed0: 6.5, accel: 0.0025, maxSpeed: 15, gapMin: 40, gapMax: 66, droneFrom: 700, orbChance: 0.35 },
 };
 
 export const PYLON = 0;

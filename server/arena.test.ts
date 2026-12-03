@@ -3,7 +3,7 @@ import { solve as solveLiquid } from '../games/liquid/core/solver.ts';
 import { solve as solveNut } from '../games/nut/core/solver.ts';
 import { GAMES, type Move } from '../games/registry.ts';
 import { LIMITS, type RoomView, type RoundSpec, type ServerMsg } from '../src/net/protocol.ts';
-import { autoplay, createRun, goalTicks, RESTART, TICK_MS } from '../games/runner/core/sim.ts';
+import { advance, autoplay, createRun, goalTicks, RESTART, TICK_MS } from '../games/runner/core/sim.ts';
 import { createArena } from './arena.ts';
 
 type Handler = (data?: unknown) => void;
@@ -228,12 +228,15 @@ describe('arena', () => {
       h.send({ t: 'start' });
       const v = h.view();
       const log = inputsUntil(v, 60_000);
-      // B2 hits the first obstacle about 3.3 s in; the periodic judge, 1.5 s behind, has not seen it yet.
-      drive(v, [[ps[0], log]], 500, 3_800);
+      // B2 never jumps; report its fall just after it happens, before the periodic judge (1.5 s behind) sees it.
+      const idle = createRun('easy', v.seed!);
+      advance(idle, [], 0, 1e6);
+      const reportAt = Math.ceil((idle.deadTick * TICK_MS + 300) / 500) * 500;
+      drive(v, [[ps[0], log]], 500, reportAt);
       const b = () => h.view().players.find((p) => p.id === ps[1].id)!;
       expect(b().deadMs).toBeNull();
       ps[1].send({ t: 'finish', moves: [] });
-      ps[0].send({ t: 'finish', moves: log.filter(([t]) => t * TICK_MS <= 3_800) }); // still running per the replay
+      ps[0].send({ t: 'finish', moves: log.filter(([t]) => t * TICK_MS <= reportAt) }); // still running per the replay
       const r = h.view();
       expect(r.players.find((p) => p.id === ps[0].id)!.deadMs).toBeNull();
       expect(r.players.find((p) => p.id === ps[1].id)!.deadMs).toBeGreaterThan(0);
