@@ -26,6 +26,8 @@ export interface RoomView {
   code: string;
   hostId: string;
   rounds: RoundSpec[];
+  /** Finalists the host asked for; null = automatic (3, or 2 if fewer than 4 start). */
+  finalists: number | null;
   /** Current round index; -1 in the lobby. */
   round: number;
   state: RoomState;
@@ -53,6 +55,7 @@ export type ClientMsg =
   | { t: 'join'; playerId: string; secret: string; name: string; code: string }
   | { t: 'leave' }
   | { t: 'setRounds'; rounds: RoundSpec[] }
+  | { t: 'setFinalists'; n: number | null }
   | { t: 'start' }
   | { t: 'progress'; moves: Move[] }
   | { t: 'finish'; moves: Move[] }

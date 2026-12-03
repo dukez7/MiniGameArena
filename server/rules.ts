@@ -21,15 +21,17 @@ export function rankRound(entries: RoundEntry[]): string[] {
     .map((e) => e.id);
 }
 
-export function finalTarget(startCount: number): number {
+/** Finalists to aim for: the host's choice (at most everyone who started), or 3 (2 if fewer than 4 started). */
+export function finalTarget(startCount: number, wanted: number | null = null): number {
+  if (wanted !== null) return Math.min(wanted, startCount);
   return startCount >= 4 ? 3 : 2;
 }
 
 /** Players to eliminate after `round` (0-based) so the final has about `finalTarget` players. */
-export function quota(alive: number, startCount: number, round: number, rounds: number): number {
+export function quota(alive: number, startCount: number, round: number, rounds: number, wanted: number | null = null): number {
   const left = rounds - 1 - round;
   if (left <= 0) return 0;
-  return Math.max(0, Math.ceil((alive - finalTarget(startCount)) / left));
+  return Math.max(0, Math.ceil((alive - finalTarget(startCount, wanted)) / left));
 }
 
 export function eliminate(ranked: string[], finished: ReadonlySet<string>, q: number, isFinal: boolean): string[] {

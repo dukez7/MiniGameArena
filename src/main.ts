@@ -19,6 +19,7 @@ const el = {
   players: $<HTMLOListElement>('players'),
   rounds: $<HTMLOListElement>('rounds'),
   btnAddRound: $<HTMLButtonElement>('btnAddRound'),
+  finalists: $<HTMLSelectElement>('finalists'),
   lobbyHint: $('lobbyHint'),
   btnStart: $<HTMLButtonElement>('btnStart'),
   arena: $('arena'),
@@ -171,6 +172,9 @@ function renderLobby(r: RoomView): void {
     )
     .join('');
 
+  el.finalists.value = String(r.finalists ?? 'auto');
+  el.finalists.disabled = !host;
+
   const ready = r.players.filter((p) => p.connected).length;
   el.btnAddRound.hidden = !host || r.rounds.length >= LIMITS.maxRounds;
   el.btnStart.hidden = !host;
@@ -178,9 +182,16 @@ function renderLobby(r: RoomView): void {
   el.lobbyHint.textContent = host
     ? ready < LIMITS.minPlayers
       ? 'Cần ít nhất 2 người. Gửi mã phòng cho bạn bè.'
-      : `${ready} người sẵn sàng. Mỗi màn có thể loại bớt người chậm nhất.`
+      : `${ready} người sẵn sàng. ${r.finalists !== null && r.finalists >= ready ? 'Ai không hết giờ đều vào chung kết.' : 'Mỗi màn loại bớt người chậm nhất.'}`
     : 'Đang chờ chủ phòng chọn màn và bắt đầu.';
 }
+
+el.finalists.innerHTML =
+  '<option value="auto">Tự động (3, hoặc 2 nếu dưới 4 người)</option>' +
+  Array.from({ length: LIMITS.maxPlayers }, (_, i) => `<option value="${i + 1}">${i + 1} người</option>`).join('');
+el.finalists.addEventListener('change', () =>
+  room.send({ t: 'setFinalists', n: el.finalists.value === 'auto' ? null : Number(el.finalists.value) }),
+);
 
 /** Sends the host's edited round list; the server echoes the cleaned version back. */
 function editRounds(fn: (rounds: RoundSpec[]) => void): void {

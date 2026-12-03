@@ -107,6 +107,8 @@ ol { margin: 0; padding: 0; list-style: none; }
 .rounds .tools button { width: 34px; height: 34px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); }
 .rounds .tools button:disabled { opacity: 0.3; cursor: default; }
 .rounds li > span:not(.no):not(.tools) { flex: 1; }
+.finalists { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 14px; }
+.finalists select { color: var(--text); }
 
 /* ---------- arena ---------- */
 /* Wide screens: info panel | framed game | live ranking. Phones (see the media query): top bar, game, ranking strip. */

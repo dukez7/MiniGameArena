@@ -26,6 +26,15 @@ describe('quota', () => {
     expect(quota(3, 3, 0, 2)).toBe(1);
     expect(quota(2, 12, 1, 3)).toBe(0);
   });
+  it('aims for the host-chosen number of finalists, capped by who started', () => {
+    expect(finalTarget(8, 5)).toBe(5);
+    expect(finalTarget(4, 1)).toBe(1);
+    expect(finalTarget(3, 6)).toBe(3);
+    expect(finalTarget(3, null)).toBe(2);
+    expect(quota(8, 5, 0, 2, 5)).toBe(3);
+    expect(quota(10, 10, 0, 3, 1)).toBe(5);
+    expect(quota(3, 3, 0, 2, 6)).toBe(0);
+  });
   it('never eliminates by quota in the final or a single-round event', () => {
     expect(quota(9, 9, 2, 3)).toBe(0);
     expect(quota(9, 9, 0, 1)).toBe(0);

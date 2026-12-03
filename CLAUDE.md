@@ -55,7 +55,8 @@ The games were copied from the CyberLiquidTubes and NutSort-ColorSorting repos; 
 - Room states: lobby → countdown (5 s) → playing → result (10 s) → … → final → (host reset) → lobby. Only known
   players can rejoin after the lobby. Players who drop or leave mid-tournament keep their seat until reset.
 - Rule B: after each non-final round eliminate `max(timeouts, quota)` from the bottom, where quota spreads eliminations
-  so the final has 3 players (2 if fewer than 4 started). Nobody finished → quota only. Always keep at least one.
+  so the final has the host's chosen number of finalists (`room.finalists`, capped by who started), or by default
+  3 players (2 if fewer than 4 started). Nobody finished → quota only. Always keep at least one.
 - `[hidden] { display: none !important; }` is required in every stylesheet because `.btn` sets `display`.
 
 ## Testing in this environment

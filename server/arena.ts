@@ -29,6 +29,8 @@ interface Room {
   code: string;
   hostId: string;
   rounds: RoundSpec[];
+  /** Finalists the host asked for; null = automatic (3, or 2 if fewer than 4 start). */
+  finalists: number | null;
   round: number;
   state: RoomState;
   seed: number | null;
@@ -93,6 +95,7 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
     code: room.code,
     hostId: room.hostId,
     rounds: room.rounds,
+    finalists: room.finalists,
     round: room.round,
     state: room.state,
     seed: room.state === 'lobby' ? null : room.seed,
@@ -198,7 +201,7 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
     ranked.forEach((id, i) => (room.players.get(id)!.lastRank = i));
     const finished = new Set(players.filter((p) => p.finishedMs !== null).map((p) => p.id));
     const isFinal = room.round === room.rounds.length - 1;
-    room.eliminated = eliminate(ranked, finished, quota(players.length, room.startCount, room.round, room.rounds.length), isFinal);
+    room.eliminated = eliminate(ranked, finished, quota(players.length, room.startCount, room.round, room.rounds.length, room.finalists), isFinal);
     for (const id of room.eliminated) room.players.get(id)!.out = room.round;
 
     if (isFinal || alive(room).length <= 1) {
@@ -271,6 +274,7 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
         endAt: null,
         nextAt: null,
         startCount: 0,
+        finalists: null,
         eliminated: [],
         standings: null,
         players: new Map(),
@@ -319,6 +323,16 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
       if (!room || room.state !== 'lobby') return;
       if (!rounds) return send(conn.ws, { t: 'error', msg: `Giải cần từ 1 đến ${LIMITS.maxRounds} màn hợp lệ.` });
       room.rounds = rounds;
+      broadcast(room);
+    },
+
+    setFinalists(conn, msg) {
+      const room = hostRoom(conn);
+      if (!room || room.state !== 'lobby') return;
+      const n = msg.n;
+      const ok = n === null || (typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= LIMITS.maxPlayers);
+      if (!ok) return send(conn.ws, { t: 'error', msg: `Số người vào chung kết phải từ 1 đến ${LIMITS.maxPlayers}.` });
+      room.finalists = n;
       broadcast(room);
     },
 

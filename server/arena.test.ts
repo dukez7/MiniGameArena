@@ -125,6 +125,26 @@ describe('arena', () => {
     expect(r.players.find((p) => p.id === ps[2].id)!.timedOut).toBe(true);
   });
 
+  it('lets the host pick how many players reach the final', () => {
+    const { ps, host } = room(['A1', 'B2', 'C3', 'D4', 'E5', 'F6'], [easy('liquid'), easy('liquid')]);
+    ps[1].send({ t: 'setFinalists', n: 2 }); // not the host: ignored
+    expect(host.view().finalists).toBeNull();
+    host.send({ t: 'setFinalists', n: 99 });
+    expect(host.lastError()).toBeTruthy();
+    host.send({ t: 'setFinalists', n: 5 });
+    expect(host.view().finalists).toBe(5);
+    host.send({ t: 'start' });
+    const v = host.view();
+    const moves = solution(v);
+    ps.forEach((p, i) => {
+      at(v, 30_000 + i * 1000);
+      p.send({ t: 'finish', moves });
+    });
+    expect(host.view().eliminated).toEqual([ps[5].id]); // 6 players → 5 finalists
+    host.send({ t: 'setFinalists', n: 2 }); // only in the lobby
+    expect(host.view().finalists).toBe(5);
+  });
+
   it('ranks by progress when nobody finishes and only applies the quota', () => {
     const { ps, host } = room(['Ann', 'Bob', 'Cat'], [easy('liquid'), easy('liquid')]);
     host.send({ t: 'start' });
