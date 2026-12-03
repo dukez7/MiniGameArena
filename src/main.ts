@@ -222,6 +222,7 @@ el.roomCode.addEventListener('click', () => {
 
 // ---------------------------------------------------------------- arena
 function statusOf(r: RoomView, p: PlayerView): string {
+  if (r.state === 'countdown') return 'Sẵn sàng';
   const pct = r.total ? Math.round((p.done / r.total) * 100) : 0;
   if (p.finishedMs !== null) return formatTime(p.finishedMs);
   if (p.timedOut) return `Hết giờ · ${pct}%`;
@@ -244,6 +245,8 @@ function renderRanking(r: RoomView): void {
     .join('');
   el.rankingFoot.textContent =
     r.state === 'playing' || r.state === 'countdown' ? 'Cập nhật trực tiếp.' : 'Người bị loại vẫn xem được đến hết giải.';
+  // The phone strip shows only a few rows: keep the player's own row in view.
+  el.rankList.querySelector('.me')?.scrollIntoView({ block: 'nearest' });
 }
 
 function avatar(name: string): string {
