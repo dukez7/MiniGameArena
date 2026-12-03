@@ -28,6 +28,10 @@ const el = {
   banner: $('banner'),
   timeLeft: $('timeLeft'),
   finishedCount: $('finishedCount'),
+  colorsBox: $('colorsBox'),
+  colorsCount: $('colorsCount'),
+  chips: $('chips'),
+  howto: $('howto'),
   stage: $('stage'),
   stageMsg: $('stageMsg'),
   winCard: $('winCard'),
@@ -96,7 +100,11 @@ const frame = new GameFrame(el.stage, (m) => {
 
 const me = (r: RoomView) => r.players.find((p) => p.id === store.playerId);
 const isHost = (r: RoomView) => r.hostId === store.playerId;
-const roundLabel = (s: RoundSpec) => `${GAMES[s.game].label} · ${DIFFS[s.diff].label}`;
+const HOWTO: Record<GameId, string> = {
+  liquid: 'Chạm một ống để nhấc lên, chạm ống khác để rót. Chỉ rót lên lớp cùng màu hoặc vào ống trống. Gom mỗi màu vào một ống.',
+  nut: 'Chạm một bu lông để nhấc đai ốc trên cùng, chạm bu lông khác để thả. Chỉ thả lên đai ốc cùng màu hoặc bu lông trống. Gom mỗi màu vào một bu lông.',
+};
+const roundLabel =(s: RoundSpec) => `${GAMES[s.game].label} · ${DIFFS[s.diff].label}`;
 
 // ---------------------------------------------------------------- home
 function readName(): string | null {
@@ -313,6 +321,15 @@ function renderArena(r: RoomView): void {
   el.roundDots.innerHTML = r.state === 'final' ? '' : r.rounds.map((_, i) => `<i class="${i < r.round ? 'past' : i === r.round ? 'now' : ''}"></i>`).join('');
   const racers = r.players.filter((p) => p.out === null || (r.state === 'result' && p.out === r.round));
   el.finishedCount.textContent = live ? `${racers.filter((p) => p.finishedMs !== null).length}/${racers.length} đã xong` : '';
+  el.howto.textContent = r.state === 'final' || !spec ? '' : HOWTO[spec.game];
+  // One chip per colour of the puzzle, lit as this player completes them.
+  const showColors = live && inRace && r.total > 0;
+  el.colorsBox.hidden = !showColors;
+  if (showColors) {
+    const done = self!.finishedMs !== null ? r.total : self!.done;
+    el.colorsCount.textContent = `${done}/${r.total}`;
+    el.chips.innerHTML = Array.from({ length: r.total }, (_, i) => `<i class="${i < done ? 'on' : ''}"></i>`).join('');
+  }
 
   // The game frame lives only while this player races the current round.
   if (live && inRace && r.seed !== null) {
@@ -320,7 +337,7 @@ function renderArena(r: RoomView): void {
     if (frame.key !== key) frame.load(key, spec.game, spec.diff, r.seed);
   } else frame.destroy();
 
-  // The live ranking stays visible to everyone for the whole round, racing players included.
+  // The ranking stays visible to everyone for the whole round; the final card lists everyone instead.
   const showRank = r.state !== 'final';
   el.ranking.hidden = !showRank;
   el.arena.classList.toggle('watching', r.state !== 'final' && (!live || !inRace));

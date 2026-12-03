@@ -57,15 +57,24 @@
 
   <!-- Arena: game frame + live ranking -->
   <section class="screen arena" id="arena" hidden>
-    <header class="bar">
-      <div class="round-info">
-        <b id="roundTitle"></b><span class="dots" id="roundDots" aria-hidden="true"></span>
-        <span id="roundSub"></span>
-      </div>
-      <div class="time-left" id="timeLeft">--:--</div>
-      <div class="finished" id="finishedCount"></div>
-    </header>
     <div class="arena-grid">
+      <!-- A top bar on phones; the left info panel on wide screens. -->
+      <header class="bar">
+        <div class="round-info">
+          <b id="roundTitle"></b><span class="dots" id="roundDots" aria-hidden="true"></span>
+          <span id="roundSub"></span>
+        </div>
+        <div class="clock">
+          <span class="label wide-only">Thời gian còn lại</span>
+          <div class="time-left" id="timeLeft">--:--</div>
+        </div>
+        <div class="finished" id="finishedCount"></div>
+        <div class="wide-only colors" id="colorsBox" hidden>
+          <span class="label">Màu đã gom <b id="colorsCount"></b></span>
+          <div class="chips" id="chips"></div>
+        </div>
+        <p class="wide-only howto" id="howto"></p>
+      </header>
       <main class="stage" id="stage">
         <div class="stage-msg" id="stageMsg" hidden></div>
         <div class="win-card" id="winCard" hidden aria-live="polite"></div>
