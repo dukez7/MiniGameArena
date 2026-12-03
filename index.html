@@ -2,12 +2,84 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0d0a24" />
   <title>MiniGame Arena</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
-  <div id="app"></div>
+  <!-- Home: name + create or join -->
+  <section class="screen home" id="home">
+    <div class="card">
+      <h1 class="logo">MiniGame Arena</h1>
+      <p class="sub">Đấu giải mini game cùng bạn bè. Ai chậm nhất mỗi màn sẽ bị loại.</p>
+      <label class="field">
+        <span>Tên của bạn</span>
+        <input class="input" id="nameInput" maxlength="16" placeholder="VD: NeonRider" autocomplete="off" />
+      </label>
+      <button class="btn primary wide" id="btnCreate" type="button">Tạo phòng</button>
+      <div class="or"><span>hoặc vào phòng của người khác</span></div>
+      <form class="join" id="joinForm" autocomplete="off">
+        <input class="input code" id="codeInput" inputmode="numeric" maxlength="6" placeholder="Mã 6 số" aria-label="Mã phòng" />
+        <button class="btn" type="submit">Vào phòng</button>
+      </form>
+      <p class="err" id="homeErr" role="alert"></p>
+    </div>
+  </section>
+
+  <!-- Lobby: players + round setup -->
+  <section class="screen lobby" id="lobby" hidden>
+    <header class="bar">
+      <div>
+        <span class="label">Mã phòng</span>
+        <button class="code-btn" id="roomCode" type="button" title="Bấm để sao chép link mời">------</button>
+      </div>
+      <button class="link" id="btnLeave" type="button">Rời phòng</button>
+    </header>
+    <div class="lobby-grid">
+      <section class="panel">
+        <h2>Người chơi <span class="count" id="playerCount"></span></h2>
+        <ol class="players" id="players"></ol>
+      </section>
+      <section class="panel">
+        <h2>Các màn chơi</h2>
+        <ol class="rounds" id="rounds"></ol>
+        <button class="btn" id="btnAddRound" type="button">+ Thêm màn</button>
+        <p class="hint" id="lobbyHint"></p>
+        <button class="btn primary wide" id="btnStart" type="button">Bắt đầu giải</button>
+      </section>
+    </div>
+  </section>
+
+  <!-- Arena: game frame + live ranking -->
+  <section class="screen arena" id="arena" hidden>
+    <header class="bar">
+      <div class="round-info">
+        <b id="roundTitle"></b>
+        <span id="roundSub"></span>
+      </div>
+      <div class="time-left" id="timeLeft">--:--</div>
+      <div class="finished" id="finishedCount"></div>
+    </header>
+    <div class="arena-grid">
+      <main class="stage" id="stage">
+        <div class="stage-msg" id="stageMsg" hidden></div>
+        <div class="countdown" id="countdown" hidden aria-live="assertive"></div>
+      </main>
+      <aside class="panel ranking" id="ranking" hidden>
+        <h2 id="rankingTitle">Bảng xếp hạng</h2>
+        <ol class="rank-list" id="rankList"></ol>
+        <p class="hint" id="rankingFoot"></p>
+        <button class="btn primary wide" id="btnReset" type="button" hidden>Giải mới</button>
+      </aside>
+    </div>
+  </section>
+
+  <div class="toast" id="toast" role="status"></div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

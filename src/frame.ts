@@ -1,0 +1,66 @@
+// Hosts one game iframe and speaks the arena:* postMessage protocol with it.
+import { GAMES, type DiffKey, type GameId } from '../games/registry.ts';
+import { parseGameMsg, type GameMsg, type HostMsg } from '../games/shared/embed.ts';
+
+export class GameFrame {
+  private frame: HTMLIFrameElement | null = null;
+  private puzzle: { diff: DiffKey; seed: number } | null = null;
+  private wantStart = false;
+  private ready = false;
+  /** Identifies the loaded round so repeated room updates don't reload it. */
+  key = '';
+
+  private host: HTMLElement;
+  private onMsg: (m: GameMsg) => void;
+
+  constructor(host: HTMLElement, onMsg: (m: GameMsg) => void) {
+    this.host = host;
+    this.onMsg = onMsg;
+    window.addEventListener('message', (e) => {
+      if (!this.frame || e.source !== this.frame.contentWindow || e.origin !== location.origin) return;
+      const m = parseGameMsg(e.data);
+      if (!m) return;
+      if (m.type === 'arena:ready') {
+        // The game listens from now on: hand it the puzzle (and the go signal if already due).
+        this.ready = true;
+        if (this.puzzle) this.post({ type: 'arena:load', ...this.puzzle });
+        if (this.wantStart) this.post({ type: 'arena:start' });
+      } else this.onMsg(m);
+    });
+  }
+
+  load(key: string, game: GameId, diff: DiffKey, seed: number): void {
+    this.destroy();
+    this.key = key;
+    this.puzzle = { diff, seed };
+    const f = document.createElement('iframe');
+    f.className = 'game-frame';
+    f.title = GAMES[game].label;
+    f.src = GAMES[game].path + (new URLSearchParams(location.search).has('debug') ? '?debug' : '');
+    this.frame = f;
+    this.host.append(f);
+  }
+
+  start(): void {
+    if (this.wantStart) return;
+    this.wantStart = true;
+    if (this.ready) this.post({ type: 'arena:start' });
+  }
+
+  stop(): void {
+    if (this.ready) this.post({ type: 'arena:stop' });
+  }
+
+  destroy(): void {
+    this.frame?.remove();
+    this.frame = null;
+    this.puzzle = null;
+    this.wantStart = false;
+    this.ready = false;
+    this.key = '';
+  }
+
+  private post(m: HostMsg): void {
+    this.frame?.contentWindow?.postMessage(m, location.origin);
+  }
+}
