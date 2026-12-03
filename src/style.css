@@ -109,7 +109,9 @@ ol { margin: 0; padding: 0; list-style: none; }
 
 /* ---------- arena ---------- */
 .arena { height: 100dvh; display: flex; flex-direction: column; }
-.arena .bar { flex: none; }
+/* Equal side columns keep the clock centred whatever the round title and finished count widths are. */
+.arena .bar { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+.arena .finished { justify-self: end; }
 .round-info { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 10px; }
 #roundSub { grid-column: 1 / -1; color: var(--muted); font-size: 14px; }
 .dots { display: flex; gap: 5px; }
