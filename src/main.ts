@@ -384,7 +384,8 @@ function tick(): void {
   if (count !== lastCount) {
     lastCount = count;
     el.countdown.hidden = !count;
-    el.countdown.innerHTML = count ? `<span>${count}</span>` : '';
+    const spec = r && r.round >= 0 ? r.rounds[r.round] : null;
+    el.countdown.innerHTML = count && spec ? `<small>Màn ${r!.round + 1} · ${roundLabel(spec)}</small><span>${count}</span>` : '';
   }
   requestAnimationFrame(tick);
 }

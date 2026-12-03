@@ -190,6 +190,48 @@ describe('arena', () => {
     expect(f.standings![0]).toBe(ps[1].id);
   });
 
+  it('keeps the tournament going when the host is eliminated', () => {
+    const { ps, host } = room(['Host', 'Bob', 'Cat', 'Dan'], [easy('liquid'), easy('nut'), easy('liquid')]);
+    host.send({ t: 'start' });
+    let v = host.view();
+    let moves = solution(v);
+    at(v, 30_000);
+    for (const p of ps.slice(1)) p.send({ t: 'finish', moves });
+    at(v, 120_000); // the host never finishes and times out
+    expect(host.view().eliminated).toEqual([host.id]);
+    vi.advanceTimersByTime(10_000);
+    v = host.view();
+    expect(v.state).toBe('countdown');
+    expect(v.round).toBe(1);
+    // The eliminated host can no longer race...
+    vi.advanceTimersByTime(5000);
+    moves = solution(v);
+    at(v, 30_000);
+    host.send({ t: 'finish', moves });
+    expect(host.view().players.find((p) => p.id === host.id)!.finishedMs).toBeNull();
+    // ...but still watches every round through to the final, and keeps the host role for the next event.
+    ps.slice(1).forEach((p, i) => {
+      at(v, 31_000 + i * 1000);
+      p.send({ t: 'finish', moves });
+    });
+    expect(host.view().state).toBe('result');
+    vi.advanceTimersByTime(10_000);
+    v = host.view();
+    expect(v.round).toBe(2);
+    moves = solution(v);
+    const left = v.players.filter((p) => p.out === null);
+    left.forEach((p, i) => {
+      at(v, 30_000 + i * 1000);
+      ps.find((x) => x.id === p.id)!.send({ t: 'finish', moves });
+    });
+    const f = host.view();
+    expect(f.state).toBe('final');
+    expect(f.hostId).toBe(host.id);
+    expect(f.standings![f.standings!.length - 1]).toBe(host.id);
+    host.send({ t: 'reset' });
+    expect(host.view().state).toBe('lobby');
+  });
+
   it('builds overall standings at the final and resets to the lobby', () => {
     const { ps, host } = room(['Ann', 'Bob', 'Cat', 'Dan'], [easy('liquid'), easy('nut')]);
     host.send({ t: 'start' });

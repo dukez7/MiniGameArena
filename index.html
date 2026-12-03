@@ -68,7 +68,6 @@
     <div class="arena-grid">
       <main class="stage" id="stage">
         <div class="stage-msg" id="stageMsg" hidden></div>
-        <div class="countdown" id="countdown" hidden aria-live="assertive"></div>
       </main>
       <aside class="panel ranking" id="ranking" hidden>
         <div class="banner" id="banner" hidden></div>
@@ -79,6 +78,8 @@
     </div>
   </section>
 
+  <!-- Outside the stage so spectators, whose stage is hidden, also see each round start. -->
+  <div class="countdown" id="countdown" hidden aria-live="assertive"></div>
   <div class="toast" id="toast" role="status"></div>
   <script type="module" src="/src/main.ts"></script>
 </body>
