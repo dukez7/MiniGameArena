@@ -17,6 +17,9 @@ COPY server ./server
 COPY games/registry.ts ./games/registry.ts
 COPY games/liquid/core ./games/liquid/core
 COPY games/nut/core ./games/nut/core
+COPY games/runner/core ./games/runner/core
+COPY games/whack/core ./games/whack/core
+COPY games/shared ./games/shared
 COPY src/net/protocol.ts ./src/net/protocol.ts
 EXPOSE 3000
 CMD ["node", "server/index.ts"]

@@ -46,7 +46,25 @@ Link mời có dạng `/?room=123456`. Thêm `?debug` để các game mở hook 
 
 Công nghệ: TypeScript, Vite, PixiJS, Three.js, GSAP, Fastify và WebSocket.
 
+## Bot thử nghiệm
+
+Bot là các trình duyệt Edge ẩn vào phòng như người chơi thật và tự chơi cả bốn game. Chạy trong thư mục dự án:
+
+```bash
+node e2e/bots.mjs <link server> <mã phòng> [số bot] [tiền tố tên]
+node e2e/bots.mjs http://localhost:3000 123456 15 Bot
+```
+
+Bot chạy đến khi tắt lệnh (Ctrl+C). Độ mạnh của bot chỉnh trong `e2e/bots-tune.json`, bot đọc lại file này mỗi màn.
+
 ## Triển khai
 
-Dùng `Dockerfile` và `render.yaml` (Render Blueprint, một instance). Phòng chỉ lưu trong RAM, nên khi server khởi động
-lại thì mọi giải đang chơi sẽ mất.
+Dùng `Dockerfile` và `render.yaml` (Render Blueprint, một instance, vùng Singapore):
+
+1. Trên Render chọn New → Blueprint, kết nối GitHub và chọn repo này.
+2. Render đọc `render.yaml`, build image Docker và cho link dạng `https://minigame-arena.onrender.com`.
+
+Phòng chỉ lưu trong RAM, nên mỗi lần server khởi động lại thì mọi giải đang chơi sẽ mất. Điều này xảy ra cả khi deploy:
+`autoDeploy` đang bật, nên mỗi lần push lên `main` là Render deploy lại. Gói free ngủ sau khoảng 15 phút không có ai
+vào, lần mở tiếp theo mất chừng 30 đến 60 giây để server dậy. Khi thêm game mới, nhớ thêm thư mục `games/<game>/core` vào
+`Dockerfile`, vì server cần logic của từng game để chấm điểm.
