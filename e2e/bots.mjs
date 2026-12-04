@@ -12,13 +12,16 @@ const args = process.argv.slice(2);
 // An invite link carries the room code itself.
 const invite = /^https?:\/\//.test(args[0] ?? '') ? new URL(args[0]) : null;
 if (invite?.searchParams.get('room')) args.splice(0, 1, invite.origin, invite.searchParams.get('room'));
-const [base, code, count = '3', prefix = ''] = args;
+const [rawBase, code, count = '3', prefix = ''] = args;
+// A trailing slash would make `${base}/?room=` a `//` path, which some hosts (Render) refuse with 403.
+const base = rawBase?.replace(/\/+$/, '');
 if (!base || !/^\d{6}$/.test(code ?? '')) {
   console.error('Usage: node e2e/bots.mjs <server link> <6-digit room code> [count] [name prefix]');
   console.error('   or: node e2e/bots.mjs <invite link with ?room=> [count] [name prefix]');
   process.exit(1);
 }
-const names = prefix ? Array.from({ length: Number(count) }, (_, i) => `${prefix} ${i + 1}`) : ['Bot An', 'Bot Bình', 'Bot Chi', 'Bot Dũng', 'Bot Giang', 'Bot Hà', 'Bot Khoa', 'Bot Lan', 'Bot Minh', 'Bot Nga'].slice(0, Number(count));
+// A single bot takes the given name as is ("1 duke" → "duke").
+const names = prefix && count === '1' ? [prefix] : prefix ? Array.from({ length: Number(count) }, (_, i) => `${prefix} ${i + 1}`) : ['Bot An', 'Bot Bình', 'Bot Chi', 'Bot Dũng', 'Bot Giang', 'Bot Hà', 'Bot Khoa', 'Bot Lan', 'Bot Minh', 'Bot Nga'].slice(0, Number(count));
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const browser = await chromium.launch({ channel: 'msedge' });
 
