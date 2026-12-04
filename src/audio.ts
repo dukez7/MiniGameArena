@@ -2,7 +2,14 @@
 const KEY = 'arena.muted';
 let ctx: AudioContext | null = null;
 let out: GainNode | null = null;
+/** Music only, under `out` (which the mute toggle silences along with the beeps). */
+let musicOut: GainNode | null = null;
 export let muted = localStorage.getItem(KEY) === '1';
+// New key: volumes saved for the old, louder track must not carry over to this one.
+const VOL_KEY = 'arena.bgmVol';
+const savedVol = Number(localStorage.getItem(VOL_KEY) ?? 0.1);
+/** Music volume, 0..1 (default 10%). */
+export let musicVol = Number.isFinite(savedVol) ? Math.min(1, Math.max(0, savedVol)) : 0.1;
 
 function audio(): AudioContext | null {
   if (!ctx) {
@@ -10,18 +17,23 @@ function audio(): AudioContext | null {
     out = ctx.createGain();
     out.gain.value = muted ? 0 : 1;
     out.connect(ctx.destination);
+    musicOut = ctx.createGain();
+    musicOut.gain.value = musicVol;
+    musicOut.connect(out);
   }
   if (ctx.state === 'suspended') void ctx.resume();
   return ctx;
 }
-// Browsers only start audio after a user gesture: retry on each tap until it plays.
-addEventListener('pointerdown', () => {
+// Browsers only start audio after a user gesture: retry on each tap or key until it plays.
+const unlock = () => {
   audio();
   if (wanted && !muted && file?.paused) void file.play().catch(() => {});
-});
+};
+addEventListener('pointerdown', unlock);
+addEventListener('keydown', unlock);
 
-function note(freq: number, at: number, dur: number, type: OscillatorType, vol: number, cutoff = 0): void {
-  if (!ctx || !out) return;
+function note(freq: number, at: number, dur: number, type: OscillatorType, vol: number, cutoff = 0, dest = out): void {
+  if (!ctx || !dest) return;
   const o = ctx.createOscillator();
   const g = ctx.createGain();
   o.type = type;
@@ -35,7 +47,7 @@ function note(freq: number, at: number, dur: number, type: OscillatorType, vol: 
     f.frequency.value = cutoff;
     node = o.connect(f);
   }
-  node.connect(g).connect(out);
+  node.connect(g).connect(dest);
   o.start(at);
   o.stop(at + dur + 0.05);
 }
@@ -61,10 +73,10 @@ const CHORDS = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]]; // MIDI
 const hz = (m: number): number => 440 * 2 ** ((m - 69) / 12);
 let file: HTMLAudioElement | null = null;
 let noFile = false;
+let wanted = false;
 let timer = 0;
 let nextAt = 0;
 let step = 0;
-let wanted = false;
 
 function schedule(): void {
   if (!ctx) return;
@@ -74,9 +86,9 @@ function schedule(): void {
     const chord = CHORDS[Math.floor(step / 16) % 4];
     const s = step % 16;
     const eighth = BEAT / 2;
-    note(hz(chord[0] - 24), nextAt, eighth * 0.9, 'sawtooth', 0.05, 500);
-    if (s % 2 === 0) note(hz(chord[(s / 2) % 3] + 12), nextAt, eighth * 1.6, 'triangle', 0.025);
-    if (s === 0) for (const m of chord) note(hz(m), nextAt, eighth * 15, 'sawtooth', 0.012, 1200);
+    note(hz(chord[0] - 24), nextAt, eighth * 0.9, 'sawtooth', 0.05, 500, musicOut);
+    if (s % 2 === 0) note(hz(chord[(s / 2) % 3] + 12), nextAt, eighth * 1.6, 'triangle', 0.025, 0, musicOut);
+    if (s === 0) for (const m of chord) note(hz(m), nextAt, eighth * 15, 'sawtooth', 0.012, 1200, musicOut);
     nextAt += eighth;
     step++;
   }
@@ -87,7 +99,7 @@ function play(): void {
   if (!file && !noFile) {
     file = new Audio('/bgm.mp3');
     file.loop = true;
-    file.volume = 0.35;
+    file.volume = musicVol;
     file.onerror = () => { file = null; noFile = true; synth(); };
   }
   if (file) void file.play().catch(() => {});
@@ -107,12 +119,19 @@ function pause(): void {
   timer = 0;
 }
 
-/** Keep the music on while `on` (called on every room update; cheap when nothing changes). */
+/** Keep the background music on while `on`. */
 export function music(on: boolean): void {
   if (on === wanted) return;
   wanted = on;
   if (on && !muted) play();
   else pause();
+}
+
+export function setMusicVolume(v: number): void {
+  musicVol = v;
+  localStorage.setItem(VOL_KEY, String(v));
+  if (musicOut) musicOut.gain.value = v;
+  if (file) file.volume = v;
 }
 
 export function toggleMute(): boolean {

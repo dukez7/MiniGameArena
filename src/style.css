@@ -402,4 +402,9 @@ ol { margin: 0; padding: 0; list-style: none; }
 .bar-actions .sound-btn { position: static; margin-left: auto; }
 .sound-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .sound-btn .slash, .sound-btn.off .wave { display: none; }
+.sound-pop { inset: auto; margin: 0; padding: 12px 14px; display: none; gap: 10px; min-width: 200px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--text); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); }
+.sound-pop:popover-open { display: grid; }
+.sound-pop label { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+.sound-pop input { width: 100%; accent-color: var(--cyan); }
+.sound-pop .link { justify-self: start; font-size: 13px; }
 .sound-btn.off .slash { display: inline; }

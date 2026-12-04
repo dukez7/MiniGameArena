@@ -4,7 +4,7 @@ import { Application, Container, Graphics } from 'pixi.js';
 import gsap from 'gsap';
 import type { DiffKey } from '../liquid/core/types.ts';
 import { onHostMessage, sendToHost } from '../shared/embed.ts';
-import { advanceSession, BOMB, createSession, holeCount, popsAt, sessionOver, tap, TICK_MS, type Session, type TapResult } from './core/sim.ts';
+import { advanceSession, BOMB, createSession, gridCols, holeCount, popsAt, sessionOver, tap, TICK_MS, type Session, type TapResult } from './core/sim.ts';
 import { sfx } from './audio/sfx.ts';
 import { drawWeapon } from './render/art.ts';
 import { Board } from './render/Board.ts';
@@ -99,9 +99,10 @@ function load(diff: DiffKey, seed: number, goal: number): void {
   autoSkip.clear();
   board.clear();
   fx.clear();
-  board.layout(holeCount(diff));
+  board.layout(holeCount(diff), gridCols(diff));
   // The weapon is cosmetic: each player gets a random one per round.
-  drawWeapon(weaponArt, Math.floor(Math.random() * 3));
+  sfx.weapon = Math.floor(Math.random() * 3);
+  drawWeapon(weaponArt, sfx.weapon);
   weapon.scale.set((board.cellSize * 0.75) / 150);
   weapon.visible = false;
   ui.gate.hidden = false;
@@ -247,7 +248,7 @@ app.canvas.addEventListener('pointerleave', () => {
 });
 app.renderer.on('resize', () => {
   if (!ses) return;
-  board.layout(holeCount(ses.diff));
+  board.layout(holeCount(ses.diff), gridCols(ses.diff));
   weapon.scale.set((board.cellSize * 0.75) / 150);
 });
 

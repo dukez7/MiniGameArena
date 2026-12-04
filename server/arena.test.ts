@@ -4,7 +4,7 @@ import { solve as solveNut } from '../games/nut/core/solver.ts';
 import { GAMES, type Move } from '../games/registry.ts';
 import { LIMITS, type RoomView, type RoundSpec, type ServerMsg } from '../src/net/protocol.ts';
 import { advance, autoplay, createRun, goalTicks, RESTART, TICK_MS } from '../games/runner/core/sim.ts';
-import { autoplay as whackAutoplay, createSession as createWhack, goalFor, popsAt, RAT } from '../games/whack/core/sim.ts';
+import { autoplay as whackAutoplay, createSession as createWhack, goalFor, holeCount, popsAt, RAT } from '../games/whack/core/sim.ts';
 import { createArena } from './arena.ts';
 
 type Handler = (data?: unknown) => void;
@@ -321,8 +321,9 @@ describe('arena', () => {
       at(v, 1_000);
       // Easy has one pop at a time, so the neighbouring hole is empty: the first tap misses at 0 points.
       // B2's second tap goes back in time; C3 makes the same hit in order, which counts.
-      const miss: Move = [rat.up + 1, (rat.hole + 1) % 6];
-      ps[0].send({ t: 'progress', moves: [[rat.up + 1, 6]] });
+      const holes = holeCount('easy');
+      const miss: Move = [rat.up + 1, (rat.hole + 1) % holes];
+      ps[0].send({ t: 'progress', moves: [[rat.up + 1, holes]] });
       ps[1].send({ t: 'progress', moves: [miss, [rat.up, rat.hole]] });
       ps[2].send({ t: 'progress', moves: [miss, [rat.up + 2, rat.hole]] });
       at(v, 8_000);

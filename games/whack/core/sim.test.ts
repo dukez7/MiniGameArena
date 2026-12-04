@@ -35,10 +35,12 @@ describe('whack sim', () => {
         const s = createSession(diff, seed, 10);
         let peak = 0;
         for (let t = 0; t <= 7200; t++) {
-          const holes = popsAt(s, t).map((i) => s.pops[i].hole);
+          const up = popsAt(s, t);
+          const holes = up.map((i) => s.pops[i].hole);
           expect(new Set(holes).size).toBe(holes.length);
           expect(holes.every((h) => h >= 0 && h < holeCount(diff))).toBe(true);
-          peak = Math.max(peak, holes.length);
+          // Hard bombs come in clusters on top of the rats; only rats count toward the max.
+          peak = Math.max(peak, up.filter((i) => diff !== 'hard' || s.pops[i].kind !== BOMB).length);
         }
         expect(peak).toBeLessThanOrEqual(max[diff]);
         expect(peak).toBe(max[diff]);
@@ -57,14 +59,74 @@ describe('whack sim', () => {
     }
   });
 
-  it('puts bombs only on hard, about 15% of pops', () => {
-    for (const diff of ['easy', 'medium'] as const) {
-      expect(popsUntil(createSession(diff, 444444, 10), 7200).some((p) => p.kind === BOMB)).toBe(false);
+  it('puts no bombs on easy, about 8% of pops on medium, over 20% on hard', () => {
+    expect(popsUntil(createSession('easy', 444444, 10), 7200).some((p) => p.kind === BOMB)).toBe(false);
+    const share = (diff: 'medium' | 'hard') => {
+      const pops = popsUntil(createSession(diff, 444444, 10), sec(300));
+      return pops.filter((p) => p.kind === BOMB).length / pops.length;
+    };
+    expect(share('medium')).toBeGreaterThan(0.04);
+    expect(share('medium')).toBeLessThan(0.13);
+    expect(share('hard')).toBeGreaterThan(0.16);
+    expect(share('hard')).toBeLessThan(0.3);
+  });
+
+  it('on hard, bombs pop in clusters (4 cells next to each other), rarely as many as 5', () => {
+    const sizes: number[] = [];
+    for (let seed = 1; seed <= 60; seed++) {
+      const s = createSession('hard', seed, 0);
+      popsAt(s, sec(210));
+      const byTick = new Map<number, number[]>();
+      for (const p of s.pops) if (p.kind === BOMB) byTick.set(p.up, [...(byTick.get(p.up) ?? []), p.hole]);
+      for (const holes of byTick.values()) {
+        sizes.push(holes.length);
+        // Each bomb of a cluster touches another one of it.
+        if (holes.length > 1) for (const h of holes) expect(holes.some((g) => Math.abs((g >> 2) - (h >> 2)) + Math.abs((g & 3) - (h & 3)) === 1)).toBe(true);
+      }
     }
-    const hard = popsUntil(createSession('hard', 444444, 10), 7200);
-    const share = hard.filter((p) => p.kind === BOMB).length / hard.length;
-    expect(share).toBeGreaterThan(0.08);
-    expect(share).toBeLessThan(0.22);
+    const share = (n: number) => sizes.filter((k) => k >= n).length / sizes.length;
+    expect(Math.max(...sizes)).toBe(5);
+    expect(share(2)).toBeGreaterThan(0.35);
+    expect(share(5)).toBeLessThan(0.12);
+  });
+
+  it('on hard, a smashed bomb sets off the bombs next to it (4 sides) and theirs, up to 5, -3 each', () => {
+    const touch = (a: number, b: number) => Math.abs((a >> 2) - (b >> 2)) + Math.abs((a & 3) - (b & 3)) === 1;
+    let checked = 0;
+    let big = false;
+    for (let seed = 1; seed <= 40; seed++) {
+      const s = createSession('hard', seed, 1e6);
+      for (let t = 0; t < sec(210); t += 7) {
+        goTo(s, t);
+        const bombs = popsAt(s, t).filter((i) => s.pops[i].kind === BOMB && !s.hit[i]);
+        if (bombs.length < 2) continue;
+        // Expected: the bombs connected to the first one, capped at 9.
+        const set = [bombs[0]];
+        for (let k = 0; k < set.length; k++) for (const b of bombs) if (!set.includes(b) && touch(s.pops[set[k]].hole, s.pops[b].hole)) set.push(b);
+        const n = Math.min(5, set.length);
+        s.score = 100;
+        const r = tap(s, s.pops[bombs[0]].hole);
+        expect(r.kind).toBe('bomb');
+        expect(1 + (r.chain?.length ?? 0)).toBe(n);
+        expect(r.delta).toBe(-3 * n);
+        for (const k of r.chain ?? []) expect(s.hit[k]).toBe(true);
+        if (n >= 4) big = true;
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(50);
+    expect(big).toBe(true);
+  });
+
+  it('on medium, a bomb never sets off another: always -3', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const m = createSession('medium', seed, 1e6);
+      for (const bomb of popsUntil(m, sec(150)).filter((p) => p.kind === BOMB)) {
+        goTo(m, bomb.up);
+        m.score = 10;
+        expect(tap(m, bomb.hole)).toEqual({ kind: 'bomb', pop: m.pops.indexOf(bomb), delta: -3 });
+      }
+    }
   });
 
   it('puts golden rats (Juejue) only on medium and hard, up half as long as a rat popping then, worth +3', () => {

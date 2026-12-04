@@ -1,7 +1,7 @@
 import { DIFFS, GAMES, type DiffKey, type GameId, type Move } from '../games/registry.ts';
 import { NUT_COLORS } from '../games/nut/render/palette.ts';
 import { cssColor, PALETTE } from '../games/liquid/render/palette.ts';
-import { beep, music, muted, toggleMute } from './audio.ts';
+import { beep, music, musicVol, muted, setMusicVolume, toggleMute } from './audio.ts';
 import { GameFrame } from './frame.ts';
 import { LIMITS, type PlayerView, type RoomView, type RoundSpec } from './net/protocol.ts';
 import { RoomClient } from './net/room.ts';
@@ -48,6 +48,9 @@ const el = {
   rankingFoot: $('rankingFoot'),
   toast: $('toast'),
   btnSound: $('btnSound'),
+  soundPop: $('soundPop'),
+  musicVol: $<HTMLInputElement>('musicVol'),
+  btnMute: $('btnMute'),
   lobbyActions: $('lobbyActions'),
   arenaActions: $('arenaActions'),
 };
@@ -139,11 +142,9 @@ const runnerGuide = (final: boolean) => `<div class="cd-guide">
   <p>${final ? RUNNER_FINAL : RUNNER_GOAL}</p>
 </div>`;
 const WHACK_BOMB = ' Tránh bom: đập trúng −3.';
-const WHACK_GOLD = ' Chuột vàng Juejue: +3, nhưng thụt xuống nhanh gấp đôi.';
 /** Controls shown on Rat Smash's countdown screen. */
-const whackGuide = (goal: number, bombs: boolean, gold: boolean) => `<div class="cd-guide">
+const whackGuide = (goal: number, bombs: boolean) => `<div class="cd-guide">
   <div class="cd-key"><span><kbd>chạm</kbd><kbd>click</kbd></span><b>Đập</b><em>trúng +1, trượt −1</em></div>
-  ${gold ? '<div class="cd-key"><span><kbd>Juejue</kbd></span><b>Chuột vàng</b><em>+3, thụt nhanh gấp đôi</em></div>' : ''}
   ${bombs ? '<div class="cd-key"><span><kbd>bom</kbd></span><b>Tránh</b><em>đập trúng −3</em></div>' : ''}
   <p>Đủ ${goal} điểm là về đích.</p>
 </div>`;
@@ -471,7 +472,7 @@ function renderArena(r: RoomView): void {
       : `${racers.filter((p) => p.finishedMs !== null).length}/${racers.length} đã xong`;
   // The host can always get out; the final card has its own button.
   el.btnLeaveArena.hidden = !isHost(r) || r.state === 'final';
-  el.howto.textContent = r.state === 'final' || !spec ? '' : HOWTO[spec.game] + (spec.game === 'runner' ? (isSurvival(r) ? RUNNER_FINAL : RUNNER_GOAL) : spec.game === 'whack' ? (spec.diff === 'easy' ? '' : WHACK_GOLD) + (spec.diff === 'hard' ? WHACK_BOMB : '') : '');
+  el.howto.textContent = r.state === 'final' || !spec ? '' : HOWTO[spec.game] + (spec.game === 'runner' ? (isSurvival(r) ? RUNNER_FINAL : RUNNER_GOAL) : spec.game === 'whack' && spec.diff === 'hard' ? WHACK_BOMB : '');
   // One chip per colour of the puzzle, lit as this player completes them.
   const showColors = live && inRace && r.total > 0 && !isTimed(r);
   el.colorsBox.hidden = !showColors;
@@ -574,14 +575,26 @@ function renderStageMsg(r: RoomView): void {
   el.banner.innerHTML = msg;
 }
 
+// Background music on every screen, home included; it starts on the first tap or key (browser autoplay rules).
+music(true);
 const soundIcon = (): void => {
   el.btnSound.classList.toggle('off', muted);
-  el.btnSound.setAttribute('aria-label', muted ? 'Bật âm thanh' : 'Tắt âm thanh');
+  el.btnMute.textContent = muted ? 'Bật âm thanh' : 'Tắt hết âm thanh';
 };
 soundIcon();
-el.btnSound.addEventListener('click', () => {
+el.btnMute.addEventListener('click', () => {
   toggleMute();
   soundIcon();
+});
+el.musicVol.value = String(Math.round(musicVol * 100));
+el.musicVol.addEventListener('input', () => setMusicVolume(Number(el.musicVol.value) / 100));
+// The sound panel opens under the button (above it when there is no room below), kept inside the viewport.
+el.soundPop.addEventListener('toggle', (e) => {
+  if ((e as ToggleEvent).newState !== 'open') return;
+  const b = el.btnSound.getBoundingClientRect();
+  const [w, h] = [el.soundPop.offsetWidth, el.soundPop.offsetHeight];
+  el.soundPop.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, b.right - w))}px`;
+  el.soundPop.style.top = `${b.bottom + 8 + h > innerHeight ? b.top - h - 8 : b.bottom + 8}px`;
 });
 
 el.stageMsg.addEventListener('click', (e) => {
@@ -621,7 +634,7 @@ function tick(): void {
     el.countdown.innerHTML = count && spec
       ? count === GO
         ? `<small>Màn ${r!.round + 1} · ${roundLabel(spec)}</small><span class="go">${count}</span>`
-        : `<small>Màn ${r!.round + 1} · ${roundLabel(spec)}</small><span>${count}</span>${spec.game === 'runner' ? runnerGuide(isSurvival(r!)) : spec.game === 'whack' ? whackGuide(r!.total, spec.diff === 'hard', spec.diff !== 'easy') : ''}`
+        : `<small>Màn ${r!.round + 1} · ${roundLabel(spec)}</small><span>${count}</span>${spec.game === 'runner' ? runnerGuide(isSurvival(r!)) : spec.game === 'whack' ? whackGuide(r!.total, spec.diff === 'hard') : ''}`
       : '';
   }
   requestAnimationFrame(tick);
@@ -640,7 +653,6 @@ function renderRain(r: RoomView | null): void {
 }
 
 function render(r: RoomView | null): void {
-  music(!!r);
   const soundAt = r?.state === 'lobby' ? el.lobbyActions : r && r.state !== 'final' ? el.arenaActions : document.body;
   if (el.btnSound.parentElement !== soundAt) soundAt.append(el.btnSound);
   renderRain(r);

@@ -54,8 +54,11 @@ export class Board {
     this.app = app;
   }
 
-  /** Lays out `count` holes in the canvas (CSS pixels), in whichever full grid (cols × rows) gives the biggest cells. */
-  layout(count: number): void {
+  /**
+   * Lays out `count` holes in the canvas (CSS pixels), in whichever full grid (cols × rows) gives the biggest cells,
+   * or in `fixedCols` columns when the sim scores neighbours (hard: bombs chain), so everyone sees the same grid.
+   */
+  layout(count: number, fixedCols = 0): void {
     const { width: w, height: h } = this.app.screen;
     if (this.holes.length !== count) {
       this.clear();
@@ -82,7 +85,7 @@ export class Board {
     // 9 is always 3×3, 12 is 4×3 or 3×4, 16 is 4×4 (or 8×2 on a very wide strip).
     let best = 0;
     for (let cols = 1; cols <= count; cols++) {
-      if (count % cols) continue;
+      if (count % cols || (fixedCols && cols !== fixedCols)) continue;
       const size = Math.min(w / cols, h / (count / cols));
       if (size > best) [best, this.cols, this.rows] = [size, cols, count / cols];
     }
@@ -259,18 +262,47 @@ export class Board {
       gsap.to(stars.children[0], { rotation: Math.PI * 2, duration: 0.7, repeat: -1, ease: 'none' });
       gsap.to(v.body, { y: DEPTH, duration: 0.3, delay: 0.55, ease: 'power2.in', onComplete: () => this.remove(r.pop) });
     } else {
-      sfx.boom();
+      // The smashed bomb blows first, then each bomb it set off, one after another.
+      const blasts = [{ pop: r.pop, hole }, ...(r.chain ?? []).map((pop) => ({ pop, hole: this.holeOf(pop) }))];
+      for (const b of blasts.slice(1)) {
+        const cv = this.views.get(b.pop);
+        if (cv) cv.struck = true;
+      }
+      blasts.forEach((b, k) => gsap.delayedCall(k * 0.16, () => this.blast(b.pop, b.hole, k, blasts.length)));
       const c = { x: at.x, y: at.y - this.cell * 0.25 };
-      fx?.flash(this.app.screen.width, this.app.screen.height, 0xffffff, 0.6);
-      fx?.shock(c.x, c.y, 0xff8a1f, this.cell * 1.4, 0.5);
-      fx?.shock(c.x, c.y, 0xffffff, this.cell * 0.9, 0.3);
-      fx?.ring(c.x, c.y, [0xff2d55, 0xff8a1f, NEON.yellow, 0xffffff], 48, 1.3, 1.4);
+      const n = blasts.length;
+      // Kept clear of the board edges so the label is never cut off.
+      const lx = Math.min(Math.max(c.x, this.cell * 0.9), this.app.screen.width - this.cell * 0.9);
+      if (n > 1) fx?.popText(lx, c.y + this.cell * 0.45, `Nổ ×${n}`, 0xff8a1f, true);
       if (r.delta < 0) fx?.popText(c.x, c.y - this.cell * 0.2, `−${-r.delta}`, NEON.red, true);
-      fx?.shake(18);
-      if (!v) return;
-      gsap.to(v.body.scale, { x: 1.6, y: 1.6, duration: 0.08 });
-      gsap.to(v.body, { alpha: 0, duration: 0.12, delay: 0.04, onComplete: () => this.remove(r.pop) });
     }
+  }
+
+  /** The hole a pop on screen sits in, or -1. */
+  private holeOf(pop: number): number {
+    const parent = this.views.get(pop)?.root.parent;
+    return parent ? this.holes.findIndex((h) => h.pops === parent) : -1;
+  }
+
+  /** One bomb going off in `hole`: fireball, smoke, debris and a scorch mark; `k` > 0 for bombs set off by another. */
+  private blast(pop: number, hole: number, k: number, n: number): void {
+    const v = this.views.get(pop);
+    if (hole >= 0) {
+      const at = this.holePoint(hole);
+      // A lone bomb has its own sound; a chain opens with a bigger one, then a crackle per bomb.
+      if (n === 1) sfx.boom();
+      else if (k === 0) sfx.bigBoom();
+      else sfx.chainBoom(k);
+      this.fx?.flash(this.app.screen.width, this.app.screen.height, 0xffe0a0, k ? 0.35 : 0.55);
+      this.fx?.explode(at.x, at.y - this.cell * 0.25, this.cell);
+      this.fx?.shake(k ? 14 : 20);
+      const scorch = new Graphics().ellipse(0, -CELL_UNITS * 0.05, CELL_UNITS * 0.38, CELL_UNITS * 0.12).fill({ color: 0x120608, alpha: 0.75 });
+      this.holes[hole].root.addChildAt(scorch, 2);
+      gsap.to(scorch, { alpha: 0, duration: 1.2, delay: 0.6, onComplete: () => scorch.destroyed || scorch.destroy() });
+    }
+    if (!v) return;
+    gsap.to(v.body.scale, { x: 1.7, y: 1.7, duration: 0.07 });
+    gsap.to(v.body, { alpha: 0, duration: 0.1, delay: 0.04, onComplete: () => this.remove(pop) });
   }
 
   /** Fireworks over the board when the goal is reached. */

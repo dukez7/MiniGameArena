@@ -25,14 +25,27 @@ interface Tuning {
   /** Share of pops that are golden rats. */
   gold: number;
   ramp: number;
+  /**
+   * Columns of a fixed grid in which bombs chain (0: no chain, free layout): a smashed bomb sets off the bombs in the
+   * 4 cells next to it, and those theirs. Bombs then pop in clusters and don't count toward `max`.
+   */
+  chainCols: number;
 }
 
-// The ramp ends at 2/3 of each difficulty's default limit (120 / 240 / 360 s).
+// The ramp ends at 2/3 of the first default limits (120 / 240 / 360 s); kept so pops stay the same.
 const TUNING: Record<DiffKey, Tuning> = {
-  easy: { holes: 9, up0: 72, up1: 36, gap0: 70, gap1: 35, max: 1, bomb: 0, gold: 0, ramp: 80 * 60 },
-  medium: { holes: 12, up0: 60, up1: 27, gap0: 45, gap1: 22, max: 2, bomb: 0, gold: 0.06, ramp: 160 * 60 },
-  hard: { holes: 16, up0: 60, up1: 27, gap0: 40, gap1: 18, max: 3, bomb: 0.15, gold: 0.08, ramp: 240 * 60 },
+  easy: { holes: 9, up0: 72, up1: 36, gap0: 70, gap1: 35, max: 1, bomb: 0, gold: 0, ramp: 80 * 60, chainCols: 0 },
+  medium: { holes: 12, up0: 60, up1: 27, gap0: 45, gap1: 22, max: 2, bomb: 0.08, gold: 0.06, ramp: 160 * 60, chainCols: 0 },
+  hard: { holes: 16, up0: 60, up1: 27, gap0: 40, gap1: 18, max: 3, bomb: 0.15, gold: 0.08, ramp: 240 * 60, chainCols: 4 },
 };
+/** Most bombs one smash can set off. */
+export const MAX_CHAIN = 5;
+/** Chaining: chance a bomb cluster grows by one more bomb, again and again (2 bombs: 50%, 5 bombs: 6%). */
+const BOMB_GROW = 0.5;
+
+/** Holes `a` and `b` share a side in a grid of `cols` columns. */
+const around = (a: number, b: number, cols: number) =>
+  Math.abs(Math.floor(a / cols) - Math.floor(b / cols)) + Math.abs((a % cols) - (b % cols)) === 1;
 const FIRST_POP = 30;
 const MISS = 1;
 const BOMB_COST = 3;
@@ -41,6 +54,8 @@ const GOAL_SHARE = 0.6;
 const MIN_GOAL = 5;
 
 export const holeCount = (diff: DiffKey) => TUNING[diff].holes;
+/** Columns the board must use when bombs chain (their neighbours are scored), or 0 for any layout. */
+export const gridCols = (diff: DiffKey) => TUNING[diff].chainCols;
 
 /** One rat or bomb: visible and hittable while `up <= tick < down`. */
 export interface Pop {
@@ -69,7 +84,8 @@ export interface Session {
   nextAt: number;
 }
 
-export type TapResult = { kind: 'hit' | 'gold' | 'miss' | 'bomb'; pop: number; delta: number };
+/** `chain`: other bombs a smashed bomb set off (hard), in the order they blow. */
+export type TapResult = { kind: 'hit' | 'gold' | 'miss' | 'bomb'; pop: number; delta: number; chain?: number[] };
 
 export const createSession = (diff: DiffKey, seed: number, goal: number): Session =>
   ({ diff, seed, goal, tick: 0, score: 0, best: 0, doneAt: -1, pops: [], hit: [], rand: mulberry32(seed), nextAt: FIRST_POP });
@@ -83,19 +99,31 @@ function generate(s: Session, tick: number): void {
   const t = TUNING[s.diff];
   while (s.nextAt <= tick) {
     const at = s.nextAt;
-    const busy = s.pops.slice(-t.max).filter((p) => p.down > at);
-    if (busy.length >= t.max) {
-      s.nextAt = Math.min(...busy.map((p) => p.down));
+    const cols = t.chainCols;
+    const up = s.pops.slice(-(t.max + (cols ? MAX_CHAIN : 0))).filter((p) => p.down > at);
+    // Where bombs chain they don't take a rat's slot.
+    const busy = cols ? up.filter((p) => p.kind !== BOMB) : up;
+    const free = [...Array(t.holes).keys()].filter((h) => !up.some((p) => p.hole === h));
+    if (busy.length >= t.max || !free.length) {
+      s.nextAt = Math.min(...(busy.length >= t.max ? busy : up).map((p) => p.down));
       continue;
     }
-    const free = [...Array(t.holes).keys()].filter((h) => !busy.some((p) => p.hole === h));
     const hole = free[Math.floor(s.rand() * free.length)];
     // One draw picks the kind, so easy rounds (no gold, no bombs) keep the same pops as before.
     const r = s.rand();
     const kind = r < t.bomb ? BOMB : r < t.bomb + t.gold ? GOLD : RAT;
-    const up = ramp(t, at, t.up0, t.up1);
-    s.pops.push({ hole, kind, up: at, down: at + (kind === GOLD ? Math.round(up / 2) : up) });
-    s.hit.push(false);
+    const group = [hole];
+    // Hard: a bomb comes with more next to it now and then, up to MAX_CHAIN. Uses only the pops, never the taps.
+    while (kind === BOMB && cols && group.length < MAX_CHAIN && s.rand() < BOMB_GROW) {
+      const near = free.filter((h) => !group.includes(h) && group.some((g) => around(g, h, cols)));
+      if (!near.length) break;
+      group.push(near[Math.floor(s.rand() * near.length)]);
+    }
+    const len = ramp(t, at, t.up0, t.up1);
+    for (const h of group) {
+      s.pops.push({ hole: h, kind, up: at, down: at + (kind === GOLD ? Math.round(len / 2) : len) });
+      s.hit.push(false);
+    }
     s.nextAt = at + Math.max(1, Math.round(ramp(t, at, t.gap0, t.gap1) * (0.5 + s.rand())));
   }
 }
@@ -121,12 +149,33 @@ export function tap(s: Session, hole: number): TapResult {
     const k = s.pops[i].kind;
     res = k === RAT ? { kind: 'hit', pop: i, delta: 1 }
       : k === GOLD ? { kind: 'gold', pop: i, delta: GOLD_POINTS }
-      : { kind: 'bomb', pop: i, delta: s.score ? -Math.min(BOMB_COST, s.score) : 0 };
+      : bombTap(s, i);
   }
   s.score += res.delta;
   s.best = Math.max(s.best, s.score);
   if (s.doneAt < 0 && s.score >= s.goal) s.doneAt = s.tick;
   return res;
+}
+
+/** A smashed bomb; on hard it sets off every bomb up in the 4 cells next to it, and those theirs, up to MAX_CHAIN in all. */
+function bombTap(s: Session, i: number): TapResult {
+  const cols = TUNING[s.diff].chainCols;
+  const chain: number[] = [];
+  if (cols) {
+    const live = popsAt(s, s.tick).filter((k) => s.pops[k].kind === BOMB && !s.hit[k]);
+    for (let q = [i]; q.length; ) {
+      const from = q.shift()!;
+      for (const k of live) {
+        if (chain.length >= MAX_CHAIN - 1) break;
+        if (s.hit[k] || !around(s.pops[from].hole, s.pops[k].hole, cols)) continue;
+        s.hit[k] = true;
+        chain.push(k);
+        q.push(k);
+      }
+    }
+  }
+  const cost = BOMB_COST * (1 + chain.length);
+  return { kind: 'bomb', pop: i, delta: s.score ? -Math.min(cost, s.score) : 0, ...(chain.length ? { chain } : {}) };
 }
 
 /** Steps `s` to `untilTick`, applying taps `[tick, hole]` from `idx` on; returns the next input index. */

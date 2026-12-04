@@ -72,4 +72,4 @@ vào, lần mở tiếp theo mất chừng 30 đến 60 giây để server dậy
 
 ## Âm thanh
 
-CC0, không cần ghi công: nhạc nền `public/bgm.mp3` là "Space City" của MintoDog (https://opengameart.org/content/space-city); hiệu ứng trong `public/sfx/` lấy từ gói Digital Audio và Impact Sounds của Kenney (https://kenney.nl).
+CC0, không cần ghi công. Nhạc nền `public/bgm.mp3`: "Chill lofi inspired" của omfgdude (https://opengameart.org/content/chill-lofi-inspired). Hiệu ứng trong `public/sfx/`: gói Digital Audio và Impact Sounds của Kenney (https://kenney.nl).

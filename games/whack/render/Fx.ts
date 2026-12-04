@@ -22,6 +22,8 @@ export class Fx {
   readonly layer = new Container();
   readonly top = new Container();
   private readonly parts = new Container();
+  /** Smoke is drawn with normal blending, under the glowing particles. */
+  private readonly smoke = new Container();
   private readonly rings = new Container();
   private readonly texts = new Container();
   private readonly flashG = new Graphics();
@@ -43,7 +45,7 @@ export class Fx {
     dot.destroy();
     this.parts.blendMode = 'add';
     this.rings.blendMode = 'add';
-    this.layer.addChild(this.rings, this.parts, this.texts);
+    this.layer.addChild(this.smoke, this.rings, this.parts, this.texts);
     this.flashG.alpha = 0;
     this.top.addChild(this.flashG);
   }
@@ -98,6 +100,40 @@ export class Fx {
     const k = radius / 50;
     gsap.to(g.scale, { x: k, y: k * 0.45, duration, ease: 'power2.out' });
     gsap.to(g, { alpha: 0, duration, ease: 'power1.in', onComplete: () => g.destroy() });
+  }
+
+  /** A bomb going off at (x, y), `size` the board's cell: fireball, smoke rising, sparks and falling debris. */
+  explode(x: number, y: number, size: number): void {
+    const r = size * 0.42;
+    // Fireball: white-hot core over yellow, orange and red layers, swelling fast then fading.
+    const ball = new Graphics();
+    for (const [k, color] of [[1, 0xff2d55], [0.78, 0xff8a1f], [0.55, 0xffd23d], [0.3, 0xffffff]] as const) ball.circle(0, 0, 50 * k).fill(color);
+    ball.position.set(x, y);
+    ball.scale.set(0.15);
+    ball.blendMode = 'add';
+    this.rings.addChild(ball);
+    gsap.to(ball.scale, { x: r / 50, y: r / 50, duration: 0.16, ease: 'power3.out' });
+    gsap.to(ball, { alpha: 0, duration: 0.35, delay: 0.1, ease: 'power1.in', onComplete: () => ball.destroy() });
+    // Smoke: dark puffs drifting up and spreading out.
+    for (let i = 0; i < 7; i++) {
+      const puff = new Graphics().circle(0, 0, 50).fill({ color: i % 2 ? 0x3a3048 : 0x241c30 });
+      const dx = (Math.random() - 0.5) * r * 1.2;
+      puff.position.set(x + dx, y + (Math.random() - 0.3) * r * 0.5);
+      puff.scale.set((r / 50) * (0.25 + Math.random() * 0.2));
+      puff.alpha = 0;
+      this.smoke.addChild(puff);
+      const d = 0.9 + Math.random() * 0.5;
+      const delay = 0.05 + Math.random() * 0.12;
+      gsap.to(puff, { alpha: 0.75, duration: 0.12, delay });
+      gsap.to(puff.position, { x: puff.x + dx * 0.6, y: puff.y - r * (1 + Math.random()), duration: d, delay, ease: 'power1.out' });
+      gsap.to(puff.scale, { x: (r / 50) * 0.75, y: (r / 50) * 0.75, duration: d, delay, ease: 'power1.out' });
+      gsap.to(puff, { alpha: 0, duration: d * 0.6, delay: delay + d * 0.4, onComplete: () => puff.destroy() });
+    }
+    this.shock(x, y, 0xffb347, size * 1.5, 0.45);
+    this.shock(x, y, 0xffffff, size * 0.9, 0.25);
+    this.ring(x, y, [0xff2d55, 0xff8a1f, 0xffd23d, 0xffffff], 40, 1.4, 1.2);
+    // Debris: dark bits thrown up that fall back down.
+    this.burst(x, y, [0x2a2236, 0x4a3a52, 0xff8a1f], 18, 1.6, 1.3);
   }
 
   /** "+1" / "−1" rising from a hole. */
@@ -179,5 +215,6 @@ export class Fx {
     this.live.length = 0;
     this.texts.removeChildren().forEach((t) => t.destroy());
     this.rings.removeChildren().forEach((r) => r.destroy());
+    this.smoke.removeChildren().forEach((s) => s.destroy());
   }
 }

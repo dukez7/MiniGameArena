@@ -105,7 +105,11 @@
       </div>
     </form>
   </dialog>
-  <button class="sound-btn" id="btnSound" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="slash" d="M16 9l6 6M22 9l-6 6"/></svg></button>
+  <button class="sound-btn" id="btnSound" type="button" popovertarget="soundPop" aria-label="Âm thanh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="slash" d="M16 9l6 6M22 9l-6 6"/></svg></button>
+  <div class="sound-pop" id="soundPop" popover>
+    <label>Nhạc nền <input type="range" id="musicVol" min="0" max="100" step="5"></label>
+    <button class="link" id="btnMute" type="button"></button>
+  </div>
   <div class="toast" id="toast" role="status"></div>
   <script type="module" src="/src/main.ts"></script>
   <footer class="credit">

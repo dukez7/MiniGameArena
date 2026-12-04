@@ -85,5 +85,5 @@ export const LIMITS = {
   minPlayers: 2,
   maxRounds: 10,
   maxGoal: 9999,
-  defaultLimitSec: { easy: 120, medium: 240, hard: 360 } as Record<DiffKey, number>,
+  defaultLimitSec: { easy: 90, medium: 150, hard: 210 } as Record<DiffKey, number>,
 };
