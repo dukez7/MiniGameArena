@@ -11,8 +11,10 @@ import type { Fx } from './Fx.ts';
 const RISE = 8;
 /** Units the body travels from hidden to fully up. */
 const DEPTH = 96;
-/** A hole is drawn 100 units wide in a cell of 125 units, 30 units below the cell's centre. */
-const CELL_UNITS = 125;
+/** A hole is drawn 100 units wide in a cell of 140 units (room between holes), a little below the cell's centre. */
+const CELL_UNITS = 140;
+/** Largest cell in CSS pixels, so big screens do not get giant rats. */
+const MAX_CELL = 200;
 const HOLE_DROP = 0.24;
 
 const backOut = (x: number) => 1 + 2.70158 * (x - 1) ** 3 + 1.70158 * (x - 1) ** 2;
@@ -52,7 +54,7 @@ export class Board {
     this.app = app;
   }
 
-  /** Lays out `count` holes in the canvas (CSS pixels): 2×3 or 3×2 for six, 3×3 for nine. */
+  /** Lays out `count` holes in the canvas (CSS pixels), in whichever full grid (cols × rows) gives the biggest cells. */
   layout(count: number): void {
     const { width: w, height: h } = this.app.screen;
     if (this.holes.length !== count) {
@@ -77,8 +79,14 @@ export class Board {
         return { root, pops, flash };
       });
     }
-    [this.cols, this.rows] = count === 6 ? (w < h ? [2, 3] : [3, 2]) : [3, 3];
-    this.cell = Math.min(w / this.cols, h / this.rows, 260);
+    // 9 is always 3×3, 12 is 4×3 or 3×4, 16 is 4×4 (or 8×2 on a very wide strip).
+    let best = 0;
+    for (let cols = 1; cols <= count; cols++) {
+      if (count % cols) continue;
+      const size = Math.min(w / cols, h / (count / cols));
+      if (size > best) [best, this.cols, this.rows] = [size, cols, count / cols];
+    }
+    this.cell = Math.min(best, MAX_CELL);
     this.left = (w - this.cell * this.cols) / 2;
     this.top = (h - this.cell * this.rows) / 2;
     const k = this.cell / CELL_UNITS;

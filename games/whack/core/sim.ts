@@ -29,9 +29,9 @@ interface Tuning {
 
 // The ramp ends at 2/3 of each difficulty's default limit (120 / 240 / 360 s).
 const TUNING: Record<DiffKey, Tuning> = {
-  easy: { holes: 6, up0: 72, up1: 36, gap0: 70, gap1: 35, max: 1, bomb: 0, gold: 0, ramp: 80 * 60 },
-  medium: { holes: 9, up0: 60, up1: 27, gap0: 45, gap1: 22, max: 2, bomb: 0, gold: 0.06, ramp: 160 * 60 },
-  hard: { holes: 9, up0: 60, up1: 27, gap0: 40, gap1: 18, max: 3, bomb: 0.15, gold: 0.08, ramp: 240 * 60 },
+  easy: { holes: 9, up0: 72, up1: 36, gap0: 70, gap1: 35, max: 1, bomb: 0, gold: 0, ramp: 80 * 60 },
+  medium: { holes: 12, up0: 60, up1: 27, gap0: 45, gap1: 22, max: 2, bomb: 0, gold: 0.06, ramp: 160 * 60 },
+  hard: { holes: 16, up0: 60, up1: 27, gap0: 40, gap1: 18, max: 3, bomb: 0.15, gold: 0.08, ramp: 240 * 60 },
 };
 const FIRST_POP = 30;
 const MISS = 1;

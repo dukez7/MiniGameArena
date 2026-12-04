@@ -151,7 +151,7 @@ const roundLabel = (s: RoundSpec) => `${GAMES[s.game].label} · ${DIFFS[s.diff].
 
 // ---------------------------------------------------------------- home
 // A fresh example name in the placeholder on every load (a hint only, never used as the name).
-const SUGGESTED_NAMES = ['Duke', 'DukeTheBot', 'Jvke', 'JuemiAnCut', 'Trốn Lì', 'ChoHoang', 'HồnLoàn'];
+const SUGGESTED_NAMES = ['Duke', 'DukeTheBot', 'Jvke', 'JuemiAnCut', 'Trốn Lì', 'Cho Hwang', 'Hồn Loàn', 'TungTungSahur'];
 el.nameInput.placeholder = `VD: ${SUGGESTED_NAMES[Math.floor(Math.random() * SUGGESTED_NAMES.length)]}`;
 
 function readName(): string | null {
@@ -184,17 +184,23 @@ el.joinForm.addEventListener('submit', (e) => {
 el.codeInput.addEventListener('input', () => (el.codeInput.value = el.codeInput.value.replace(/\D/g, '').slice(0, 6)));
 
 // ---------------------------------------------------------------- lobby
+const CROWN = '<svg class="crown" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/></svg>';
 function renderLobby(r: RoomView): void {
   el.roomCode.textContent = r.code;
   const host = isHost(r);
   el.playerCount.textContent = `${r.players.length}/${LIMITS.maxPlayers}`;
-  el.players.innerHTML = r.players
-    .map(
-      (p) => `<li class="${p.id === store.playerId ? 'me' : ''}${p.connected ? '' : ' off'}">
-        <span class="nm">${escapeHtml(p.name)}</span>${p.id === r.hostId ? '<small>chủ phòng</small>' : ''}
-      </li>`,
-    )
-    .join('');
+  // The host on top in gold, then a divider, then everyone else in join order.
+  const row = (p: PlayerView) => {
+    const h = p.id === r.hostId;
+    return `<li class="${h ? 'host' : ''}${p.id === store.playerId ? ' me' : ''}${p.connected ? '' : ' off'}">
+        ${h ? CROWN : ''}<span class="nm">${escapeHtml(p.name)}</span>${h ? '<small>chủ phòng</small>' : p.id === store.playerId ? '<small class="you">bạn</small>' : ''}
+      </li>`;
+  };
+  const owner = r.players.find((p) => p.id === r.hostId);
+  const guests = r.players.filter((p) => p !== owner);
+  el.players.innerHTML = (owner ? row(owner) : '') +
+    (guests.length ? `<li class="sep" aria-hidden="true"><span>Người tham gia · ${guests.length}</span></li>` : '') +
+    guests.map(row).join('');
 
   el.rounds.innerHTML = r.rounds
     .map((s, i) =>
@@ -202,15 +208,15 @@ function renderLobby(r: RoomView): void {
         ? `<li class="edit" data-i="${i}">
             <span class="no">${i + 1}</span>
             <select data-k="game" aria-label="Game">${(Object.keys(GAMES) as GameId[])
-              .map((g) => `<option value="${g}"${g === s.game ? ' selected' : ''}>${GAMES[g].label}</option>`)
-              .join('')}</select>
+          .map((g) => `<option value="${g}"${g === s.game ? ' selected' : ''}>${GAMES[g].label}</option>`)
+          .join('')}</select>
             <select data-k="diff" aria-label="Độ khó">${(Object.keys(DIFFS) as DiffKey[])
-              .map((d) => `<option value="${d}"${d === s.diff ? ' selected' : ''}>${DIFFS[d].label}</option>`)
-              .join('')}</select>
+          .map((d) => `<option value="${d}"${d === s.diff ? ' selected' : ''}>${DIFFS[d].label}</option>`)
+          .join('')}</select>
             <label class="unit"><input data-k="limitSec" type="number" min="${LIMITS.minLimitSec}" max="${LIMITS.maxLimitSec}" step="10" value="${s.limitSec}" aria-label="Thời gian (giây)" /><span>giây</span></label>
             ${s.game === 'whack'
-              ? `<label class="unit"><input data-k="goal" type="number" min="1" max="${LIMITS.maxGoal}" step="10" value="${s.goal ?? ''}" placeholder="Tự động" aria-label="Điểm mục tiêu (để trống: tự động)" /><span>điểm</span></label>`
-              : '<span class="none" title="Game này không có điểm mục tiêu">—</span>'}
+          ? `<label class="unit"><input data-k="goal" type="number" min="1" max="${LIMITS.maxGoal}" step="10" value="${s.goal ?? ''}" placeholder="Tự động" aria-label="Điểm mục tiêu (để trống: tự động)" /><span>điểm</span></label>`
+          : '<span class="none" title="Game này không có điểm mục tiêu">—</span>'}
             <span class="tools">
               <button type="button" data-act="up" aria-label="Lên"${i === 0 ? ' disabled' : ''}>↑</button>
               <button type="button" data-act="down" aria-label="Xuống"${i === r.rounds.length - 1 ? ' disabled' : ''}>↓</button>
@@ -337,7 +343,7 @@ function renderRanking(r: RoomView): void {
       const done = survival ? p.deadMs === null && r.state === 'result' : p.finishedMs !== null;
       return `<li class="${id === store.playerId ? 'me' : ''}${out ? ' out' : ''}${done ? ' done' : ''}" style="--p:${pct}%">
         <span class="rk">${i < 3 && (done || (survival && r.state === 'result')) ? medal(i + 1) : i + 1}</span>
-        <span class="nm">${escapeHtml(p.name)}${id === store.playerId ? ' <small>bạn</small>' : ''}${p.connected ? '' : ' <small>mất kết nối</small>'}</span>
+        <span class="nm">${escapeHtml(p.name)}${id === store.playerId ? ' <small class="you">bạn</small>' : ''}${p.connected ? '' : ' <small>mất kết nối</small>'}</span>
         <span class="st">${statusOf(r, p)}${out ? '<small class="bad">bị loại</small>' : ''}</span>
       </li>`;
     })

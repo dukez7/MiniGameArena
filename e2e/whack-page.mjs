@@ -1,4 +1,4 @@
-// Rat Smash page on its own at phone size: every hole sits above the dock, a real click on a rat scores,
+// Rat Smash page on its own at phone size: every hole (12 on medium) sits above the dock, a real click on a rat scores,
 // a click on an empty hole costs the point back, and the autopilot reaches the goal.
 // Needs a build (`npm run e2e` does it) and Edge or Chrome; set PW_CHANNEL=chrome to switch.
 import { spawn } from 'node:child_process';
@@ -32,8 +32,8 @@ try {
   const startedAt = Date.now();
 
   const dock = await page.locator('footer.dock').boundingBox();
-  const holes = await page.evaluate(() => [...Array(9).keys()].map((i) => window.__whack.holeScreen(i)));
-  assert.equal(holes.length, 9);
+  const holes = await page.evaluate(() => [...Array(window.__whack.holes).keys()].map((i) => window.__whack.holeScreen(i)));
+  assert.equal(holes.length, 12, 'medium has 12 holes');
   for (const [i, p] of holes.entries()) {
     assert.ok(p && p.x > 0 && p.x < 390 && p.y > 0 && p.y < dock.y, `hole ${i} at ${JSON.stringify(p)} (dock at ${dock.y})`);
   }
@@ -58,7 +58,7 @@ try {
   const empty = await page.evaluate(() => {
     const h = window.__whack;
     const busy = new Set(h.visible().map((k) => h.session.pops[k].hole));
-    return [...Array(9).keys()].find((i) => !busy.has(i));
+    return [...Array(h.holes).keys()].find((i) => !busy.has(i));
   });
   await page.mouse.click(holes[empty].x, holes[empty].y);
   await page.waitForFunction(() => window.__whack.session.score === 0, null, { timeout: 2000 });

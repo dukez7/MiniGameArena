@@ -33,7 +33,7 @@ The games were copied from the CyberLiquidTubes and NutSort-ColorSorting repos; 
 - `games/whack/`: Rat Smash (PixiJS + GSAP whack-a-rat), embed-only. `core/sim.ts`: where rats and bombs pop depends
   only on (diff, seed, tick); taps `[tick, hole]` score +1 / +3 golden rat (Juejue, `GOLD`: medium and hard, up half as
   long) / −1 miss / −3 bomb, never below 0; `goalFor` = 60% of the plain rats before the limit (min 5), unless the host
-  set `RoundSpec.goal` (Rat Smash only, 1..`LIMITS.maxGoal`, kept by `cleanRounds`). `render/`: `Board` (holes, masks, pop animation), `Fx` (particles, text, shake),
+  set `RoundSpec.goal` (Rat Smash only, 1..`LIMITS.maxGoal`, kept by `cleanRounds`). `render/`: `Board` (9 / 12 / 16 holes by difficulty in the grid with the biggest cells, masks, pop animation), `Fx` (particles, text, shake),
   `art.ts` (procedural neon art); `audio/sfx.ts` WebAudio.
 
 ## How the pieces fit (read this before opening files)

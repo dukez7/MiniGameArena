@@ -299,6 +299,10 @@ if (debug) {
       },
       app,
       board,
+      /** Holes on this round's board. */
+      get holes() {
+        return ses ? holeCount(ses.diff) : 0;
+      },
       fx,
       visible: () => (ses ? popsAt(ses, ses.tick) : []),
       /** Viewport point to click for hole `i`. */

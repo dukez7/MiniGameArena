@@ -15,6 +15,10 @@ const popsUntil = (s: Session, tick: number) => {
 const goTo = (s: Session, tick: number) => advanceSession(s, [], 0, tick);
 
 describe('whack sim', () => {
+  it('has 9, 12 and 16 holes on easy, medium and hard', () => {
+    expect(DIFFS.map(holeCount)).toEqual([9, 12, 16]);
+  });
+
   it('is deterministic per seed', () => {
     const a = popsUntil(createSession('medium', 123456, 10), 3600);
     const b = popsUntil(createSession('medium', 123456, 10), 3600);
