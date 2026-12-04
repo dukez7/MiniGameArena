@@ -29,7 +29,8 @@ The games were copied from the CyberLiquidTubes and NutSort-ColorSorting repos; 
 - `games/liquid/`: Cyber Liquid Tubes (PixiJS), embed-only. `games/nut/`: Nut Sort (Three.js), embed-only.
 - `games/runner/`: Neon Runner (Canvas 2D endless runner), embed-only. `core/sim.ts` is a deterministic 60 Hz sim
   (`createRun`/`step`/`advance` for one run, `createSession`/`advanceSession` for a player's whole round with
-  `RESTART` and a goal, `autopilot`) shared by the page and the server.
+  `RESTART` and a goal, `autopilot`) shared by the page and the server. Hard: drones bob (`droneBob`), and pylons
+  placed in the round's last third slide (`pylonSlide`, `Session.slideFrom` from `arena:load`'s `limit`).
 - `games/whack/`: Rat Smash (PixiJS + GSAP whack-a-rat), embed-only. `core/sim.ts`: where rats and bombs pop depends
   only on (diff, seed, tick); taps `[tick, hole]` score +1 / +3 golden rat (Juejue, `GOLD`: medium and hard, up half as
   long) / −1 miss / −3 bomb, never below 0; `goalFor` = 60% of the plain rats before the limit (min 5), unless the host

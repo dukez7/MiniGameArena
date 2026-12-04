@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advance, advanceSession, autoplay, createRun, createSession, goalTicks, JUMP, ORB_BONUS, RELEASE, RESTART, TICK_MS, type Input } from './sim.ts';
+import { advance, advanceSession, autoplay, createRun, createSession, DRONE, goalTicks, JUMP, ORB_BONUS, RELEASE, RESTART, TICK_MS, type Input } from './sim.ts';
 
 const ticks = (sec: number) => Math.round((sec * 1000) / TICK_MS);
 
@@ -104,6 +104,60 @@ describe('runner sim', () => {
       advanceSession(once, [[ticks(12), RESTART]], 0, ticks(30));
       expect(once.run.dead).toBe(true);
       expect(once.tick).toBeLessThan(ticks(12));
+    });
+  });
+
+  describe('hard mode movement', () => {
+    it('drones bob between duck and standing height; pylons slide once asked, and a run stays survivable', () => {
+      for (const seed of [111111, 222222, 333333]) {
+        const play = createRun('hard', seed);
+        play.slide = true;
+        const log = autoplay(play, ticks(60));
+        // Replay the autopilot's run in steps to watch the obstacles move.
+        const r = createRun('hard', seed);
+        r.slide = true;
+        const moved = { drone: false, pylon: false };
+        let idx = 0;
+        for (let t = 30; t <= ticks(60) && !r.dead; t += 30) {
+          idx = advance(r, log, idx, t);
+          for (const o of r.obstacles) {
+            if (o.kind === DRONE) {
+              expect(o.bob).toBeGreaterThan(0);
+              expect(Math.abs(o.y - o.y0)).toBeLessThanOrEqual(o.bob);
+              // Low drones: above a ducking runner (top 22), into a standing one (top 46). High ones: above standing.
+              if (o.y0 < 50) expect([o.y > 22, o.y < 46]).toEqual([true, true]);
+              else expect(o.y).toBeGreaterThan(46);
+              if (o.y !== o.y0) moved.drone = true;
+            } else {
+              expect(o.slide).toBe(45);
+              expect(Math.abs(o.x - o.x0)).toBeLessThanOrEqual(45);
+              if (o.x !== o.x0) moved.pylon = true;
+            }
+          }
+        }
+        expect(r.dead).toBe(false);
+        expect(moved).toEqual({ drone: true, pylon: true });
+      }
+    });
+
+    it('stays still on easy and medium', () => {
+      for (const diff of ['easy', 'medium'] as const) {
+        const r = createRun(diff, 111111);
+        r.slide = true;
+        autoplay(r, ticks(60));
+        expect(r.obstacles.every((o) => o.bob === 0 && o.slide === 0 && o.x === o.x0 && o.y === o.y0)).toBe(true);
+      }
+    });
+
+    it('turns pylon sliding on for the last third of the round only', () => {
+      const s = createSession('hard', 111111, 0, 60);
+      expect(s.slideFrom).toBe(ticks(40));
+      advanceSession(s, [], 0, 1);
+      expect(s.run.slide).toBe(false);
+      s.tick = s.slideFrom;
+      advanceSession(s, [], 0, s.slideFrom + 1);
+      expect(s.run.slide).toBe(true);
+      expect(createSession('hard', 111111, 0).slideFrom).toBe(-1);
     });
   });
 });

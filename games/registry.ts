@@ -50,7 +50,8 @@ export interface TimedStatus {
 /** Timed games: moves are [tick, action] inputs the server replays live through the game's own 60 Hz sim. */
 export interface SurvivalDef extends BaseDef {
   kind: 'survival';
-  createSession(diff: DiffKey, seed: number, goal: number): object;
+  /** `limitSec`: the round length the host set (runner: hard pylons slide in its last third). */
+  createSession(diff: DiffKey, seed: number, goal: number, limitSec: number): object;
   /** Steps to `untilTick` applying inputs from `idx` on; returns the next input index. */
   advance(s: object, inputs: readonly Move[], idx: number, untilTick: number): number;
   status(s: object): TimedStatus;

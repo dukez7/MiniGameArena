@@ -220,7 +220,7 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
     room.eliminated = [];
     for (const p of alive(room)) {
       Object.assign(p, { finishedMs: null, done: 0, doneAt: 0, timedOut: false, ...noRun() });
-      if (game.kind === 'survival') p.run = game.createSession(spec.diff, room.seed, room.goal);
+      if (game.kind === 'survival') p.run = game.createSession(spec.diff, room.seed, room.goal, spec.limitSec);
     }
     later(room, room.startAt, () => {
       room.state = 'playing';

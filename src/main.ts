@@ -487,7 +487,7 @@ function renderArena(r: RoomView): void {
   // The game frame lives only while this player races the current round.
   if (live && inRace && r.seed !== null) {
     const key = `${r.code}:${r.round}:${r.seed}`;
-    if (frame.key !== key) frame.load(key, spec.game, spec.diff, r.seed, r.total && isTimed(r) ? r.total : 0);
+    if (frame.key !== key) frame.load(key, spec.game, spec.diff, r.seed, r.total && isTimed(r) ? r.total : 0, spec.limitSec);
     // Done by the server's word: freeze the board behind the win card (timed games keep running until told).
     else if (self!.finishedMs !== null || self!.deadMs !== null) frame.stop();
   } else frame.destroy();

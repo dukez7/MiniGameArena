@@ -35,14 +35,18 @@ interface Tuning {
   /** Distance after which drones show up. */
   droneFrom: number;
   orbChance: number;
+  /** Drones bob up and down. */
+  droneBob: boolean;
+  /** Pylons placed in the round's last third slide left and right (see Session.slideFrom). */
+  pylonSlide: boolean;
 }
 
 const TUNING: Record<DiffKey, Tuning> = {
   // Easy: slow start, slow speed-up (top speed after ~2¼ min). Medium: slow start, faster speed-up (~1½ min).
   // Hard: medium start, fast speed-up (~1 min).
-  easy: { speed0: 4.5, accel: 0.0008, maxSpeed: 11, gapMin: 46, gapMax: 84, droneFrom: 2500, orbChance: 0.45 },
-  medium: { speed0: 4.5, accel: 0.0016, maxSpeed: 13, gapMin: 42, gapMax: 74, droneFrom: 1500, orbChance: 0.4 },
-  hard: { speed0: 6.5, accel: 0.0025, maxSpeed: 15, gapMin: 40, gapMax: 66, droneFrom: 700, orbChance: 0.35 },
+  easy: { speed0: 4.5, accel: 0.0008, maxSpeed: 11, gapMin: 46, gapMax: 84, droneFrom: 2500, orbChance: 0.45, droneBob: false, pylonSlide: false },
+  medium: { speed0: 4.5, accel: 0.0016, maxSpeed: 13, gapMin: 42, gapMax: 74, droneFrom: 1500, orbChance: 0.4, droneBob: false, pylonSlide: false },
+  hard: { speed0: 6.5, accel: 0.0025, maxSpeed: 15, gapMin: 40, gapMax: 66, droneFrom: 700, orbChance: 0.35, droneBob: true, pylonSlide: true },
 };
 
 export const PYLON = 0;
@@ -56,6 +60,30 @@ export interface Obstacle {
   /** Bottom edge above the ground, and height. */
   y: number;
   h: number;
+  /** Rest position it moves around, and how far: `bob` up and down, `slide` left and right (0 = still). */
+  x0: number;
+  y0: number;
+  bob: number;
+  slide: number;
+  /** Ticks into the wave at tick 0; a pylon pair shares it so it moves as one. */
+  phase: number;
+}
+
+/** Slow, in ticks: a drone bobs once every 3 s, a pylon slides back and forth every 2.5 s. */
+const BOB_PERIOD = 180;
+const SLIDE_PERIOD = 150;
+/** Low drones stay between duck and standing height (36 ± 7), high ones above a standing runner (76 ± 10). */
+const BOB_LOW = 7;
+const BOB_HIGH = 10;
+const SLIDE = 45;
+
+/** Triangle wave in [-1, 1]; plain arithmetic, so replays match everywhere. */
+const tri = (t: number, period: number) => Math.abs(((t % period) / period) * 4 - 2) - 1;
+
+/** Puts a moving drone or pylon where it is at `tick`. */
+function move(o: Obstacle, tick: number): void {
+  if (o.bob) o.y = o.y0 + o.bob * tri(tick + o.phase, BOB_PERIOD);
+  if (o.slide) o.x = o.x0 + o.slide * tri(tick + o.phase, SLIDE_PERIOD);
 }
 
 export interface Orb {
@@ -75,6 +103,8 @@ export interface Run {
   vy: number;
   jumpHeld: boolean;
   ducking: boolean;
+  /** Set by the session in the round's last third: pylons placed from then on slide (hard only). */
+  slide: boolean;
   dead: boolean;
   /** Ticks survived; set when `dead`. */
   deadTick: number;
@@ -97,6 +127,7 @@ export function createRun(diff: DiffKey, seed: number): Run {
     vy: 0,
     jumpHeld: false,
     ducking: false,
+    slide: false,
     dead: false,
     deadTick: 0,
     score: 0,
@@ -125,22 +156,31 @@ const between = (r: Run, a: number, b: number) => a + rand(r) * (b - a);
 function generate(r: Run): void {
   while (r.nextAt < r.dist + VIEW_W + 200) {
     const x = r.nextAt;
+    const phase = Math.floor(x) % BOB_PERIOD;
     let w: number;
     if (r.dist >= r.tune.droneFrom && rand(r) < 0.28) {
       // Low drones must be ducked (or cleared with a long jump); high ones punish a needless jump.
       w = 44;
       const low = rand(r) < 0.7;
-      r.obstacles.push({ kind: DRONE, x, w, y: low ? 36 : 76, h: 24 });
+      const y = low ? 36 : 76;
+      const bob = r.tune.droneBob ? (low ? BOB_LOW : BOB_HIGH) : 0;
+      r.obstacles.push({ kind: DRONE, x, w, y, h: 24, x0: x, y0: y, bob, slide: 0, phase });
     } else {
       w = Math.floor(between(r, 18, 30));
       const tall = rand(r) < 0.35;
       const h = Math.floor(tall ? between(r, 54, 66) : between(r, 32, 46));
-      r.obstacles.push({ kind: PYLON, x, w, y: 0, h });
+      // Placed ~VIEW_W ahead, so a pylon never starts sliding on screen. A sliding pylon rests `slide` further on and
+      // its slot is `2 * slide` wider, so the gaps around it never shrink.
+      const slide = r.tune.pylonSlide && r.slide ? SLIDE : 0;
+      const x1 = x + slide;
+      r.obstacles.push({ kind: PYLON, x: x1, w, y: 0, h, x0: x1, y0: 0, bob: 0, slide, phase });
       if (rand(r) < 0.22) {
         const w2 = Math.floor(between(r, 16, 24));
-        r.obstacles.push({ kind: PYLON, x: x + w + 6, w: w2, y: 0, h: Math.floor(between(r, 30, 42)) });
+        const x2 = x1 + w + 6;
+        r.obstacles.push({ kind: PYLON, x: x2, w: w2, y: 0, h: Math.floor(between(r, 30, 42)), x0: x2, y0: 0, bob: 0, slide, phase });
         w += 6 + w2;
       }
+      w += 2 * slide;
     }
     const gap = Math.floor(between(r, r.tune.gapMin, r.tune.gapMax)) * r.speed;
     if (rand(r) < r.tune.orbChance) r.orbs.push({ x: x + w + gap / 2, y: rand(r) < 0.5 ? 18 : 96, taken: false });
@@ -178,6 +218,7 @@ export function step(r: Run): void {
   }
   generate(r);
   r.tick++;
+  for (const o of r.obstacles) move(o, r.tick);
 
   const px = r.dist + PLAYER_X;
   const left = px - PLAYER_W / 2 + HIT_INSET;
@@ -221,6 +262,9 @@ export function autopilot(r: Run): Input[] {
     [[t, JUMP], [t + 14, RELEASE]],
     [[t, JUMP], [t + 40, RELEASE]],
     [[t, DUCK], [t + 24, STAND]],
+    // Hard drones bob: a longer duck, and a hop that lands ducking under the next one.
+    [[t, DUCK], [t + 44, STAND]],
+    [[t, JUMP], [t + 4, RELEASE], [t + 20, DUCK], [t + 50, STAND]],
   ];
   for (const plan of plans) {
     const c = cloneRun(r);
@@ -269,12 +313,17 @@ export interface Session {
   tick: number;
   /** Best run so far (time plus orb bonus), in ticks; capped at the goal. */
   best: number;
+  /** Session tick the round's last third starts at (hard: pylons slide from then on), or -1 with no limit. */
+  slideFrom: number;
   /** Session tick the goal was reached at, or -1. */
   doneAt: number;
 }
 
-export const createSession = (diff: DiffKey, seed: number, goal: number): Session =>
-  ({ diff, seed, goal, run: createRun(diff, seed), tick: 0, best: 0, doneAt: -1 });
+/** `limitSec` is the round's length as the host set it (a first finisher cutting the round short doesn't change it). */
+export const createSession = (diff: DiffKey, seed: number, goal: number, limitSec = 0): Session => ({
+  diff, seed, goal, run: createRun(diff, seed), tick: 0, best: 0, doneAt: -1,
+  slideFrom: limitSec ? Math.round((limitSec * 1000 * 2) / 3 / TICK_MS) : -1,
+});
 
 /** True once nothing can change any more: goal reached, or the single life lost. */
 export const sessionOver = (s: Session) => s.doneAt >= 0 || (!s.goal && s.run.dead);
@@ -288,6 +337,7 @@ export function stepSession(s: Session): void {
   if (sessionOver(s)) return;
   s.tick++;
   if (s.run.dead) return;
+  s.run.slide = s.slideFrom >= 0 && s.tick >= s.slideFrom;
   step(s.run);
   const progress = s.goal ? Math.min(s.goal, runProgress(s.run)) : s.run.tick;
   s.best = Math.max(s.best, progress);

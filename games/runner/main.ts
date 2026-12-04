@@ -45,8 +45,8 @@ function formatTime(ms: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${tenths % 10}`;
 }
 
-function load(diff: DiffKey, seed: number, goal: number): void {
-  ses = createSession(diff, seed, goal);
+function load(diff: DiffKey, seed: number, goal: number, limit: number): void {
+  ses = createSession(diff, seed, goal, limit);
   run = ses.run;
   ui.goalFact.hidden = !goal;
   // Orbs only break ties in the one-life final.
@@ -634,7 +634,7 @@ function frame(now: number): void {
 }
 
 onHostMessage((m) => {
-  if (m.type === 'arena:load') load(m.diff, m.seed, m.goal);
+  if (m.type === 'arena:load') load(m.diff, m.seed, m.goal, m.limit);
   else if (m.type === 'arena:start') start(m.elapsed);
   else stop();
 });
