@@ -8,11 +8,12 @@ The games were copied from the CyberLiquidTubes and NutSort-ColorSorting repos; 
 ## Commands
 - `npm run dev`: Vite on :5173 plus API on :3000 (Vite proxies `/api`, including the WebSocket)
 - `npm test`: Vitest. Run it from PowerShell: under Git Bash (`/e/...` paths) Vitest fails with "reading 'config'".
-- `npm run e2e` (~3 min, Edge; `PW_CHANNEL=chrome` to switch): builds, then `e2e/liquid-controls.mjs` (undo/restart
+- `npm run e2e` (~5 min, Edge; `PW_CHANNEL=chrome` to switch): builds, then `e2e/liquid-controls.mjs` (undo/restart
   real clicks, board fills the page), `e2e/tournament.mjs` (3 players, one eliminated, podium) and `e2e/host-out.mjs`
   (host eliminated, tournament continues, host resets), `e2e/runner.mjs` (goal round with a restart, one-life
-  final ends at last one standing). Shared setup and solvers: `e2e/arena.mjs`. Run after any
-  layout or flow change.
+  final ends at last one standing), `e2e/whack-page.mjs` (Rat Smash at 390×844: holes above the dock, real clicks
+  score and cost) and `e2e/whack.mjs` (goal round, idle player out, final is a goal race). Shared setup, solvers and
+  autopilots: `e2e/arena.mjs` (rounds take `{ game, limit, diff? }`). Run after any layout or flow change.
 - `npx tsc --noEmit`: typecheck (TypeScript 7; `erasableSyntaxOnly`, so no enums or parameter properties; imports end in `.ts`)
 - `npm run build && npm start`: production; Fastify serves `dist/` and the API on `PORT`.
 - Node 26 runs the server's `.ts` files directly (type stripping).
@@ -22,12 +23,17 @@ The games were copied from the CyberLiquidTubes and NutSort-ColorSorting repos; 
   `net/room.ts` (WebSocket client, server clock offset), `net/protocol.ts` (client/server messages and `LIMITS`)
 - `server/`: `index.ts` (Fastify), `arena.ts` (room hub + tournament state machine), `rules.ts` (pure: `rankRound`,
   `quota`, `eliminate`, `overallStandings`)
-- `games/registry.ts`: server-safe game list (`create`, `apply`, `doneCount`); imports only each game's `core/`
-- `games/shared/embed.ts`: `arena:*` postMessage protocol used by both games
+- `games/registry.ts`: server-safe game list; imports only each game's `core/`. Puzzles: `create`, `apply`, `doneCount`.
+  Timed games: `createSession`, `advance`, `status`, `goal`, `maxAction` (the server reaches each sim only through these).
+- `games/shared/embed.ts`: `arena:*` postMessage protocol used by every game
 - `games/liquid/`: Cyber Liquid Tubes (PixiJS), embed-only. `games/nut/`: Nut Sort (Three.js), embed-only.
 - `games/runner/`: Neon Runner (Canvas 2D endless runner), embed-only. `core/sim.ts` is a deterministic 60 Hz sim
   (`createRun`/`step`/`advance` for one run, `createSession`/`advanceSession` for a player's whole round with
   `RESTART` and a goal, `autopilot`) shared by the page and the server.
+- `games/whack/`: Rat Smash (PixiJS + GSAP whack-a-rat), embed-only. `core/sim.ts`: where rats and bombs pop depends
+  only on (diff, seed, tick); taps `[tick, hole]` score +1 / −1 miss / −3 bomb, never below 0; `goalFor` = 60% of the
+  rats before the limit (min 5). `render/`: `Board` (holes, masks, pop animation), `Fx` (particles, text, shake),
+  `art.ts` (procedural neon art); `audio/sfx.ts` WebAudio.
 
 ## How the pieces fit (read this before opening files)
 - Protocol: client → server `create`/`join` (playerId + per-player `secret`, both in localStorage; a known playerId with
@@ -37,9 +43,10 @@ The games were copied from the CyberLiquidTubes and NutSort-ColorSorting repos; 
   timers; `closeRound` ranks (`rules.ts`), eliminates and schedules the next round or `final`. If the host drops,
   `tidy` hands host to a connected player. An eliminated host stays host and can still `reset` at the final.
   The host *leaving* (`leave`, any state) closes the room: everyone else gets `{t:'closed'}` and goes home.
-- Registry kinds: `puzzle` (liquid, nut: move lists replayed via `create`/`apply`/`doneCount`) and `survival` (runner:
-  `progress`/`finish` carry an input log `[sessionTick, action]`; `finish` means "goal reached" or "I fell" in the
-  final). `arena:load` carries `goal` (ticks, 0 = one life). The server judges runners
+- Registry kinds: `puzzle` (liquid, nut: move lists replayed via `create`/`apply`/`doneCount`) and `survival` (timed:
+  runner and whack; `progress`/`finish` carry an input log `[sessionTick, action]`; for runner `finish` means "goal
+  reached" or "I fell" in the final). `arena:load` carries `goal` (runner: ticks, 0 = one life; whack: points, also
+  > 0 in the final, so a whack final is a goal race). The server judges timed games
   `GRACE_MS` behind real time every `JUDGE_MS`, rejects inputs too far ahead, and closes the round at `endAt + GRACE`.
 - Ranking: finishers by time, then non-finishers by best % done (earlier reach wins ties). Timeouts are eliminated.
 - `src/main.ts` renders everything from the latest `RoomView`: `renderLobby` (round editor, host only), `renderArena`
@@ -82,5 +89,7 @@ The games were copied from the CyberLiquidTubes and NutSort-ColorSorting repos; 
   only after a missed tap: re-solving every move makes the DFS oscillate between two states.
   Runner: `__runner.auto(ms)` lets the autopilot play for `ms` and restarts after falls in goal rounds (e2e helper
   `playRunner`); `__runner.session` / `.run` / `.press(4)` (RESTART).
+  Rat Smash: `__whack.auto(ms, reactMs)` smashes every rat `reactMs` after it pops (e2e helper `playWhack`);
+  `__whack.session`, `.visible()`, `.holeScreen(i)` (viewport point to click), `.smash(hole)`.
 - The last finisher closes the round and the iframe is removed at once; don't await anything inside the frame after that tap.
 - Always check a 390×844 viewport too.

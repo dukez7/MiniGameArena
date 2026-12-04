@@ -8,6 +8,7 @@ màn (game, độ khó, thời gian) rồi bắt đầu. Cả phòng chơi cùng
 - Cyber Liquid Tubes: rót nước, gom mỗi màu vào một ống.
 - Nut Sort: xếp đai ốc 3D, gom mỗi màu vào một bu lông.
 - Neon Runner: chạy vô tận, nhảy và cúi để né chướng ngại vật.
+- Rat Smash: đập chuột khi chúng ngóc đầu lên khỏi lỗ.
 
 Mỗi game có ba độ khó: Dễ, Trung bình, Khó.
 
@@ -19,6 +20,8 @@ Mỗi game có ba độ khó: Dễ, Trung bình, Khó.
   có dưới 4 người). Chủ phòng có thể chọn số người nhận giải; khi đó chung kết giữ đúng số người này.
 - Ở các màn Neon Runner trước chung kết, người chơi phải chạy một mạch không ngã đến đích; ngã thì chạy lại từ đầu.
   Chung kết Neon Runner chỉ có một mạng, người trụ lại cuối cùng vô địch.
+- Rat Smash: đập trúng chuột +1 điểm, đập trượt −1 điểm (không xuống dưới 0). Đủ điểm mục tiêu (60% số chuột xuất hiện
+  trong thời gian của màn) là về đích, kể cả ở chung kết. Chế độ Khó có bom: đập trúng bom −3 điểm.
 - Người bị loại vẫn xem được bảng xếp hạng trực tiếp đến hết giải.
 - Nếu chủ phòng rời phòng, phòng đóng và mọi người quay về màn hình chính.
 
@@ -37,7 +40,7 @@ npm run build && npm start   # bản production trên PORT (mặc định 3000)
 ```
 
 Link mời có dạng `/?room=123456`. Thêm `?debug` để các game mở hook kiểm thử (`window.__clt`, `window.__nut`,
-`window.__runner`).
+`window.__runner`, `window.__whack`).
 
 Công nghệ: TypeScript, Vite, PixiJS, Three.js, GSAP, Fastify và WebSocket.
 

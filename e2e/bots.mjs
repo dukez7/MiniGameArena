@@ -1,10 +1,11 @@
 // Bots that join a live room and play every round they are alive in.
-// Usage: node e2e/bots.mjs <base url> <room code> [count] [name prefix]; how long runner bots last: e2e/bots-tune.json.
+// Usage: node e2e/bots.mjs <base url> <room code> [count] [name prefix]; how long runner bots last and how fast
+// Rat Smash bots react: e2e/bots-tune.json.
 import { chromium } from 'playwright-core';
 import { readFileSync } from 'node:fs';
 // Re-read every round, so how long bots last can change while they sit in a running tournament.
 const tune = () => JSON.parse(readFileSync(new URL('./bots-tune.json', import.meta.url), 'utf8'));
-import { playRunner, solveLiquid, solveNut } from './arena.mjs';
+import { playRunner, playWhack, solveLiquid, solveNut } from './arena.mjs';
 
 const [base, code, count = '3', prefix = ''] = process.argv.slice(2);
 const names = prefix ? Array.from({ length: Number(count) }, (_, i) => `${prefix} ${i + 1}`) : ['Bot An', 'Bot Bình', 'Bot Chi', 'Bot Dũng', 'Bot Giang', 'Bot Hà', 'Bot Khoa', 'Bot Lan', 'Bot Minh', 'Bot Nga'].slice(0, Number(count));
@@ -31,6 +32,16 @@ async function bot(name, i) {
     const limit = Number.isFinite(m) && Number.isFinite(s) && m * 60 + s > 0 ? (m * 60 + s) * 1000 : 30000;
     const delay = limit * (0.15 + Math.random() * 0.3 + i * 0.02);
     log(name, 'round started', src, `thinking ${(delay / 1000).toFixed(0)}s`);
+    if (src.includes('/whack')) {
+      // Each bot reacts at its own speed, drawn per round, so they reach the goal at different times.
+      const [lo, hi] = tune().whackReactMs;
+      const react = Math.round(lo + Math.random() * (hi - lo));
+      log(name, 'smashing rats, reaction', react, 'ms');
+      await playWhack(frame, react).catch((e) => log(name, 'whack:', e.message.split('
+')[0]));
+      await page.waitForFunction(() => !document.querySelector('iframe.game-frame'), null, { timeout: 0 }).catch(() => {});
+      continue;
+    }
     if (src.includes('/runner')) {
       // Final (one life): about a third survive, the rest stop steering at a random time.
       // Goal rounds: each try steers for a random while; after a fall the bot restarts like a person would.

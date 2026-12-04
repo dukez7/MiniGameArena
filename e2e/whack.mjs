@@ -1,0 +1,26 @@
+// Rat Smash: a goal round where an idle player times out and is eliminated, then a final that is also a
+// race to the goal.
+import assert from 'node:assert/strict';
+import { gameFrame, log, playWhack, podium, sleep, withTournament } from './arena.mjs';
+
+const rounds = [{ game: 'whack', limit: 45 }, { game: 'whack', limit: 45 }];
+await withTournament(process.env.E2E_PORT ?? '3462', async ({ host, bob, cat }) => {
+  // Round 1: Host reacts fast, Bob slower (at 390×844), Cat never taps.
+  const [fh, fb] = [await gameFrame(host), await gameFrame(bob)];
+  await gameFrame(cat);
+  await Promise.all([playWhack(fh, 200), playWhack(fb, 450)]);
+  await host.waitForSelector('#winCard:not([hidden])', { timeout: 60000 });
+  assert.match(await host.textContent('#winCard'), /Đủ điểm!/);
+  await cat.waitForFunction(() => document.querySelector('#banner')?.textContent.includes('Bạn đã bị loại'), null, { timeout: 60000 });
+  assert.match(await host.textContent('#banner'), /Bạn đi tiếp/);
+  assert.match(await bob.textContent('#banner'), /Bạn đi tiếp/);
+  log('round 1:', (await host.textContent('#rankList')).replace(/\s+/g, ' '));
+
+  // Final: the faster player wins the race to the goal.
+  const [fh2, fb2] = [await gameFrame(host), await gameFrame(bob)];
+  await Promise.all([playWhack(fh2, 450), playWhack(fb2, 200)]);
+  await host.waitForFunction(() => document.querySelector('#stageMsg')?.textContent.includes('Vô địch'), null, { timeout: 60000 });
+  assert.deepEqual(await podium(host), ['Bob', 'Host', 'Cat']);
+  await sleep(200);
+}, rounds);
+console.log('e2e whack: PASS');

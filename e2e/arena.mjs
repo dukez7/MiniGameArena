@@ -43,7 +43,7 @@ export async function withTournament(port, body, rounds = [{ game: 'liquid', lim
     await host.waitForFunction(() => document.querySelectorAll('#players li').length === 3);
 
     // Round setup through the UI, the way a host does it.
-    for (const [i, { game, limit }] of rounds.entries()) {
+    for (const [i, { game, limit, diff }] of rounds.entries()) {
       const li = `#rounds li[data-i="${i}"]`;
       if (i > 0) {
         await host.click('#btnAddRound');
@@ -51,6 +51,10 @@ export async function withTournament(port, body, rounds = [{ game: 'liquid', lim
       }
       await host.selectOption(`${li} select[data-k=game]`, game);
       await host.waitForFunction(([s, g]) => document.querySelector(s).value === g, [`${li} select[data-k=game]`, game]);
+      if (diff) {
+        await host.selectOption(`${li} select[data-k=diff]`, diff);
+        await host.waitForFunction(([s, d]) => document.querySelector(s).value === d, [`${li} select[data-k=diff]`, diff]);
+      }
       const input = `${li} input[data-k=limitSec]`;
       await host.fill(input, String(limit));
       await host.press(input, 'Tab');
@@ -92,6 +96,13 @@ export const solveLiquid = (frame, delay = 0) =>
     }
     return moves.length;
   }, delay);
+
+/** Rat Smash: the autopilot smashes every rat `reactMs` after it pops, once the round has started. */
+export const playWhack = (frame, reactMs = 250) =>
+  frame.evaluate(async (reactMs) => {
+    while (!window.__whack?.started) await new Promise((r) => setTimeout(r, 50));
+    window.__whack.auto(Infinity, reactMs);
+  }, reactMs);
 
 /** Lets the runner's autopilot play for `ms` once the round has started (Infinity: until the round ends). */
 export const playRunner = (frame, ms = Infinity) =>
