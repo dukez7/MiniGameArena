@@ -37,8 +37,7 @@ async function bot(name, i) {
       const [lo, hi] = tune().whackReactMs;
       const react = Math.round(lo + Math.random() * (hi - lo));
       log(name, 'smashing rats, reaction', react, 'ms');
-      await playWhack(frame, react).catch((e) => log(name, 'whack:', e.message.split('
-')[0]));
+      await playWhack(frame, react).catch((e) => log(name, 'whack:', e.message.split('\n')[0]));
       await page.waitForFunction(() => !document.querySelector('iframe.game-frame'), null, { timeout: 0 }).catch(() => {});
       continue;
     }

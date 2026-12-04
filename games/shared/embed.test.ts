@@ -5,7 +5,11 @@ describe('parseHostMsg', () => {
   it('accepts valid messages', () => {
     expect(parseHostMsg({ type: 'arena:load', diff: 'hard', seed: 123456 })).toEqual({ type: 'arena:load', diff: 'hard', seed: 123456, goal: 0 });
     expect(parseHostMsg({ type: 'arena:load', diff: 'easy', seed: 1, goal: 2700 })).toEqual({ type: 'arena:load', diff: 'easy', seed: 1, goal: 2700 });
-    expect(parseHostMsg({ type: 'arena:start' })).toEqual({ type: 'arena:start' });
+    // elapsed: how long ago the round started; missing, negative or not a number means it starts now.
+    expect(parseHostMsg({ type: 'arena:start' })).toEqual({ type: 'arena:start', elapsed: 0 });
+    expect(parseHostMsg({ type: 'arena:start', elapsed: 4321.5 })).toEqual({ type: 'arena:start', elapsed: 4321.5 });
+    expect(parseHostMsg({ type: 'arena:start', elapsed: -5 })).toEqual({ type: 'arena:start', elapsed: 0 });
+    expect(parseHostMsg({ type: 'arena:start', elapsed: '9' })).toEqual({ type: 'arena:start', elapsed: 0 });
     expect(parseHostMsg({ type: 'arena:stop', extra: 1 })).toEqual({ type: 'arena:stop' });
   });
   it('rejects malformed messages', () => {

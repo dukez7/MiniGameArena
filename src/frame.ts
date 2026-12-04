@@ -6,6 +6,8 @@ export class GameFrame {
   private frame: HTMLIFrameElement | null = null;
   private puzzle: { diff: DiffKey; seed: number; goal: number } | null = null;
   private wantStart = false;
+  /** performance.now() at the round's start, for the elapsed time sent with arena:start. */
+  private startedAt = 0;
   private ready = false;
   /** Identifies the loaded round so repeated room updates don't reload it. */
   key = '';
@@ -24,7 +26,7 @@ export class GameFrame {
         // The game listens from now on: hand it the puzzle (and the go signal if already due).
         this.ready = true;
         if (this.puzzle) this.post({ type: 'arena:load', ...this.puzzle });
-        if (this.wantStart) this.post({ type: 'arena:start' });
+        if (this.wantStart) this.postStart();
       } else this.onMsg(m);
     });
     // Keys pressed while the arena page has focus (after a click outside the game) still reach the game.
@@ -50,11 +52,17 @@ export class GameFrame {
     this.host.append(f);
   }
 
-  start(): void {
+  /** Starts the round in the game; `elapsedMs`: how long ago it started by the server's clock. */
+  start(elapsedMs = 0): void {
     if (this.wantStart) return;
     this.wantStart = true;
+    this.startedAt = performance.now() - Math.max(0, elapsedMs);
     this.frame?.contentWindow?.focus();
-    if (this.ready) this.post({ type: 'arena:start' });
+    if (this.ready) this.postStart();
+  }
+
+  private postStart(): void {
+    this.post({ type: 'arena:start', elapsed: performance.now() - this.startedAt });
   }
 
   stop(): void {

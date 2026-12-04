@@ -62,10 +62,10 @@ function load(diff: DiffKey, seed: number, goal: number): void {
   ui.gate.hidden = false;
 }
 
-function start(): void {
+function start(elapsed = 0): void {
   if (!run || started) return;
   started = true;
-  startedAt = performance.now();
+  startedAt = performance.now() - elapsed;
   ui.gate.hidden = true;
 }
 
@@ -627,7 +627,7 @@ function frame(now: number): void {
 
 onHostMessage((m) => {
   if (m.type === 'arena:load') load(m.diff, m.seed, m.goal);
-  else if (m.type === 'arena:start') start();
+  else if (m.type === 'arena:start') start(m.elapsed);
   else stop();
 });
 requestAnimationFrame(frame);

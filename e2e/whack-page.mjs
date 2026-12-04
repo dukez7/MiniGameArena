@@ -29,6 +29,7 @@ try {
     setTimeout(() => postMessage({ type: 'arena:start' }, location.origin), 100);
   });
   await page.waitForFunction(() => window.__whack.started);
+  const startedAt = Date.now();
 
   const dock = await page.locator('footer.dock').boundingBox();
   const holes = await page.evaluate(() => [...Array(9).keys()].map((i) => window.__whack.holeScreen(i)));
@@ -65,6 +66,29 @@ try {
 
   await page.evaluate(() => window.__whack.auto(Infinity, 200));
   await page.waitForFunction(() => window.__whack.session.doneAt >= 0, null, { timeout: 60000 });
+
+  // The goal is only the page's own count: the board stays live until the arena (on the server's word) removes it,
+  // and every tap goes up at once instead of waiting for the next half-second batch.
+  await page.evaluate(() => window.__whack.auto(0));
+  const before = await page.evaluate(() => window.__whack.taps);
+  await page.mouse.click(holes[empty].x, holes[empty].y);
+  assert.equal(await page.evaluate(() => window.__whack.taps), before + 1, 'a tap after the local goal is still logged');
+  assert.equal(await page.evaluate(() => window.__whack.sent), before + 1, 'the tap is sent at once');
+
+  // Reloading mid-round resumes at the round's clock with the taps made so far.
+  const { score: kept, taps } = await page.evaluate(() => ({ score: window.__whack.session.score, taps: window.__whack.taps }));
+  const elapsed = Date.now() - startedAt;
+  await page.reload();
+  await page.waitForFunction(() => window.__whack?.ready);
+  await page.evaluate((elapsed) => {
+    postMessage({ type: 'arena:load', diff: 'medium', seed: 123456, goal: 10 }, location.origin);
+    postMessage({ type: 'arena:start', elapsed }, location.origin);
+  }, elapsed + 300);
+  await page.waitForFunction(() => window.__whack.started);
+  const back = await page.evaluate(() => ({ tick: window.__whack.session.tick, score: window.__whack.session.score, taps: window.__whack.taps }));
+  assert.ok(Math.abs(back.tick - Math.round((elapsed + 300) / (1000 / 60))) < 60, `resumed at tick ${back.tick}, expected about ${Math.round((elapsed + 300) / (1000 / 60))}`);
+  assert.equal(back.taps, taps, 'tap log restored');
+  assert.equal(back.score, kept, 'score restored');
   assert.deepEqual(errors, []);
   console.log('e2e whack page: PASS');
 } finally {

@@ -51,10 +51,15 @@ app.stage.addChild(world, fx.top);
 
 let ses: Session | null = null;
 let inputs: [number, number][] = [];
+/** Taps restored after a reload, replayed as the clock passes their ticks. */
+let pending: [number, number][] = [];
+/** sessionStorage key of this round's tap log. */
+let logKey = '';
 let startedAt = 0;
 let started = false;
-/** Time is up or the goal is reached: the board no longer takes taps. */
+/** Time is up: the board no longer takes taps. Reaching the goal does not lock it, the server has the last word. */
 let locked = false;
+let finished = false;
 let sent = 0;
 let lastSendAt = 0;
 /** Debug only: the autopilot plays until this tick, smashing rats this many ticks after they pop. */
@@ -79,9 +84,14 @@ function showScore(): void {
 function load(diff: DiffKey, seed: number, goal: number): void {
   ses = createSession(diff, seed, goal);
   inputs = [];
+  // A reload mid-round gets this round's taps back, so the page and the server's log agree again.
+  logKey = `${diff}:${seed}:${goal}`;
+  const saved = JSON.parse(sessionStorage.getItem('whack.log') ?? 'null') as { key: string; inputs: [number, number][] } | null;
+  pending = saved?.key === logKey ? saved.inputs : [];
   sent = 0;
   started = false;
   locked = false;
+  finished = false;
   autoUntil = -1;
   board.clear();
   fx.clear();
@@ -94,12 +104,16 @@ function load(diff: DiffKey, seed: number, goal: number): void {
   showScore();
 }
 
-function start(): void {
+/** `elapsed`: ms since the round started, so a late or reloaded page joins the round's clock. */
+function start(elapsed = 0): void {
   if (!ses || started) return;
   started = true;
-  startedAt = performance.now();
+  startedAt = performance.now() - elapsed;
   ui.gate.hidden = true;
   ui.board.classList.add('armed');
+  catchUp(nowTick());
+  sent = 0;
+  flush(true);
 }
 
 function stop(): void {
@@ -141,14 +155,22 @@ function swing(x: number, y: number): void {
 /** The tick the clock says it is now. */
 const nowTick = () => Math.floor((performance.now() - startedAt) / TICK_MS);
 
-/** Logs and judges one tap at the session's current tick. */
-function strike(hole: number): TapResult | null {
-  if (!ses || !started || locked || sessionOver(ses)) return null;
+/**
+ * Logs and judges one tap at the session's current tick, and sends the log at once: a tap that reaches the
+ * server after it has judged that tick lands on a later one, where the rat may be gone.
+ * Taps keep counting after the page's own goal; only the server's replay finishes a player.
+ */
+function strike(hole: number, quiet = false): TapResult | null {
+  if (!ses || !started || locked) return null;
   inputs.push([ses.tick, hole]);
   const res = tap(ses, hole);
-  board.onResult(res, hole);
+  if (!quiet) {
+    board.onResult(res, hole);
+    sessionStorage.setItem('whack.log', JSON.stringify({ key: logKey, inputs }));
+    flush(true);
+  }
   showScore();
-  if (sessionOver(ses)) finish();
+  if (sessionOver(ses) && !finished) finish(quiet);
   return res;
 }
 
@@ -159,10 +181,14 @@ function smash(hole: number): TapResult | null {
   return strike(hole);
 }
 
+/** Steps the sim to `target`, replaying restored taps and the debug autopilot on the way. */
 function catchUp(target: number): void {
-  while (ses && !sessionOver(ses) && ses.tick < target) {
-    if (ses.tick < autoUntil) autopilot();
-    if (!sessionOver(ses)) advanceSession(ses, [], 0, ses.tick + 1);
+  while (ses && ses.tick < target) {
+    while (pending.length && pending[0][0] <= ses.tick) strike(pending.shift()![1], true);
+    if (ses.tick < autoUntil && !sessionOver(ses)) autopilot();
+    // Past the goal the sim no longer steps itself; the clock still runs for the taps that follow.
+    if (sessionOver(ses)) ses.tick++;
+    else advanceSession(ses, [], 0, ses.tick + 1);
   }
 }
 
@@ -177,15 +203,14 @@ function autopilot(): void {
   }
 }
 
-function finish(): void {
-  locked = true;
-  board.celebrate();
-  ui.board.classList.remove('armed');
+function finish(quiet = false): void {
+  finished = true;
+  if (!quiet) board.celebrate();
   sendToHost({ type: 'arena:finish', moves: inputs });
   sent = inputs.length;
 }
 
-/** Sends the tap log to the arena every half second. */
+/** Sends the tap log to the arena (every tap at once; the ticker also catches anything left). */
 function flush(force = false): void {
   const now = performance.now();
   if (!force && (inputs.length === sent || now - lastSendAt < 500)) return;
@@ -241,7 +266,7 @@ app.ticker.add((t) => {
 
 onHostMessage((m) => {
   if (m.type === 'arena:load') load(m.diff, m.seed, m.goal);
-  else if (m.type === 'arena:start') start();
+  else if (m.type === 'arena:start') start(m.elapsed);
   else stop();
 });
 // The listener is registered above, so the arena may now send the seed.
@@ -256,6 +281,13 @@ if (debug) {
       },
       get session() {
         return ses;
+      },
+      /** Taps logged, and how many of them have been sent to the arena. */
+      get taps() {
+        return inputs.length;
+      },
+      get sent() {
+        return sent;
       },
       app,
       board,

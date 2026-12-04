@@ -557,7 +557,7 @@ function tick(): void {
     const toGo = r.startAt - now;
     if (toGo > 0) count = String(Math.ceil(toGo / 1000));
     else if (toGo > -800) count = GO;
-    if (toGo <= 0 && frame.key) frame.start();
+    if (toGo <= 0 && frame.key) frame.start(-toGo);
     if (now >= r.endAt && frame.key && stoppedKey !== frame.key) {
       stoppedKey = frame.key;
       frame.stop();
