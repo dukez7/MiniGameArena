@@ -1,4 +1,5 @@
-import { DIFFS, GAMES, type DiffKey, type GameId } from '../games/registry.ts';
+import { DIFFS, GAMES, type DiffKey, type GameId, type Move } from '../games/registry.ts';
+import { NUT_COLORS } from '../games/nut/render/palette.ts';
 import { cssColor, PALETTE } from '../games/liquid/render/palette.ts';
 import { GameFrame } from './frame.ts';
 import { LIMITS, type PlayerView, type RoomView, type RoundSpec } from './net/protocol.ts';
@@ -96,24 +97,38 @@ const store = {
 };
 
 const room = new RoomClient();
+/** This player's latest move list for the loaded frame, replayed to light each finished colour. */
+let mine: { key: string; moves: Move[] } = { key: '', moves: [] };
 const frame = new GameFrame(el.stage, (m) => {
+  if (m.type !== 'arena:ready') mine = { key: frame.key, moves: m.moves };
   if (m.type === 'arena:progress') room.send({ t: 'progress', moves: m.moves });
   else if (m.type === 'arena:finish') room.send({ t: 'finish', moves: m.moves });
 });
 
+/** The level's colour ids (palette indexes, not 0..n-1), each flagged once this player has completed it from the
+ *  replayed moves. The level is cached: generating it runs a solver. */
+let level: { key: string; state: number[][]; cap: number } = { key: '', state: [], cap: 0 };
+function colorsDone(key: string, game: 'liquid' | 'nut', diff: DiffKey, seed: number, finished: boolean): [number, boolean][] {
+  const def = GAMES[game];
+  if (level.key !== key) level = { key, ...def.create(diff, seed) };
+  const state = level.state.map((s) => s.slice());
+  if (mine.key === key) for (const m of mine.moves) def.apply(state, m, level.cap);
+  const lit = new Set(state.filter((s) => s.length > 0 && def.doneCount([s], level.cap)).map((s) => s[0]));
+  return [...new Set(level.state.flat())].sort((a, b) => a - b).map((c) => [c, finished || lit.has(c)]);
+}
 const me = (r: RoomView) => r.players.find((p) => p.id === store.playerId);
 const isHost = (r: RoomView) => r.hostId === store.playerId;
 const HOWTO: Record<GameId, string> = {
-  liquid: 'Chạm một ống để nhấc lên, chạm ống khác để rót. Chỉ rót lên lớp cùng màu hoặc vào ống trống. Gom mỗi màu vào một ống.',
-  nut: 'Chạm một bu lông để nhấc đai ốc trên cùng, chạm bu lông khác để thả. Chỉ thả lên đai ốc cùng màu hoặc bu lông trống. Gom mỗi màu vào một bu lông.',
-  runner: 'Chạm màn hình, Space hoặc ↑ để nhảy, giữ lâu để nhảy cao. Ctrl, ↓ hoặc vuốt xuống để cúi né drone. ',
+  liquid: 'Chạm một ống, rồi chạm ống khác để rót. Chỉ rót vào ống trống hoặc lên lớp cùng màu. Gom mỗi màu vào một ống.',
+  nut: 'Chạm một bu lông, rồi chạm bu lông khác để chuyển đai ốc trên cùng. Chỉ thả vào bu lông trống hoặc lên đai ốc cùng màu. Gom mỗi màu vào một bu lông.',
+  runner: 'Nhảy: chạm màn hình, Space hoặc ↑ (giữ để nhảy cao). Cúi để né drone: Ctrl, ↓ hoặc vuốt xuống.',
 };
 /** Survival round (Neon Runner): ranked by who is still running, not by solving. */
-const RUNNER_GOAL = 'Chạy liền một mạch đủ quãng đường để về đích, mỗi năng lượng nhặt được cộng thêm 1 giây quãng đường. Ngã thì chạy lại từ đầu (R hoặc Enter), đồng hồ vẫn chạy.';
-const RUNNER_FINAL = 'Chung kết: một mạng, ngã là hết lượt. Người trụ lại cuối cùng vô địch.';
+const RUNNER_GOAL = 'Chạy một mạch không ngã cho đủ quãng đường. Mỗi năng lượng nhặt được tính thêm 1 giây quãng đường. Ngã thì bấm R hoặc Enter để chạy lại; đồng hồ không dừng.';
+const RUNNER_FINAL = 'Chung kết chỉ có một mạng. Người trụ lại cuối cùng vô địch.';
 /** Controls shown on the runner's countdown screen. */
 const runnerGuide = (final: boolean) => `<div class="cd-guide">
-  <div class="cd-key"><span><kbd>Space</kbd><kbd>↑</kbd><kbd>chạm</kbd><kbd class="ic">▲</kbd></span><b>Nhảy</b><em>giữ lâu để nhảy cao</em></div>
+  <div class="cd-key"><span><kbd>Space</kbd><kbd>↑</kbd><kbd>chạm</kbd><kbd class="ic">▲</kbd></span><b>Nhảy</b><em>giữ để nhảy cao</em></div>
   <div class="cd-key"><span><kbd>Ctrl</kbd><kbd>↓</kbd><kbd>vuốt xuống</kbd><kbd class="ic">▼</kbd></span><b>Cúi</b><em>né drone bay thấp</em></div>
   <p>${final ? RUNNER_FINAL : RUNNER_GOAL}</p>
 </div>`;
@@ -201,8 +216,8 @@ function renderLobby(r: RoomView): void {
   el.lobbyHint.textContent = host
     ? ready < LIMITS.minPlayers
       ? 'Cần ít nhất 2 người. Gửi mã phòng cho bạn bè.'
-      : `${ready} người sẵn sàng. ${r.finalists !== null ? `Top ${Math.min(r.finalists, ready)} sẽ cùng đấu chung kết và ăn giải.` : 'Mỗi màn loại bớt người chậm nhất.'}`
-    : 'Đang chờ chủ phòng chọn màn và bắt đầu.';
+      : `${ready} người sẵn sàng. ${r.finalists !== null ? `Top ${Math.min(r.finalists, ready)} vào chung kết và nhận giải.` : 'Sau mỗi màn, người chậm nhất bị loại.'}`
+    : 'Chờ chủ phòng chọn màn và bắt đầu.';
 }
 
 el.finalists.innerHTML =
@@ -258,7 +273,7 @@ el.btnStart.addEventListener('click', () => room.send({ t: 'start' }));
 function leaveRoom(): void {
   const r = room.room;
   const others = r ? r.players.filter((p) => p.id !== store.playerId && p.connected).length : 0;
-  if (r && isHost(r) && others && !confirm('Bạn là chủ phòng: rời đi sẽ đóng phòng và đưa mọi người về màn hình chính. Rời phòng?')) return;
+  if (r && isHost(r) && others && !confirm('Bạn là chủ phòng. Nếu bạn rời đi, phòng sẽ đóng và mọi người quay về màn hình chính. Vẫn rời phòng?')) return;
   room.leave();
 }
 el.btnLeave.addEventListener('click', leaveRoom);
@@ -346,10 +361,10 @@ function finalLine(r: RoomView, p: PlayerView): { main: string; sub: string } {
   if (isSurvival(r)) {
     return p.deadMs === null
       ? { main: 'Trụ đến cuối', sub: `${p.score} năng lượng` }
-      : { main: formatTime(p.deadMs), sub: 'chung kết, ngã' };
+      : { main: formatTime(p.deadMs), sub: 'ngã ở chung kết' };
   }
   if (p.finishedMs !== null) return { main: formatTime(p.finishedMs), sub: 'chung kết' };
-  return { main: `${r.total ? Math.round((p.done / r.total) * 100) : 0}%`, sub: 'chung kết, hết giờ' };
+  return { main: `${r.total ? Math.round((p.done / r.total) * 100) : 0}%`, sub: 'hết giờ ở chung kết' };
 }
 
 /** Final screen: podium for the top three (2nd, 1st, 3rd on screen), the rest of the top N, then everyone else. */
@@ -390,7 +405,7 @@ function finalCard(r: RoomView): string {
   const champ = ps[0] ? `Vô địch: <b>${escapeHtml(ps[0].name)}</b>` : '';
   return `<div class="final-card">
     ${TROPHY}
-    <span class="pill">${r.finalists === null ? 'Giải đấu kết thúc' : `Top ${prizes} ăn giải`}</span>
+    <span class="pill">${r.finalists === null ? 'Giải đấu kết thúc' : `Top ${prizes} nhận giải`}</span>
     <h2>Bảng xếp hạng chung cuộc</h2>
     <p class="champ-line">${champ}</p>
     <div class="podium">${podium}</div>
@@ -423,7 +438,9 @@ function renderArena(r: RoomView): void {
   if (showColors) {
     const done = self!.finishedMs !== null ? r.total : self!.done;
     el.colorsCount.textContent = `${done}/${r.total}`;
-    el.chips.innerHTML = Array.from({ length: r.total }, (_, i) => `<i class="${i < done ? 'on' : ''}"></i>`).join('');
+    const colors = spec.game === 'nut' ? NUT_COLORS : PALETTE;
+    el.chips.innerHTML = colorsDone(`${r.code}:${r.round}:${r.seed}`, spec.game as 'liquid' | 'nut', spec.diff, r.seed!, self!.finishedMs !== null)
+      .map(([c, on]) => `<i class="${on ? 'on' : ''}" style="--c:${cssColor(colors[c])}"></i>`).join('');
   }
 
   // The game frame lives only while this player races the current round.
@@ -501,7 +518,7 @@ function renderStageMsg(r: RoomView): void {
 
   // Short line about this player only: who else is out is already marked in the ranking below.
   const self = me(r);
-  const sub = r.state === 'result' ? '<span id="nextIn"></span>' : '<span>Theo dõi đến khi có nhà vô địch</span>';
+  const sub = r.state === 'result' ? '<span id="nextIn"></span>' : '<span>Bạn vẫn xem được đến khi có nhà vô địch</span>';
   let tone = '';
   let msg = '';
   if (!final && self && self.out !== null) {

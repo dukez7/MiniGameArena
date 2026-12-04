@@ -399,13 +399,13 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
       const existing = room.players.get(msg.playerId);
       if (existing) {
         // Player ids are public (they are in every room view); only the secret proves it is the same person.
-        if (existing.secret !== msg.secret) return send(conn.ws, { t: 'error', msg: 'Tên người chơi này đang được dùng trong phòng.' });
+        if (existing.secret !== msg.secret) return send(conn.ws, { t: 'error', msg: 'Tên này đã có người dùng trong phòng.' });
         // Reconnect: keep progress, swap the socket.
         if (existing.ws && existing.ws !== conn.ws) existing.ws.close(4000, 'replaced');
         existing.ws = conn.ws;
         existing.name = name;
       } else {
-        if (room.state !== 'lobby') return send(conn.ws, { t: 'error', msg: 'Giải đấu đang diễn ra, chờ giải sau nhé.' });
+        if (room.state !== 'lobby') return send(conn.ws, { t: 'error', msg: 'Giải đấu đang diễn ra. Vui lòng chờ giải sau.' });
         if (room.players.size >= LIMITS.maxPlayers) return send(conn.ws, { t: 'error', msg: `Phòng đã đủ ${LIMITS.maxPlayers} người.` });
         room.players.set(msg.playerId, newPlayer(msg.playerId, msg.secret, name, conn.ws));
       }
