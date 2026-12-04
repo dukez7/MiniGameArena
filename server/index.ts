@@ -22,6 +22,7 @@ const arena = createArena(cleanName);
 await app.register(fastifyWebsocket, { options: { maxPayload: 256 * 1024 } });
 app.get('/api/ws', { websocket: true }, (socket) => arena.handle(socket));
 app.get('/api/health', async () => ({ ok: true, rooms: arena.roomCount() }));
+app.get<{ Params: { code: string } }>('/api/room/:code', async (req) => ({ exists: arena.hasRoom(req.params.code) }));
 
 const dist = path.join(root, 'dist');
 if (existsSync(dist)) {

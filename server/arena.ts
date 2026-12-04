@@ -406,7 +406,7 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
       const code = typeof msg.code === 'string' ? msg.code.trim() : '';
       const room = rooms.get(code);
       if (!name || !validIds(msg)) return send(conn.ws, { t: 'error', msg: 'Tên không hợp lệ' });
-      if (!room) return send(conn.ws, { t: 'error', msg: `Không có phòng ${code || 'này'}. Kiểm tra lại mã.` });
+      if (!room) return send(conn.ws, { t: 'error', msg: `Phòng ${code || 'này'} không tồn tại hoặc đã đóng.` });
       const existing = room.players.get(msg.playerId);
       if (existing) {
         // Player ids are public (they are in every room view); only the secret proves it is the same person.
@@ -536,5 +536,7 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
       });
     },
     roomCount: () => rooms.size,
+    /** Whether a room with this code is open (an invite link checks before anyone types a name). */
+    hasRoom: (code: string) => rooms.has(code),
   };
 }

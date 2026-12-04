@@ -642,5 +642,17 @@ el.codeInput.value = (params.get('room') ?? '').replace(/\D/g, '').slice(0, 6);
 // A reload mid-tournament rejoins the same seat.
 const lastRoom = sessionStorage.getItem('arena.room');
 if (lastRoom && store.name) room.join(store.playerId, store.secret, store.name, lastRoom).catch(() => sessionStorage.removeItem('arena.room'));
+// An invite link to a room that has closed (or never existed) says so at once, before anyone types a name.
+const linked = el.codeInput.value;
+if (linked.length === 6) {
+  fetch(`/api/room/${linked}`)
+    .then((res) => res.json() as Promise<{ exists: boolean }>)
+    .then(({ exists }) => {
+      if (exists || room.room) return;
+      el.homeErr.textContent = `Phòng ${linked} không tồn tại hoặc đã đóng.`;
+      el.codeInput.value = '';
+    })
+    .catch(() => {}); // offline: the join attempt reports it
+}
 render(null);
 tick();

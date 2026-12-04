@@ -56,13 +56,13 @@ const easy = (game: 'liquid' | 'nut'): RoundSpec => ({ game, diff: 'easy', limit
 
 /** Creates a room with the given players (first is host) and rounds, and starts it. */
 function room(names: string[], rounds: RoundSpec[]) {
-  const { connect } = setup();
+  const { hub, connect } = setup();
   const ps = names.map(connect);
   ps[0].send({ t: 'create', playerId: ps[0].id, secret: ps[0].secret, name: ps[0].name });
   const code = ps[0].view().code;
   for (const p of ps.slice(1)) p.send({ t: 'join', playerId: p.id, secret: p.secret, name: p.name, code });
   ps[0].send({ t: 'setRounds', rounds });
-  return { ps, host: ps[0], code, connect };
+  return { ps, host: ps[0], code, connect, hub };
 }
 
 /** Moves the clock to `ms` after the current round's startAt. */
@@ -383,14 +383,17 @@ describe('arena', () => {
   });
 
   it('closes the room for everyone when the host leaves, even mid-tournament', () => {
-    const { ps, host, code, connect } = room(['Ann', 'Bob', 'Cat'], [easy('liquid'), easy('nut')]);
+    const { ps, host, code, connect, hub } = room(['Ann', 'Bob', 'Cat'], [easy('liquid'), easy('nut')]);
     host.send({ t: 'start' });
+    expect(hub.hasRoom(code)).toBe(true);
     host.send({ t: 'leave' });
+    // An invite link to it now says so before anyone types a name.
+    expect(hub.hasRoom(code)).toBe(false);
     for (const p of ps.slice(1)) expect(p.sent[p.sent.length - 1]).toEqual({ t: 'closed', msg: 'Chủ phòng đã rời đi, phòng đã đóng.' });
     // The room is gone: its code no longer works and nothing fires later.
     const late = connect('Dan');
     late.send({ t: 'join', playerId: late.id, secret: late.secret, name: late.name, code });
-    expect(late.lastError()).toMatchObject({ msg: expect.stringContaining('Không có phòng') });
+    expect(late.lastError()).toMatchObject({ msg: `Phòng ${code} không tồn tại hoặc đã đóng.` });
     const before = ps[1].sent.length;
     vi.advanceTimersByTime(300_000);
     expect(ps[1].sent.length).toBe(before);
