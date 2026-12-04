@@ -5,6 +5,7 @@ import {
   applySession, autopilot, createSession, ORB_BONUS, runProgress, DRONE, DUCK, JUMP, PLAYER_W, PLAYER_X, playerH, RELEASE, RESTART, sessionOver, STAND,
   stepSession, TICK_MS, VIEW_H, VIEW_W, type Input, type Run, type Session,
 } from './core/sim.ts';
+import { sfx } from './sfx.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const debug = new URLSearchParams(location.search).has('debug');
@@ -105,6 +106,7 @@ function flush(force = false): void {
 function crash(): void {
   shake = 14;
   flash = 1;
+  sfx.crash();
   burst(PLAYER_X, run!.y + playerH(run!) / 2, ['#3ef0ff', '#ff4fd8', '#ffe23d'], 46, 7);
   if (ses!.goal) {
     ui.restartBox.hidden = false;
@@ -116,7 +118,9 @@ function crash(): void {
 function over(): void {
   sendToHost({ type: 'arena:finish', moves: inputs });
   sent = inputs.length;
-  if (ses!.doneAt >= 0) burst(PLAYER_X, run!.y + 30, ['#3ef0ff', '#ffe23d', '#8affc1'], 60, 8);
+  if (ses!.doneAt < 0) return;
+  sfx.goal();
+  burst(PLAYER_X, run!.y + 30, ['#3ef0ff', '#ffe23d', '#8affc1'], 60, 8);
 }
 
 function update(now: number): void {
@@ -131,6 +135,7 @@ function update(now: number): void {
     const [wasDead, score, wasUp] = [run.dead, run.score, run.y > 0];
     stepSession(ses);
     if (run.score > score) {
+      sfx.orb();
       burst(PLAYER_X + 10, run.y + 30, ['#ffe23d', '#fff4a8'], 14, 3);
       popups.push({ x: PLAYER_X + 10, y: run.y + 64, life: 1, text: ses.goal ? `+${ORB_BONUS / 60}s` : '+1' });
     }
@@ -138,7 +143,10 @@ function update(now: number): void {
     else if (!run.dead) {
       // Dust: a puff on take-off and landing, a light trail while running.
       const up = run.y > 0;
-      if (up && !wasUp) dust(7, 2);
+      if (up && !wasUp) {
+        dust(7, 2);
+        sfx.jump();
+      }
       else if (!up && wasUp) {
         dust(12, 3);
         land = 1;

@@ -38,7 +38,7 @@
         <span class="label">Mã phòng</span>
         <button class="code-btn" id="roomCode" type="button" title="Bấm để sao chép link mời">------</button>
       </div>
-      <button class="link" id="btnLeave" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>Rời phòng</button>
+      <div class="bar-actions" id="lobbyActions"><button class="link" id="btnLeave" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>Rời phòng</button></div>
     </header>
     <div class="lobby-grid">
       <section class="panel players-panel">
@@ -77,7 +77,7 @@
           <div class="chips" id="chips"></div>
         </div>
         <p class="wide-only howto" id="howto"></p>
-        <button class="link leave-arena" id="btnLeaveArena" type="button" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>Rời phòng</button>
+        <div class="bar-actions" id="arenaActions"><button class="link leave-arena" id="btnLeaveArena" type="button" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>Rời phòng</button></div>
       </header>
       <main class="stage" id="stage">
         <div class="stage-msg" id="stageMsg" hidden></div>
@@ -105,6 +105,7 @@
       </div>
     </form>
   </dialog>
+  <button class="sound-btn" id="btnSound" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="slash" d="M16 9l6 6M22 9l-6 6"/></svg></button>
   <div class="toast" id="toast" role="status"></div>
   <script type="module" src="/src/main.ts"></script>
   <footer class="credit">

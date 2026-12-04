@@ -1,6 +1,7 @@
 import { DIFFS, GAMES, type DiffKey, type GameId, type Move } from '../games/registry.ts';
 import { NUT_COLORS } from '../games/nut/render/palette.ts';
 import { cssColor, PALETTE } from '../games/liquid/render/palette.ts';
+import { beep, music, muted, toggleMute } from './audio.ts';
 import { GameFrame } from './frame.ts';
 import { LIMITS, type PlayerView, type RoomView, type RoundSpec } from './net/protocol.ts';
 import { RoomClient } from './net/room.ts';
@@ -46,6 +47,9 @@ const el = {
   rankList: $<HTMLOListElement>('rankList'),
   rankingFoot: $('rankingFoot'),
   toast: $('toast'),
+  btnSound: $('btnSound'),
+  lobbyActions: $('lobbyActions'),
+  arenaActions: $('arenaActions'),
 };
 
 // ---------------------------------------------------------------- helpers
@@ -435,11 +439,13 @@ function finalCard(r: RoomView): string {
     })
     .join('');
   const champ = ps[0] ? `Vô địch: <b>${escapeHtml(ps[0].name)}</b>` : '';
+  const myPlace = ps.findIndex((p) => p.id === store.playerId) + 1;
   return `<div class="final-card">
     ${TROPHY}
     <span class="pill">${r.finalists === null ? 'Giải đấu kết thúc' : `Top ${prizes} nhận giải`}</span>
     <h2>Bảng xếp hạng chung cuộc</h2>
     <p class="champ-line">${champ}</p>
+    ${myPlace ? `<p class="champ-line">Bạn đạt hạng <b>${myPlace}/${ps.length}</b></p>` : ''}
     <div class="podium">${podium}</div>
     ${rest ? `<ol class="final-list">${rest}</ol>` : ''}
     ${isHost(r) ? '<button class="btn primary" id="btnReset" type="button">Giải mới</button><button class="link" id="btnLeaveFinal" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>Rời phòng</button>' : '<p class="hint">Chờ chủ phòng mở giải mới.</p>'}
@@ -451,6 +457,8 @@ function renderArena(r: RoomView): void {
   const self = me(r);
   const inRace = !!self && self.out === null;
   const live = r.state === 'countdown' || r.state === 'playing';
+  // Played the round that just closed: the result card stays up on the stage until the next round.
+  const raced = r.state === 'result' && !!self && (self.out === null || self.out === r.round);
 
   el.roundTitle.textContent = r.state === 'final' ? 'Kết thúc giải' : `Màn ${r.round + 1}/${r.rounds.length}`;
   el.roundSub.textContent = r.state === 'final' ? '' : roundLabel(spec);
@@ -486,12 +494,12 @@ function renderArena(r: RoomView): void {
   // The ranking stays visible to everyone for the whole round; the final card lists everyone instead.
   const showRank = r.state !== 'final';
   el.ranking.hidden = !showRank;
-  el.arena.classList.toggle('watching', r.state !== 'final' && (!live || !inRace));
+  el.arena.classList.toggle('watching', r.state !== 'final' && (!live || !inRace) && !raced);
   el.arena.classList.toggle('racing', live && inRace);
   el.arena.classList.toggle('final', r.state === 'final');
   if (showRank) renderRanking(r);
   renderStageMsg(r);
-  renderWinCard(r, live && inRace && (self!.finishedMs !== null || self!.deadMs !== null) ? self! : null, racers);
+  renderWinCard(r, raced || (live && inRace && (self!.finishedMs !== null || self!.deadMs !== null)) ? self! : null, racers);
 }
 
 /**
@@ -504,26 +512,28 @@ function renderWinCard(r: RoomView, self: PlayerView | null, racers: PlayerView[
     el.winCard.dataset.k = '';
     return;
   }
-  if (el.winCard.dataset.k !== frame.key) {
-    el.winCard.dataset.k = frame.key;
+  const key = `${r.code}:${r.round}`;
+  if (el.winCard.dataset.k !== key) {
+    el.winCard.dataset.k = key;
     const fellDown = self.deadMs !== null;
-    const confetti = fellDown ? '' : Array.from({ length: 18 }, (_, i) => {
+    const timedOut = !fellDown && self.finishedMs === null;
+    const confetti = fellDown || timedOut ? '' : Array.from({ length: 18 }, (_, i) => {
       const a = (i / 18) * Math.PI * 2;
       const d = 110 + (i % 3) * 40;
       return `<i style="--x:${Math.round(Math.cos(a) * d)}px;--y:${Math.round(Math.sin(a) * d)}px;--c:${cssColor(PALETTE[i % PALETTE.length])}"></i>`;
     }).join('');
-    el.winCard.innerHTML = `<div class="win-pop${fellDown ? ' fell' : ''}">
+    el.winCard.innerHTML = `<div class="win-pop${fellDown || timedOut ? ' fell' : ''}">
       <div class="confetti" aria-hidden="true">${confetti}</div>
       <span class="win-rank" id="winRank"></span>
-      <h2>${fellDown ? 'Bạn đã ngã!' : isRunner(r) ? 'Về đích!' : r.rounds[r.round].game === 'whack' ? 'Đủ điểm!' : 'Hoàn thành!'}</h2>
-      <p class="win-time">${formatTime(fellDown ? self.deadMs! : self.finishedMs!)}</p>
+      <h2>${timedOut ? 'Hết giờ!' : fellDown ? 'Bạn đã ngã!' : isRunner(r) ? 'Về đích!' : r.rounds[r.round].game === 'whack' ? 'Đủ điểm!' : 'Hoàn thành!'}</h2>
+      <p class="win-time">${timedOut ? `${r.total ? Math.round((self.done / r.total) * 100) : 0}%` : formatTime(fellDown ? self.deadMs! : self.finishedMs!)}</p>
       <p class="win-wait" id="winWait"></p>
     </div>`;
   }
   const survival = isSurvival(r);
   const left = racers.filter((p) => (survival ? p.deadMs === null : p.finishedMs === null && !p.timedOut)).length;
   $('winRank').textContent = `Hạng ${r.ranking.indexOf(self.id) + 1}/${racers.length}`;
-  $('winWait').textContent = !left ? 'Đang tổng kết màn…' : survival ? `Còn ${left} người đang chạy…` : `Đang chờ ${left} người chơi khác…`;
+  $('winWait').textContent = r.state === 'result' ? (self.out === r.round ? 'Bạn đã bị loại' : 'Bạn đi tiếp') : !left ? 'Đang tổng kết màn…' : survival ? `Còn ${left} người đang chạy…` : `Đang chờ ${left} người chơi khác…`;
 }
 
 /** Paper confetti falling over the whole screen; random per piece so it looks hand-thrown. */
@@ -564,6 +574,16 @@ function renderStageMsg(r: RoomView): void {
   el.banner.innerHTML = msg;
 }
 
+const soundIcon = (): void => {
+  el.btnSound.classList.toggle('off', muted);
+  el.btnSound.setAttribute('aria-label', muted ? 'Bật âm thanh' : 'Tắt âm thanh');
+};
+soundIcon();
+el.btnSound.addEventListener('click', () => {
+  toggleMute();
+  soundIcon();
+});
+
 el.stageMsg.addEventListener('click', (e) => {
   if ((e.target as HTMLElement).closest('#btnReset')) room.send({ t: 'reset' });
   if ((e.target as HTMLElement).closest('#btnLeaveFinal')) leaveRoom();
@@ -572,6 +592,7 @@ el.stageMsg.addEventListener('click', (e) => {
 const GO = 'Bắt đầu!';
 /** Per-frame: countdown overlay, time left, start/stop signals to the game. */
 let lastCount = '';
+let lastSec = 0;
 function tick(): void {
   const r = room.room;
   const now = room.serverNow();
@@ -584,6 +605,9 @@ function tick(): void {
     if (now >= r.endAt && frame.key) frame.stop();
     el.timeLeft.textContent = clock(r.endAt - Math.max(now, r.startAt));
     el.timeLeft.classList.toggle('low', r.endAt - now < 15_000);
+    const sec = toGo <= 0 ? Math.ceil((r.endAt - now) / 1000) : 0;
+    if (sec !== lastSec && sec >= 1 && sec <= 5) beep('urgent');
+    lastSec = sec;
   } else if (r?.state === 'result' && r.nextAt !== null) {
     el.timeLeft.textContent = '';
     const next = document.getElementById('nextIn');
@@ -591,6 +615,7 @@ function tick(): void {
   } else el.timeLeft.textContent = '';
   if (count !== lastCount) {
     lastCount = count;
+    if (count) beep(count === GO ? 'go' : 'count');
     el.countdown.hidden = !count;
     const spec = r && r.round >= 0 ? r.rounds[r.round] : null;
     el.countdown.innerHTML = count && spec
@@ -615,6 +640,9 @@ function renderRain(r: RoomView | null): void {
 }
 
 function render(r: RoomView | null): void {
+  music(!!r);
+  const soundAt = r?.state === 'lobby' ? el.lobbyActions : r && r.state !== 'final' ? el.arenaActions : document.body;
+  if (el.btnSound.parentElement !== soundAt) soundAt.append(el.btnSound);
   renderRain(r);
   el.home.hidden = !!r;
   el.lobby.hidden = r?.state !== 'lobby';

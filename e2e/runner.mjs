@@ -30,6 +30,7 @@ await withTournament(process.env.E2E_PORT ?? '3460', async ({ host, bob, cat }) 
   assert.ok(tookMs < 40000, `final should end when Bob falls, took ${tookMs} ms`);
   assert.deepEqual(await podium(host), ['Host', 'Bob', 'Cat']);
   assert.match(await host.textContent('.pod-1'), /Trụ đến cuối/);
+  assert.match(await bob.textContent('#stageMsg'), /Bạn đạt hạng 2\/3/);
   await sleep(200);
 }, rounds);
 console.log('e2e runner: PASS');

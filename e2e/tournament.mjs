@@ -12,9 +12,12 @@ await withTournament(process.env.E2E_PORT ?? '3458', async ({ host, bob, cat }) 
   assert.match(await host.textContent('#winCard'), /Hoàn thành![\s\S]*Đang chờ 1 người/);
   await cat.waitForFunction(() => document.querySelector('#banner')?.textContent.includes('Bạn đã bị loại'), null, { timeout: 70000 });
   assert.match(await host.textContent('#banner'), /Bạn đi tiếp/);
-  assert.equal(await host.isVisible('#winCard'), false, 'finished card outlives the round');
+  // The card stays up between rounds with the verdict; the idle player gets one too.
+  assert.match(await host.textContent('#winCard'), /Hoàn thành![\s\S]*Bạn đi tiếp/);
+  assert.match(await cat.textContent('#winCard'), /Hết giờ![\s\S]*Bạn đã bị loại/);
 
   const [fh2, fb2] = [await gameFrame(host), await gameFrame(bob)];
+  assert.equal(await host.isVisible('#winCard'), false, 'last round card covers the new round');
   assert.equal(await cat.$('iframe.game-frame'), null, 'eliminated player still has a game frame');
   log('round 2 moves', await Promise.all([solveNut(fb2), solveNut(fh2, 1500)]));
   await host.waitForFunction(() => document.querySelector('#stageMsg')?.textContent.includes('Vô địch'), null, { timeout: 20000 });

@@ -69,3 +69,7 @@ Phòng chỉ lưu trong RAM, nên mỗi lần server khởi động lại thì m
 `autoDeploy` đang bật, nên mỗi lần push lên `main` là Render deploy lại. Gói free ngủ sau khoảng 15 phút không có ai
 vào, lần mở tiếp theo mất chừng 30 đến 60 giây để server dậy. Khi thêm game mới, nhớ thêm thư mục `games/<game>/core` vào
 `Dockerfile`, vì server cần logic của từng game để chấm điểm.
+
+## Âm thanh
+
+CC0, không cần ghi công: nhạc nền `public/bgm.mp3` là "Space City" của MintoDog (https://opengameart.org/content/space-city); hiệu ứng trong `public/sfx/` lấy từ gói Digital Audio và Impact Sounds của Kenney (https://kenney.nl).

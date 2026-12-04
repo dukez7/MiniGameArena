@@ -208,7 +208,9 @@ ol { margin: 0; padding: 0; list-style: none; }
 .chips i.on { border-color: var(--c); background: var(--c); box-shadow: 0 0 10px var(--c); }
 .howto { margin: auto 0 0; font-size: 14px; line-height: 1.5; color: var(--muted); }
 .howto:empty { display: none; }
-.leave-arena { align-self: flex-start; font-size: 13px; }
+.leave-arena { font-size: 13px; white-space: nowrap; }
+/* Leave link and sound toggle, bottom of the arena panel / right of the lobby bar. */
+.bar-actions { display: flex; align-items: center; gap: 12px; }
 /* Watching (eliminated, or between rounds): no game, the ranking takes the centre. */
 .arena.watching .stage { display: none; }
 .arena.watching .arena-grid { grid-template-columns: 260px minmax(0, 620px); justify-content: center; }
@@ -303,7 +305,9 @@ ol { margin: 0; padding: 0; list-style: none; }
   .arena .bar, .arena.final .bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; padding: 0; border: 0; background: none; overflow: visible; }
   .clock { padding: 0; border: 0; }
   /* The host's leave link tucks under the finished count instead of taking a row of its own. */
-  .arena .bar .leave-arena { grid-column: 3; justify-self: end; margin-top: -10px; padding: 2px 0; }
+  .arena .bar .bar-actions { grid-column: 3; justify-self: end; margin-top: -8px; }
+  .arena .bar .leave-arena { padding: 2px 0; }
+  .arena .bar .sound-btn { width: 30px; height: 30px; }
   .time-left { padding: 2px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); font-size: 26px; }
   .arena .finished { justify-self: end; text-align: right; }
   .ranking { max-height: 40dvh; }
@@ -392,3 +396,10 @@ ol { margin: 0; padding: 0; list-style: none; }
   .arena.racing .rank-list li { padding: 4px 8px; font-size: 14px; }
 }
 .hint:empty { display: none; }
+
+/* Mute toggle: in the lobby and arena bars; floats top-right on the home screen and the final card. */
+.sound-btn { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: 10px; z-index: 45; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(13, 10, 36, 0.6); color: var(--muted); cursor: pointer; }
+.bar-actions .sound-btn { position: static; margin-left: auto; }
+.sound-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sound-btn .slash, .sound-btn.off .wave { display: none; }
+.sound-btn.off .slash { display: inline; }

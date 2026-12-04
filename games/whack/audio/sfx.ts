@@ -1,4 +1,6 @@
-/** Tiny WebAudio synth for Rat Smash: no audio files to download. */
+/** Rat Smash sounds: CC0 files for the hits, a tiny WebAudio synth for the rest (and as the fallback). */
+import { clip, preload } from '../../shared/clip.ts';
+
 class Sfx {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
@@ -15,6 +17,7 @@ class Sfx {
       this.noiseBuf = this.ctx.createBuffer(1, this.ctx.sampleRate * 0.6, this.ctx.sampleRate);
       const d = this.noiseBuf.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      preload(this.ctx, ['hit', 'miss']);
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
     return this.ctx;
@@ -69,6 +72,10 @@ class Sfx {
 
   /** A rat is smashed: thwack plus a squeak. */
   hit(): void {
+    if (this.ensure() && clip(this.ctx!, this.master!, 'hit', 2.5)) {
+      this.tone(1400, 0.1, 'square', 0.08, 0.05, 2100);
+      return;
+    }
     this.noise(0.12, 0.7, 2400);
     this.tone(140, 0.12, 'triangle', 0.4, 0, 70);
     this.tone(1400, 0.1, 'square', 0.08, 0.05, 2100);
@@ -76,6 +83,7 @@ class Sfx {
 
   /** The weapon hits the ground. */
   miss(): void {
+    if (this.ensure() && clip(this.ctx!, this.master!, 'miss', 2.5)) return;
     this.noise(0.16, 0.45, 700);
     this.tone(110, 0.14, 'sine', 0.25, 0, 60);
   }
