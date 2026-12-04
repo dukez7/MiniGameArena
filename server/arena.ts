@@ -1,8 +1,8 @@
 // Room hub and tournament state machine. Adapted from Cyber Liquid Tubes' rooms.ts.
 import { randomInt } from 'node:crypto';
 import type { WebSocket } from 'ws';
-import { GAMES, isDiffKey, isGameId, isMove, type Move, type Puzzle } from '../games/registry.ts';
-import { advanceSession, createSession, goalTicks, RESTART, TICK_MS, type Session } from '../games/runner/core/sim.ts';
+import { GAMES, isDiffKey, isGameId, isMove, type Move, type Puzzle, type SurvivalDef } from '../games/registry.ts';
+import { TICK_MS } from '../games/runner/core/sim.ts';
 import { MAX_MOVES } from '../games/shared/embed.ts';
 import { LIMITS, type PlayerView, type RoomState, type RoomView, type RoundSpec, type ServerMsg } from '../src/net/protocol.ts';
 import { eliminate, finalTarget, overallStandings, quota, rankRound, rankSurvival } from './rules.ts';
@@ -33,7 +33,7 @@ interface Player {
   /** Place in the last round this player played (0-based). */
   lastRank: number;
   /** Runner rounds: the server's replay of this runner, the inputs received and how many it applied. */
-  run: Session | null;
+  run: object | null;
   inputs: Move[];
   applied: number;
   deadMs: number | null;
@@ -110,6 +110,8 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
 
   const alive = (room: Room) => [...room.players.values()].filter((p) => p.out === null);
   const connected = (room: Room) => [...room.players.values()].filter((p) => p.ws);
+  /** The current round's timed game; only called while players carry a session (`p.run`). */
+  const timedGame = (room: Room) => GAMES[room.rounds[room.round].game] as SurvivalDef;
   /** A one-life runner round (the final): ranked by who is still running. */
   const survival = (room: Room) => room.round >= 0 && GAMES[room.rounds[room.round].game].kind === 'survival' && !room.goal;
   const liveRanking = (room: Room) => (survival(room) ? rankSurvival(alive(room)) : rankRound(alive(room)));
@@ -204,7 +206,7 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
     room.seed = 100_000 + randomInt(0, 900_000);
     const game = GAMES[spec.game];
     room.puzzle = game.kind === 'puzzle' ? game.create(spec.diff, room.seed) : null;
-    room.goal = game.kind === 'survival' && round < room.rounds.length - 1 ? goalTicks(spec.limitSec) : 0;
+    room.goal = game.kind === 'survival' ? game.goal(spec.diff, room.seed, spec.limitSec, round === room.rounds.length - 1) : 0;
     room.state = 'countdown';
     room.startAt = Date.now() + (game.kind === 'survival' ? LIMITS.survivalCountdownMs : LIMITS.countdownMs);
     room.endAt = room.startAt + spec.limitSec * 1000;
@@ -212,7 +214,7 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
     room.eliminated = [];
     for (const p of alive(room)) {
       Object.assign(p, { finishedMs: null, done: 0, doneAt: 0, timedOut: false, ...noRun() });
-      if (game.kind === 'survival') p.run = createSession(spec.diff, room.seed, room.goal);
+      if (game.kind === 'survival') p.run = game.createSession(spec.diff, room.seed, room.goal);
     }
     later(room, room.startAt, () => {
       room.state = 'playing';
@@ -229,15 +231,17 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
    */
   const stepRunner = (room: Room, p: Player, atMs: number): boolean => {
     if (!p.run || p.deadMs !== null || p.finishedMs !== null) return false;
+    const game = timedGame(room);
     const limit = Math.floor((room.endAt! - room.startAt!) / TICK_MS);
     const before = [p.score, p.done];
-    p.applied = advanceSession(p.run, p.inputs, p.applied, Math.min(limit, Math.floor(atMs / TICK_MS)));
-    p.score = p.run.run.score;
+    p.applied = game.advance(p.run, p.inputs, p.applied, Math.min(limit, Math.floor(atMs / TICK_MS)));
+    const s = game.status(p.run);
+    p.score = s.score;
     if (room.goal) {
-      // Scored like a puzzle: the longest run is the progress, reaching the goal is finishing.
-      if (p.run.best > p.done) [p.done, p.doneAt] = [p.run.best, Math.round(p.run.tick * TICK_MS)];
-      if (p.run.doneAt >= 0) [p.finishedMs, p.done, p.doneAt] = [Math.round(p.run.doneAt * TICK_MS), room.goal, Math.round(p.run.doneAt * TICK_MS)];
-    } else if (p.run.run.dead) p.deadMs = Math.round(p.run.run.deadTick * TICK_MS);
+      // Scored like a puzzle: the best progress counts, reaching the goal is finishing.
+      if (s.best > p.done) [p.done, p.doneAt] = [s.best, Math.round(s.tick * TICK_MS)];
+      if (s.doneAt >= 0) [p.finishedMs, p.done, p.doneAt] = [Math.round(s.doneAt * TICK_MS), room.goal, Math.round(s.doneAt * TICK_MS)];
+    } else if (s.dead) p.deadMs = Math.round(s.deadTick * TICK_MS);
     return p.deadMs !== null || p.finishedMs !== null || p.score !== before[0] || p.done !== before[1];
   };
 
@@ -335,13 +339,16 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
    */
   const takeInputs = (room: Room, p: Player, raw: unknown) => {
     if (!Array.isArray(raw) || raw.length > MAX_MOVES) return;
+    const game = timedGame(room);
+    const maxAction = game.maxAction(room.rounds[room.round].diff);
+    const judged = game.status(p.run!).tick;
     const nowTick = Math.floor((Date.now() - room.startAt!) / TICK_MS);
     let last = p.inputs.length ? p.inputs[p.inputs.length - 1][0] : 0;
     for (const ev of raw.slice(p.inputs.length)) {
-      if (!isMove(ev) || ev[1] > RESTART || ev[0] < last || ev[0] > nowTick + INPUT_AHEAD_TICKS) return;
+      if (!isMove(ev) || ev[1] > maxAction || ev[0] < last || ev[0] > nowTick + INPUT_AHEAD_TICKS) return;
       last = ev[0];
       // Keep the log aligned with the client's even when dropping a late input.
-      p.inputs.push(ev[0] >= p.run!.tick ? ev : [p.run!.tick, ev[1]]);
+      p.inputs.push(ev[0] >= judged ? ev : [judged, ev[1]]);
     }
   };
 

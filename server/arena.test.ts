@@ -4,6 +4,7 @@ import { solve as solveNut } from '../games/nut/core/solver.ts';
 import { GAMES, type Move } from '../games/registry.ts';
 import { LIMITS, type RoomView, type RoundSpec, type ServerMsg } from '../src/net/protocol.ts';
 import { advance, autoplay, createRun, goalTicks, RESTART, TICK_MS } from '../games/runner/core/sim.ts';
+import { autoplay as whackAutoplay, createSession as createWhack, goalFor, popsAt, RAT } from '../games/whack/core/sim.ts';
 import { createArena } from './arena.ts';
 
 type Handler = (data?: unknown) => void;
@@ -241,6 +242,82 @@ describe('arena', () => {
       const r = h.view();
       expect(r.players.find((p) => p.id === ps[0].id)!.deadMs).toBeNull();
       expect(r.players.find((p) => p.id === ps[1].id)!.deadMs).toBeGreaterThan(0);
+    });
+  });
+
+  describe('timed rounds (Rat Smash)', () => {
+    const whack = (limitSec = 60): RoundSpec => ({ game: 'whack', diff: 'easy', limitSec });
+    /** Autopilot taps for this round's seed, reacting `react` ticks after each rat pops. */
+    const taps = (v: RoomView, react: number) =>
+      whackAutoplay(createWhack('easy', v.seed!, v.total), Math.round((v.endAt! - v.startAt!) / TICK_MS), react);
+    const drive = (h: { view: () => RoomView }, v: RoomView, players: [ReturnType<typeof room>['ps'][number], Move[]][], toMs: number) => {
+      for (let ms = 500; ms <= toMs; ms += 500) {
+        at(v, ms);
+        if (h.view().state !== 'playing') return;
+        for (const [p, log] of players) p.send({ t: 'progress', moves: log.filter(([t]) => t * TICK_MS <= ms) });
+      }
+    };
+
+    it('counts down 10 s and sets the goal from the seed, also in the final', () => {
+      const { ps, host: h } = room(['A1', 'B2', 'C3'], [whack(), whack()]);
+      h.send({ t: 'start' });
+      let v = h.view();
+      expect(v.startAt! - Date.now()).toBe(10_000);
+      expect(v.total).toBe(goalFor('easy', v.seed!, 60));
+      drive(h, v, [[ps[0], taps(v, 15)], [ps[1], taps(v, 20)]], 62_000);
+      vi.advanceTimersByTime(10_000);
+      v = h.view();
+      expect(v.round).toBe(1);
+      expect(v.total).toBe(goalFor('easy', v.seed!, 60));
+      expect(v.total).toBeGreaterThan(0);
+    });
+
+    it('finishes players who reach the goal and eliminates the one who timed out', () => {
+      const { ps, host: h } = room(['A1', 'B2', 'C3'], [whack(), whack()]);
+      h.send({ t: 'start' });
+      const v = h.view();
+      drive(h, v, [[ps[0], taps(v, 12)], [ps[1], taps(v, 30)]], 62_000);
+      at(v, 62_000);
+      const r = h.view();
+      expect(r.state).toBe('result');
+      const pl = (i: number) => r.players.find((p) => p.id === ps[i].id)!;
+      expect(pl(0).finishedMs).not.toBeNull();
+      expect(pl(1).finishedMs).not.toBeNull();
+      expect(pl(0).finishedMs!).toBeLessThanOrEqual(pl(1).finishedMs!);
+      expect(pl(2).finishedMs).toBeNull();
+      expect(r.eliminated).toEqual([ps[2].id]);
+    });
+
+    it('runs the final as a goal race', () => {
+      const { ps, host: h } = room(['A1', 'B2', 'C3'], [whack()]);
+      h.send({ t: 'start' });
+      const v = h.view();
+      expect(v.total).toBeGreaterThan(0);
+      drive(h, v, [[ps[0], taps(v, 12)], [ps[1], taps(v, 30)]], 62_000);
+      at(v, 62_000);
+      const f = h.view();
+      expect(f.state).toBe('final');
+      expect(f.standings).toEqual([ps[0].id, ps[1].id, ps[2].id]);
+    });
+
+    it('ignores taps on holes past the board and out-of-order ticks', () => {
+      const { ps, host: h } = room(['A1', 'B2', 'C3'], [whack()]);
+      h.send({ t: 'start' });
+      const v = h.view();
+      const s = createWhack('easy', v.seed!, v.total);
+      popsAt(s, 600);
+      const rat = s.pops.find((p) => p.kind === RAT)!;
+      at(v, 1_000);
+      // Easy has one pop at a time, so the neighbouring hole is empty: the first tap misses at 0 points.
+      // B2's second tap goes back in time; C3 makes the same hit in order, which counts.
+      const miss: Move = [rat.up + 1, (rat.hole + 1) % 6];
+      ps[0].send({ t: 'progress', moves: [[rat.up + 1, 6]] });
+      ps[1].send({ t: 'progress', moves: [miss, [rat.up, rat.hole]] });
+      ps[2].send({ t: 'progress', moves: [miss, [rat.up + 2, rat.hole]] });
+      at(v, 8_000);
+      const r = h.view();
+      expect(r.state).toBe('playing');
+      expect(r.players.map((p) => p.done)).toEqual([0, 0, 1]);
     });
   });
 

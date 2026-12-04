@@ -4,9 +4,11 @@ import { applyPour, canPour, isTubeDone } from './liquid/core/rules.ts';
 import { DIFFS, isDiffKey, type DiffKey } from './liquid/core/types.ts';
 import { generateLevel as nutLevel } from './nut/core/generator.ts';
 import { applyMove, canMove, isBoltDone } from './nut/core/rules.ts';
+import * as runner from './runner/core/sim.ts';
+import * as whack from './whack/core/sim.ts';
 
 export { DIFFS, isDiffKey, type DiffKey };
-export type GameId = 'liquid' | 'nut' | 'runner';
+export type GameId = 'liquid' | 'nut' | 'runner' | 'whack';
 export type Move = [number, number];
 
 export interface Puzzle {
@@ -31,16 +33,38 @@ export interface PuzzleDef extends BaseDef {
   doneCount(state: number[][], cap: number): number;
 }
 
-/** Survival games: moves are [tick, action] inputs the server replays through games/runner/core/sim.ts. */
+/** What the server reads from a timed game's session. */
+export interface TimedStatus {
+  /** Ticks simulated so far. */
+  tick: number;
+  /** Progress toward the goal (capped at it): the ranking's `done`. */
+  best: number;
+  /** Tick the goal was reached at, or -1. */
+  doneAt: number;
+  score: number;
+  /** One-life rounds only: the player is out, at `deadTick`. */
+  dead: boolean;
+  deadTick: number;
+}
+
+/** Timed games: moves are [tick, action] inputs the server replays live through the game's own 60 Hz sim. */
 export interface SurvivalDef extends BaseDef {
   kind: 'survival';
+  createSession(diff: DiffKey, seed: number, goal: number): object;
+  /** Steps to `untilTick` applying inputs from `idx` on; returns the next input index. */
+  advance(s: object, inputs: readonly Move[], idx: number, untilTick: number): number;
+  status(s: object): TimedStatus;
+  /** What a round must reach; 0 = one life, last one standing. */
+  goal(diff: DiffKey, seed: number, limitSec: number, isFinal: boolean): number;
+  /** Highest action number an input may carry. */
+  maxAction(diff: DiffKey): number;
 }
 
 export type GameDef = PuzzleDef | SurvivalDef;
 
 const inRange = (state: number[][], [a, b]: Move) => a < state.length && b < state.length;
 
-export const GAMES: { liquid: PuzzleDef; nut: PuzzleDef; runner: SurvivalDef } = {
+export const GAMES: { liquid: PuzzleDef; nut: PuzzleDef; runner: SurvivalDef; whack: SurvivalDef } = {
   liquid: {
     kind: 'puzzle',
     id: 'liquid',
@@ -73,11 +97,38 @@ export const GAMES: { liquid: PuzzleDef; nut: PuzzleDef; runner: SurvivalDef } =
     },
     doneCount: (state, cap) => state.filter((b) => isBoltDone(b, cap)).length,
   },
-  runner: { kind: 'survival', id: 'runner', label: 'Neon Runner', path: '/games/runner/' },
+  runner: {
+    kind: 'survival',
+    id: 'runner',
+    label: 'Neon Runner',
+    path: '/games/runner/',
+    createSession: runner.createSession,
+    advance: (s, inputs, idx, until) => runner.advanceSession(s as runner.Session, inputs, idx, until),
+    status(s) {
+      const { tick, best, doneAt, run } = s as runner.Session;
+      return { tick, best, doneAt, score: run.score, dead: run.dead, deadTick: run.deadTick };
+    },
+    goal: (_diff, _seed, limitSec, isFinal) => (isFinal ? 0 : runner.goalTicks(limitSec)),
+    maxAction: () => runner.RESTART,
+  },
+  whack: {
+    kind: 'survival',
+    id: 'whack',
+    label: 'Rat Smash',
+    path: '/games/whack/',
+    createSession: whack.createSession,
+    advance: (s, inputs, idx, until) => whack.advanceSession(s as whack.Session, inputs, idx, until),
+    status(s) {
+      const { tick, best, doneAt, score, goal } = s as whack.Session;
+      return { tick, best: Math.min(best, goal), doneAt, score, dead: false, deadTick: -1 };
+    },
+    goal: (diff, seed, limitSec) => whack.goalFor(diff, seed, limitSec),
+    maxAction: (diff) => whack.holeCount(diff) - 1,
+  },
 };
 
 export function isGameId(x: unknown): x is GameId {
-  return x === 'liquid' || x === 'nut' || x === 'runner';
+  return x === 'liquid' || x === 'nut' || x === 'runner' || x === 'whack';
 }
 
 export function isMove(x: unknown): x is Move {

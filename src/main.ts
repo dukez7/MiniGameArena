@@ -122,6 +122,7 @@ const HOWTO: Record<GameId, string> = {
   liquid: 'Chạm một ống, rồi chạm ống khác để rót. Chỉ rót vào ống trống hoặc lên lớp cùng màu. Gom mỗi màu vào một ống.',
   nut: 'Chạm một bu lông, rồi chạm bu lông khác để chuyển đai ốc trên cùng. Chỉ thả vào bu lông trống hoặc lên đai ốc cùng màu. Gom mỗi màu vào một bu lông.',
   runner: 'Nhảy: chạm màn hình, Space hoặc ↑ (giữ để nhảy cao). Cúi để né drone: Ctrl, ↓ hoặc vuốt xuống.',
+  whack: 'Chạm vào chuột khi nó ngóc đầu lên: trúng +1 điểm, trượt −1 điểm. Đạt đủ điểm mục tiêu là xong màn.',
 };
 /** Survival round (Neon Runner): ranked by who is still running, not by solving. */
 const RUNNER_GOAL = 'Chạy một mạch không ngã cho đủ quãng đường. Mỗi năng lượng nhặt được tính thêm 1 giây quãng đường. Ngã thì bấm R hoặc Enter để chạy lại; đồng hồ không dừng.';
