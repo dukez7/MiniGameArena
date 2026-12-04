@@ -1,6 +1,6 @@
 // Procedural neon art for Rat Smash, drawn for a hole 100 units wide (containers scale it to the cell).
 // Origins: a rat or bomb stands on (0, 0) at the hole's centre line; a weapon's origin is its striking face.
-import { Graphics } from 'pixi.js';
+import { Container, Graphics } from 'pixi.js';
 
 export const NEON = { cyan: 0x3ef0ff, magenta: 0xff4fd8, yellow: 0xffe23d, red: 0xff2d55, green: 0x8affc1 };
 
@@ -60,6 +60,39 @@ export function drawDizzyEyes(g: Graphics): void {
     g.moveTo(s * 13 - 5, -53).lineTo(s * 13 + 5, -43).stroke({ width: 3, color: 0x120d33 });
     g.moveTo(s * 13 + 5, -53).lineTo(s * 13 - 5, -43).stroke({ width: 3, color: 0x120d33 });
   }
+}
+
+/** Closed eyes for a blink, drawn over `drawRat`. */
+export function drawClosedEyes(g: Graphics): void {
+  g.clear();
+  for (const s of [-1, 1]) {
+    g.circle(s * 13, -48, 8.5).fill(0x9a8ad6);
+    g.moveTo(s * 13 - 7, -47).quadraticCurveTo(s * 13, -43, s * 13 + 7, -47).stroke({ width: 2.5, color: 0x120d33 });
+  }
+}
+
+/** Three stars circling a dazed rat's head: an outer container flattens the orbit, the inner one spins. */
+export function dizzyStars(): Container {
+  const outer = new Container();
+  const spin = new Container();
+  outer.scale.y = 0.4;
+  for (let k = 0; k < 3; k++) {
+    const a = (k / 3) * Math.PI * 2;
+    const star = new Graphics();
+    const pts: number[] = [];
+    for (let j = 0; j < 10; j++) {
+      const r = j % 2 ? 4 : 10;
+      const b = (j / 10) * Math.PI * 2 - Math.PI / 2;
+      pts.push(Math.cos(b) * r, Math.sin(b) * r);
+    }
+    star.poly(pts).fill(NEON.yellow);
+    star.position.set(Math.cos(a) * 34, Math.sin(a) * 34);
+    // Undo the orbit's squash so each star keeps its shape.
+    star.scale.y = 2.5;
+    spin.addChild(star);
+  }
+  outer.addChild(spin);
+  return outer;
 }
 
 /** A round bomb about 60 wide; the fuse tip is at (18, -76). */

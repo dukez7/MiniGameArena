@@ -5,8 +5,10 @@ import gsap from 'gsap';
 import type { DiffKey } from '../liquid/core/types.ts';
 import { onHostMessage, sendToHost } from '../shared/embed.ts';
 import { advanceSession, createSession, holeCount, popsAt, RAT, sessionOver, tap, TICK_MS, type Session, type TapResult } from './core/sim.ts';
+import { sfx } from './audio/sfx.ts';
 import { drawWeapon } from './render/art.ts';
 import { Board } from './render/Board.ts';
+import { Fx } from './render/Fx.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const ui = {
@@ -29,13 +31,23 @@ await app.init({
   preference: 'webgl',
 });
 ui.board.prepend(app.canvas);
+// resizeTo an element only follows window resizes on its own; the arena can resize the frame's board too.
+new ResizeObserver(() => app.queueResize()).observe(ui.board);
 const board = new Board(app);
+const fx = new Fx(app.renderer);
+board.fx = fx;
 const weapon = new Container();
 const weaponArt = new Graphics();
 weapon.addChild(weaponArt);
 weapon.pivot.set(0, -150);
 weapon.visible = false;
-app.stage.addChild(board.layer, weapon);
+/** Ghost copies of the weapon along its swing. */
+const trail = new Container();
+/** Everything that shakes; the flash stays put above it. */
+const world = new Container();
+world.addChild(board.layer, fx.layer, trail, weapon);
+fx.shakeTarget = world;
+app.stage.addChild(world, fx.top);
 
 let ses: Session | null = null;
 let inputs: [number, number][] = [];
@@ -72,6 +84,7 @@ function load(diff: DiffKey, seed: number, goal: number): void {
   locked = false;
   autoUntil = -1;
   board.clear();
+  fx.clear();
   board.layout(holeCount(diff));
   // The weapon is cosmetic: each player gets a random one per round.
   drawWeapon(weaponArt, Math.floor(Math.random() * 3));
@@ -107,6 +120,18 @@ function swing(x: number, y: number): void {
   weapon.visible = true;
   weapon.alpha = 1;
   gsap.killTweensOf(weapon);
+  // Motion trail: fading copies at points along the downswing.
+  for (const k of [0.25, 0.55, 0.8]) {
+    const ghost = new Graphics(weaponArt.context);
+    ghost.pivot.copyFrom(weapon.pivot);
+    ghost.position.copyFrom(weapon.position);
+    ghost.scale.copyFrom(weapon.scale);
+    ghost.rotation = TILT + RAISED * (1 - k);
+    ghost.alpha = 0;
+    trail.addChild(ghost);
+    gsap.to(ghost, { alpha: 0.12 + k * 0.18, duration: 0.01, delay: 0.07 * k });
+    gsap.to(ghost, { alpha: 0, duration: 0.18, delay: 0.07 * k + 0.02, onComplete: () => ghost.destroy() });
+  }
   const tl = gsap.timeline();
   tl.to(weapon, { rotation: TILT, duration: 0.07, ease: 'power3.in' });
   tl.to(weapon, { rotation: TILT + RAISED, duration: 0.22, ease: 'power2.out' });
@@ -121,7 +146,7 @@ function strike(hole: number): TapResult | null {
   if (!ses || !started || locked || sessionOver(ses)) return null;
   inputs.push([ses.tick, hole]);
   const res = tap(ses, hole);
-  board.onResult(res);
+  board.onResult(res, hole);
   showScore();
   if (sessionOver(ses)) finish();
   return res;
@@ -154,6 +179,7 @@ function autopilot(): void {
 
 function finish(): void {
   locked = true;
+  board.celebrate();
   ui.board.classList.remove('armed');
   sendToHost({ type: 'arena:finish', moves: inputs });
   sent = inputs.length;
@@ -192,14 +218,15 @@ app.renderer.on('resize', () => {
   weapon.scale.set((board.cellSize * 0.75) / 150);
 });
 
-ui.sound.classList.toggle('off', localStorage.getItem('whack.muted') === '1');
-ui.sound.addEventListener('click', () => {
-  const off = !ui.sound.classList.contains('off');
-  ui.sound.classList.toggle('off', off);
-  localStorage.setItem('whack.muted', off ? '1' : '0');
+const toggleSound = () => ui.sound.classList.toggle('off', sfx.toggle());
+ui.sound.classList.toggle('off', sfx.muted);
+ui.sound.addEventListener('click', toggleSound);
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyM') toggleSound();
 });
 
-app.ticker.add(() => {
+app.ticker.add((t) => {
+  fx.update(Math.min(t.deltaMS, 50) / 1000);
   if (!ses) return;
   let frac = 0;
   if (started && !locked) {
@@ -232,6 +259,7 @@ if (debug) {
       },
       app,
       board,
+      fx,
       visible: () => (ses ? popsAt(ses, ses.tick) : []),
       /** Viewport point to click for hole `i`. */
       holeScreen(i: number) {
