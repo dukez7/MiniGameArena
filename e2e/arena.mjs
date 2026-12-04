@@ -50,11 +50,13 @@ export async function withTournament(port, body, rounds = [{ game: 'liquid', lim
         await host.click('#btnAddRound');
         await host.waitForSelector(li);
       }
-      await host.selectOption(`${li} select[data-k=game]`, game);
-      await host.waitForFunction(([s, g]) => document.querySelector(s).value === g, [`${li} select[data-k=game]`, game]);
+      await host.click(`${li} [data-act=pick]`);
+      await host.click(`#gamePicker .game-card[data-g=${game}]`);
+      await host.waitForSelector(`${li} [data-act=pick][data-g=${game}]`);
       if (diff) {
-        await host.selectOption(`${li} select[data-k=diff]`, diff);
-        await host.waitForFunction(([s, d]) => document.querySelector(s).value === d, [`${li} select[data-k=diff]`, diff]);
+        const d = `${li} [data-act=diff][data-v=${diff}]`;
+        await host.click(d);
+        await host.waitForSelector(`${d}[aria-pressed=true]`);
       }
       const input = `${li} input[data-k=limitSec]`;
       await host.fill(input, String(limit));

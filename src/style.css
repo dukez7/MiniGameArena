@@ -51,7 +51,7 @@ ol { margin: 0; padding: 0; list-style: none; }
 }
 .btn:hover:not(:disabled) { border-color: var(--cyan); }
 .btn:disabled { opacity: 0.4; cursor: default; }
-.btn.primary { background: linear-gradient(135deg, #7b5cff, var(--magenta)); border-color: transparent; color: #fff; }
+.btn.primary { background: linear-gradient(135deg, #7b5cff, var(--magenta)); border-color: transparent; background-origin: border-box; color: #fff; }
 .btn.wide { width: 100%; }
 .btn.danger { background: rgba(255, 93, 122, 0.14); border-color: rgba(255, 93, 122, 0.55); color: var(--danger); }
 .btn.danger:hover:not(:disabled) { border-color: var(--danger); background: rgba(255, 93, 122, 0.24); }
@@ -118,7 +118,7 @@ ol { margin: 0; padding: 0; list-style: none; }
 /* ---------- lobby ---------- */
 .code-btn { background: none; border: 0; padding: 0; font-size: 30px; font-weight: 800; letter-spacing: 0.12em; color: var(--cyan); font-variant-numeric: tabular-nums; }
 /* Both panels get a fixed height from the start (not sized by the rounds set up); long lists scroll inside. */
-.lobby-grid { display: grid; grid-template-columns: minmax(220px, 320px) minmax(0, 1fr); gap: 16px; height: clamp(480px, calc(100dvh - 140px), 760px); max-width: 1100px; margin: 0 auto; }
+.lobby-grid { display: grid; grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); gap: 16px; height: clamp(480px, calc(100dvh - 140px), 760px); max-width: 1100px; margin: 0 auto; }
 .lobby-grid > .panel { min-height: 0; }
 .count { color: var(--muted); font-weight: 500; font-size: 14px; }
 /* One name per row. The players panel is as tall as the rounds panel (contain: size keeps a full room from
@@ -142,10 +142,9 @@ ol { margin: 0; padding: 0; list-style: none; }
 .rounds { display: flex; flex-direction: column; gap: 8px; flex: 0 1 auto; min-height: 0; overflow-y: auto; }
 .rounds li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px; border-radius: var(--radius-sm); background: rgba(255, 255, 255, 0.03); }
 /* The host's editor: one fixed grid for every round, so columns line up whatever the game. */
-.rounds-head, .rounds li.edit { display: grid; grid-template-columns: 26px minmax(0, 1.5fr) minmax(0, 1fr) 104px 104px 110px; align-items: center; gap: 8px; }
+.rounds-head, .rounds li.edit { display: grid; grid-template-columns: 26px minmax(0, 1fr) minmax(184px, 0.9fr) 100px 100px 110px; align-items: center; gap: 8px; }
 .rounds-head { padding: 0 8px; font-size: 12px; color: var(--muted); }
 .rounds-head span:first-child { text-align: center; }
-.rounds li.edit select { width: 100%; min-width: 0; color: var(--text); }
 .rounds .unit { display: flex; align-items: center; min-height: 44px; padding-right: 10px; background: var(--void-deep); border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--muted); font-size: 13px; }
 .rounds .unit:focus-within { border-color: var(--cyan); }
 .rounds .unit input { flex: 1; min-width: 0; width: 100%; min-height: 42px; padding: 0 4px 0 12px; background: none; border: 0; color: var(--text); }
@@ -153,14 +152,30 @@ ol { margin: 0; padding: 0; list-style: none; }
 .rounds .unit input::placeholder { color: var(--muted); opacity: 0.7; }
 /* Empty goal: "Tự động" needs the room more than the unit does. */
 .rounds .unit input:placeholder-shown + span { display: none; }
+/* Game button: thumbnail + name; opens the picker. */
+.pick { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 60px; padding: 4px 10px 4px 4px; background: var(--void-deep); border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--text); text-align: left; }
+.pick:hover { border-color: var(--cyan); }
+.pick img, .rounds li.view img { width: 64px; height: auto; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 7px; flex: none; }
+.pick-txt { display: flex; flex-direction: column; min-width: 0; }
+.pick b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 14px; line-height: 1.2; }
+.pick small { color: var(--muted); font-size: 12px; }
+.pick.empty { border: 1px dashed rgba(61, 232, 255, 0.6); color: var(--cyan); }
+.pick.empty:hover { background: rgba(61, 232, 255, 0.08); }
+.pick .plus { width: 64px; aspect-ratio: 16 / 10; display: grid; place-items: center; flex: none; border-radius: 7px; background: rgba(61, 232, 255, 0.1); font-size: 22px; font-weight: 700; }
+.rounds li.draft .tools { grid-column: -2; }
+.pick .chev { display: none; margin-left: auto; color: var(--muted); flex: none; }
+/* Difficulty: three buttons, the chosen one lit. */
+.seg { display: flex; gap: 2px; padding: 3px; min-height: 44px; background: var(--void-deep); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.seg button { flex: 1 1 auto; min-width: 0; padding: 0 6px; white-space: nowrap; border: 0; border-radius: 7px; background: none; color: var(--muted); font-size: 13px; font-weight: 600; }
+.seg button:hover { color: var(--text); }
+.seg button[aria-pressed=true] { background: linear-gradient(135deg, #7b5cff, var(--magenta)); color: #fff; }
 .rounds .none { text-align: center; color: var(--muted); opacity: 0.5; }
 /* Phones: each round on two lines, number | game | tools, then difficulty (under the number too) | time | goal. */
 @media (max-width: 620px) {
   .rounds-head { display: none; }
-  .rounds li.edit { grid-template-columns: 26px repeat(3, minmax(0, 1fr)); grid-template-areas: 'no game game tools' 'diff diff time goal'; }
+  .rounds li.edit { grid-template-columns: 26px repeat(3, minmax(0, 1fr)); grid-template-areas: 'no game game tools' '. diff diff diff' '. time time goal'; }
   .rounds .unit { padding-right: 8px; font-size: 12px; }
   .rounds .unit input { padding-left: 8px; }
-  .rounds li.edit select { padding: 0 4px 0 10px; }
   .rounds li.edit .no { grid-area: no; }
   .rounds li.edit [data-k=game] { grid-area: game; }
   .rounds li.edit [data-k=diff] { grid-area: diff; }
@@ -177,6 +192,36 @@ ol { margin: 0; padding: 0; list-style: none; }
 .rounds .tools button { width: 34px; height: 34px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); }
 .rounds .tools button:disabled { opacity: 0.3; cursor: default; }
 .rounds li > span:not(.no):not(.tools) { flex: 1; }
+/* ---------- game picker ---------- */
+.picker { width: min(720px, calc(100% - 24px)); max-height: calc(100dvh - 24px); padding: 20px; border: 1px solid rgba(61, 232, 255, 0.35); border-radius: var(--radius); background: var(--panel); color: var(--text); box-shadow: 0 0 50px rgba(61, 232, 255, 0.15); font-family: var(--font); }
+.picker::backdrop { background: rgba(7, 5, 23, 0.75); backdrop-filter: blur(3px); }
+.picker header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.picker h2 { margin: 0; font-size: 20px; }
+.picker .x { width: 44px; height: 44px; background: none; border: 0; color: var(--muted); font-size: 22px; }
+.picker .x:hover { color: var(--text); }
+.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.game-card { position: relative; display: flex; flex-direction: column; padding: 0; overflow: hidden; background: var(--panel-2); border: 2px solid var(--line); border-radius: 14px; color: var(--text); text-align: left; transition: transform 0.15s, border-color 0.15s; }
+.game-card:hover { transform: translateY(-2px); border-color: rgba(61, 232, 255, 0.6); }
+.game-card.on { border-color: var(--cyan); box-shadow: 0 0 18px rgba(61, 232, 255, 0.35); }
+.game-card img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
+.game-card .tag { position: absolute; top: 8px; left: 8px; padding: 3px 9px; border-radius: 999px; background: rgba(7, 5, 23, 0.8); font-size: 11px; font-weight: 700; color: var(--magenta); }
+.game-card .tag.puzzle { color: var(--cyan); }
+.game-card .ok { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; display: none; place-items: center; border-radius: 50%; background: var(--cyan); color: var(--void-deep); font-weight: 800; }
+.game-card.on .ok { display: grid; }
+.game-card .txt { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px 12px; }
+.game-card b { font-size: 16px; }
+.game-card .txt span { color: var(--muted); font-size: 13px; line-height: 1.4; }
+@media (max-width: 620px) {
+  .pick { min-height: 48px; }
+  .pick img, .pick .plus { width: 56px; }
+  .pick small { display: none; }
+  .pick .chev { display: block; }
+  .picker { padding: 14px; }
+  .cards { gap: 8px; }
+  .game-card .txt { padding: 8px 9px 10px; }
+  .game-card b { font-size: 14px; }
+  .game-card .txt span { font-size: 12px; }
+}
 .finalists { margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 14px; }
 .finalists select { color: var(--text); }
 

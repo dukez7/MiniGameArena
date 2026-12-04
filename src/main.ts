@@ -132,6 +132,15 @@ const HOWTO: Record<GameId, string> = {
   runner: 'Nhảy: chạm màn hình, Space hoặc ↑ (giữ để nhảy cao). Cúi để né drone: Ctrl, ↓ hoặc vuốt xuống.',
   whack: 'Đập chuột khi nó ngóc đầu lên: trúng +1, trượt −1 (điểm không xuống dưới 0). Đủ điểm mục tiêu là xong màn.',
 };
+/** One line under each game's thumbnail in the lobby picker. */
+const BLURB: Record<GameId, string> = {
+  liquid: 'Rót nước qua lại, gom mỗi màu vào một ống.',
+  nut: 'Chuyển đai ốc, gom mỗi màu vào một bu lông.',
+  runner: 'Chạy không ngừng: nhảy và cúi để né chướng ngại.',
+  whack: 'Đập chuột thật nhanh, né bom, săn chuột vàng.',
+};
+const gameTag = (g: GameId) => (GAMES[g].kind === 'puzzle' ? 'Giải đố' : 'Phản xạ');
+const thumb = (g: GameId, w: number) => `<img src="/thumbs/${g}.jpg" alt="" width="${w}" height="${(w * 5) / 8}" />`;
 /** Survival round (Neon Runner): ranked by who is still running, not by solving. */
 const RUNNER_GOAL = 'Chạy một mạch không ngã cho đủ quãng đường. Mỗi năng lượng nhặt được tính thêm 1 giây quãng đường. Ngã thì bấm R hoặc Enter để chạy lại; đồng hồ không dừng.';
 const RUNNER_FINAL = 'Chung kết chỉ có một mạng. Người trụ lại cuối cùng vô địch.';
@@ -208,17 +217,21 @@ function renderLobby(r: RoomView): void {
     (guests.length ? `<li class="sep" aria-hidden="true"><span>Người tham gia · ${guests.length}</span></li>` : '');
   el.players.innerHTML = guests.map(row).join('');
 
+  if (!host) drafts = 0;
+  const draftRow = (i: number) => `<li class="edit draft" data-i="${i}">
+            <span class="no">${i + 1}</span>
+            <button type="button" class="pick empty" data-k="game" data-act="pick" aria-label="Màn ${i + 1}: chọn game"><span class="plus" aria-hidden="true">+</span><span class="pick-txt"><b>Chọn game</b><small>Bấm để chọn</small></span></button>
+            <span class="tools"><button type="button" data-act="drop" aria-label="Xoá">✕</button></span>
+          </li>`;
   el.rounds.innerHTML = r.rounds
     .map((s, i) =>
       host
         ? `<li class="edit" data-i="${i}">
             <span class="no">${i + 1}</span>
-            <select data-k="game" aria-label="Game">${(Object.keys(GAMES) as GameId[])
-          .map((g) => `<option value="${g}"${g === s.game ? ' selected' : ''}>${GAMES[g].label}</option>`)
-          .join('')}</select>
-            <select data-k="diff" aria-label="Độ khó">${(Object.keys(DIFFS) as DiffKey[])
-          .map((d) => `<option value="${d}"${d === s.diff ? ' selected' : ''}>${DIFFS[d].label}</option>`)
-          .join('')}</select>
+            <button type="button" class="pick" data-k="game" data-act="pick" data-g="${s.game}" aria-label="Game: ${GAMES[s.game].label}. Bấm để đổi">${thumb(s.game, 64)}<span class="pick-txt"><b>${GAMES[s.game].label}</b><small>${gameTag(s.game)}</small></span><span class="chev" aria-hidden="true">▾</span></button>
+            <span class="seg" data-k="diff" role="group" aria-label="Độ khó">${(Object.keys(DIFFS) as DiffKey[])
+          .map((d) => `<button type="button" data-act="diff" data-v="${d}" aria-pressed="${d === s.diff}">${DIFFS[d].label}</button>`)
+          .join('')}</span>
             <label class="unit"><input data-k="limitSec" type="number" min="${LIMITS.minLimitSec}" max="${LIMITS.maxLimitSec}" step="10" value="${s.limitSec}" aria-label="Thời gian (giây)" /><span>giây</span></label>
             ${s.game === 'whack'
           ? `<label class="unit"><input data-k="goal" type="number" min="1" max="${LIMITS.maxGoal}" step="10" value="${s.goal ?? ''}" placeholder="Tự động" aria-label="Điểm mục tiêu (để trống: tự động)" /><span>điểm</span></label>`
@@ -229,15 +242,15 @@ function renderLobby(r: RoomView): void {
               <button type="button" data-act="del" aria-label="Xoá"${r.rounds.length === 1 ? ' disabled' : ''}>✕</button>
             </span>
           </li>`
-        : `<li><span class="no">${i + 1}</span><span>${roundLabel(s)}</span><span class="muted">${clock(s.limitSec * 1000)}${s.goal ? ` · ${s.goal} điểm` : ''}</span></li>`,
+        : `<li class="view"><span class="no">${i + 1}</span>${thumb(s.game, 64)}<span>${roundLabel(s)}</span><span class="muted">${clock(s.limitSec * 1000)}${s.goal ? ` · ${s.goal} điểm` : ''}</span></li>`,
     )
-    .join('');
+    .join('') + Array.from({ length: drafts }, (_, k) => draftRow(r.rounds.length + k)).join('');
 
   el.finalists.value = String(r.finalists ?? 'auto');
   el.finalists.disabled = !host;
 
   const ready = r.players.filter((p) => p.connected).length;
-  el.btnAddRound.hidden = !host || r.rounds.length >= LIMITS.maxRounds;
+  el.btnAddRound.hidden = !host || r.rounds.length + drafts >= LIMITS.maxRounds;
   document.getElementById('roundsHead')!.hidden = !host;
   el.btnStart.hidden = !host;
   el.btnStart.disabled = ready < LIMITS.minPlayers;
@@ -270,11 +283,7 @@ el.rounds.addEventListener('change', (e) => {
   editRounds((rs) => {
     const s = rs[i];
     if (!s) return;
-    if (t.dataset.k === 'game') s.game = t.value as GameId;
-    else if (t.dataset.k === 'diff') {
-      s.diff = t.value as DiffKey;
-      s.limitSec = LIMITS.defaultLimitSec[s.diff];
-    } else if (t.dataset.k === 'limitSec') s.limitSec = Number(t.value);
+    if (t.dataset.k === 'limitSec') s.limitSec = Number(t.value);
     else if (t.dataset.k === 'goal') {
       // Empty (or not a positive number): back to the goal computed from the seed.
       const n = Math.round(Number(t.value));
@@ -288,21 +297,74 @@ el.rounds.addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]');
   if (!b) return;
   const i = Number(b.closest('li')?.dataset.i);
+  if (b.dataset.act === 'pick') return openPicker(i);
+  if (b.dataset.act === 'drop') {
+    drafts = Math.max(0, drafts - 1);
+    return room.room && renderLobby(room.room);
+  }
   editRounds((rs) => {
+    if (b.dataset.act === 'diff') {
+      const s = rs[i];
+      if (s && s.diff !== b.dataset.v) Object.assign(s, { diff: b.dataset.v as DiffKey, limitSec: LIMITS.defaultLimitSec[b.dataset.v as DiffKey] });
+      return;
+    }
     const j = b.dataset.act === 'up' ? i - 1 : i + 1;
     if (b.dataset.act === 'del') rs.splice(i, 1);
     else if (rs[j]) [rs[i], rs[j]] = [rs[j], rs[i]];
   });
 });
 
-el.btnAddRound.addEventListener('click', () =>
+/** The host's game picker for round `i`: one card per game with its thumbnail. */
+const picker = $<HTMLDialogElement>('gamePicker');
+let pickFor = -1;
+function openPicker(i: number): void {
+  const r = room.room;
+  if (!r || i >= r.rounds.length + drafts) return;
+  const s = r.rounds[i] as RoundSpec | undefined; // undefined: an empty round added with "Thêm màn"
+  pickFor = i;
+  $('pickerTitle').textContent = `Chọn game cho màn ${i + 1}`;
+  $('pickerCards').innerHTML = (Object.keys(GAMES) as GameId[])
+    .map((g) => `<button type="button" class="game-card${g === s?.game ? ' on' : ''}" data-g="${g}" aria-pressed="${g === s?.game}">
+        ${thumb(g, 320)}<span class="tag ${GAMES[g].kind}">${gameTag(g)}</span><span class="ok" aria-hidden="true">✓</span>
+        <span class="txt"><b>${GAMES[g].label}</b><span>${BLURB[g]}</span></span></button>`)
+    .join('');
+  picker.showModal();
+  picker.querySelector<HTMLElement>('.game-card.on, .game-card')?.focus();
+}
+picker.addEventListener('click', (e) => {
+  const t = e.target as HTMLElement;
+  // A click on the backdrop lands on the dialog itself.
+  if (t === picker || t.closest('[data-close]')) return picker.close();
+  const g = t.closest<HTMLElement>('.game-card')?.dataset.g as GameId | undefined;
+  if (!g) return;
+  const fresh = pickFor >= (room.room?.rounds.length ?? 0);
   editRounds((rs) => {
-    const last = rs[rs.length - 1];
-    const diff = last?.diff ?? 'easy';
-    rs.push({ game: last?.game === 'liquid' ? 'nut' : 'liquid', diff, limitSec: LIMITS.defaultLimitSec[diff] });
-  }),
-);
-el.btnStart.addEventListener('click', () => room.send({ t: 'start' }));
+    if (!fresh) {
+      if (rs[pickFor]) rs[pickFor].game = g;
+      return;
+    }
+    // An empty round becomes a real one, appended after the rounds the server has.
+    const diff = rs[rs.length - 1]?.diff ?? 'easy';
+    rs.push({ game: g, diff, limitSec: LIMITS.defaultLimitSec[diff] });
+  });
+  if (fresh) drafts = Math.max(0, drafts - 1);
+  picker.close();
+});
+
+/** Rounds added with "Thêm màn" but no game yet: kept here (the server only takes valid rounds), listed last. */
+let drafts = 0;
+el.btnAddRound.addEventListener('click', () => {
+  const r = room.room;
+  if (!r || !isHost(r) || r.rounds.length + drafts >= LIMITS.maxRounds) return;
+  drafts++;
+  renderLobby(r);
+  el.rounds.lastElementChild?.scrollIntoView({ block: 'nearest' });
+});
+el.btnStart.addEventListener('click', () => {
+  const n = room.room?.rounds.length ?? 0;
+  if (drafts) return toast(`Màn ${n + 1} chưa chọn game`);
+  room.send({ t: 'start' });
+});
 /** Leaving as the host closes the room for everyone, so ask first when others are in it. */
 function leaveRoom(): void {
   const r = room.room;
@@ -659,6 +721,10 @@ function render(r: RoomView | null): void {
   el.home.hidden = !!r;
   el.lobby.hidden = r?.state !== 'lobby';
   el.arena.hidden = !r || r.state === 'lobby';
+  if (r?.state !== 'lobby' || !isHost(r)) {
+    drafts = 0;
+    if (picker.open) picker.close();
+  }
   if (!r) return frame.destroy();
   if (r.state === 'lobby') {
     frame.destroy();

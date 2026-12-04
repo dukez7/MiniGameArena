@@ -13,7 +13,7 @@ The games were copied from the CyberLiquidTubes and NutSort-ColorSorting repos; 
   (host eliminated, tournament continues, host resets), `e2e/runner.mjs` (goal round with a restart, one-life
   final ends at last one standing), `e2e/whack-page.mjs` (Rat Smash at 390×844: holes above the dock, real clicks
   score and cost) and `e2e/whack.mjs` (goal round, idle player out, final is a goal race). Shared setup, solvers and
-  autopilots: `e2e/arena.mjs` (rounds take `{ game, limit, diff? }`). Run after any layout or flow change.
+  autopilots: `e2e/arena.mjs` (rounds take `{ game, limit, diff? }`). Run only for big changes or new features (once, when done, only the scripts they touch); small fixes and tweaks need just `tsc`, `npm test` and a screenshot.
 - `npx tsc --noEmit`: typecheck (TypeScript 7; `erasableSyntaxOnly`, so no enums or parameter properties; imports end in `.ts`)
 - `npm run build && npm start`: production; Fastify serves `dist/` and the API on `PORT`.
 - Node 26 runs the server's `.ts` files directly (type stripping).
@@ -30,7 +30,12 @@ The games were copied from the CyberLiquidTubes and NutSort-ColorSorting repos; 
 - `games/runner/`: Neon Runner (Canvas 2D endless runner), embed-only. `core/sim.ts` is a deterministic 60 Hz sim
   (`createRun`/`step`/`advance` for one run, `createSession`/`advanceSession` for a player's whole round with
   `RESTART` and a goal, `autopilot`) shared by the page and the server. Hard: drones bob (`droneBob`), and pylons
-  placed in the round's last third slide (`pylonSlide`, `Session.slideFrom` from `arena:load`'s `limit`).
+  placed in the round's last third slide (`pylonSlide`, `Session.slideFrom` from `arena:load`'s `limit`), plus `gates`:
+  laser gates (`LASER`, switch level 18–30 ticks before the runner arrives, computed by `arrival()`, as speed depends on
+  the tick only) and tunnels (`CEILING` at `CEIL_Y`: only a tap jump fits); laser windmills
+  (`WINDMILL` from `WINDMILL_FROM` into a run, blades down = duck, flat = don't jump; angles via the polynomial `dsin`, never `Math.sin`, so replays
+  match on every engine). The runner is drawn as Jet (jetpack pilot, `drawBot`/`poseOf` in `main.ts`). The autopilot's plans must land 30 ticks
+  after their last input; its double tap-jump plans get it through tunnels.
 - `games/whack/`: Rat Smash (PixiJS + GSAP whack-a-rat), embed-only. `core/sim.ts`: where rats and bombs pop depends
   only on (diff, seed, tick); taps `[tick, hole]` score +1 / +3 golden rat (Juejue, `GOLD`: medium and hard, up half as
   long) / −1 miss / −3 bomb, never below 0; `goalFor` = 60% of the plain rats before the limit (min 5), unless the host
@@ -51,7 +56,7 @@ The games were copied from the CyberLiquidTubes and NutSort-ColorSorting repos; 
   > 0 in the final, so a whack final is a goal race). The server judges timed games
   `GRACE_MS` behind real time every `JUDGE_MS`, rejects inputs too far ahead, and closes the round at `endAt + GRACE`.
 - Ranking: finishers by time, then non-finishers by best % done (earlier reach wins ties). Timeouts are eliminated.
-- `src/main.ts` renders everything from the latest `RoomView`: `renderLobby` (round editor, host only), `renderArena`
+- `src/main.ts` renders everything from the latest `RoomView`: `renderLobby` (round editor, host only: each round's game button opens the `#gamePicker` dialog of cards with `public/thumbs/{game}.jpg`, `BLURB`; difficulty is `.seg` buttons), `renderArena`
   (iframe only while the round is live and you are still racing; `.arena` classes `racing` / `watching` / `final`),
   `renderRanking` (live rows with a progress bar, own row tagged "bạn"; hidden at the final),
   `renderStageMsg` (`#banner`: only this player's status; `finalCard` podium 2-1-3, everyone else listed below it, `#btnReset`), `renderWinCard`

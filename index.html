@@ -95,6 +95,11 @@
   <!-- Outside the stage so spectators, whose stage is hidden, also see each round start. -->
   <div class="confetti-rain" id="confettiRain" hidden aria-hidden="true"></div>
   <div class="countdown" id="countdown" hidden aria-live="assertive"></div>
+  <dialog class="picker" id="gamePicker" aria-labelledby="pickerTitle">
+    <header><h2 id="pickerTitle"></h2><button class="x" type="button" data-close aria-label="Đóng">✕</button></header>
+    <div class="cards" id="pickerCards"></div>
+  </dialog>
+
   <dialog class="confirm" id="confirmLeave" aria-labelledby="confirmLeaveTitle">
     <form method="dialog">
       <h2 id="confirmLeaveTitle">Rời phòng?</h2>
