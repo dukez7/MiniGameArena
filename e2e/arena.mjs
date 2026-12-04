@@ -41,7 +41,7 @@ export async function withTournament(port, body, rounds = [{ game: 'liquid', lim
       await p.click('#joinForm button[type=submit]');
       await p.waitForSelector('#lobby:not([hidden])');
     }
-    await host.waitForFunction(() => document.querySelectorAll('#players li:not(.sep)').length === 3);
+    await host.waitForFunction(() => document.querySelectorAll('#lobby .players li:not(.sep)').length === 3);
 
     // Round setup through the UI, the way a host does it.
     for (const [i, { game, limit, diff, goal }] of rounds.entries()) {

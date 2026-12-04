@@ -53,6 +53,7 @@ Bot là các trình duyệt Edge ẩn vào phòng như người chơi thật và
 ```bash
 node e2e/bots.mjs <link server> <mã phòng> [số bot] [tiền tố tên]
 node e2e/bots.mjs http://localhost:3000 123456 15 Bot
+node e2e/bots.mjs "https://minigame-arena.onrender.com/?room=123456" 15 Bot   # hoặc dán nguyên link mời
 ```
 
 Bot chạy đến khi tắt lệnh (Ctrl+C). Độ mạnh của bot chỉnh trong `e2e/bots-tune.json`, bot đọc lại file này mỗi màn.

@@ -117,12 +117,14 @@ ol { margin: 0; padding: 0; list-style: none; }
 
 /* ---------- lobby ---------- */
 .code-btn { background: none; border: 0; padding: 0; font-size: 30px; font-weight: 800; letter-spacing: 0.12em; color: var(--cyan); font-variant-numeric: tabular-nums; }
-.lobby-grid { display: grid; grid-template-columns: minmax(220px, 320px) minmax(0, 1fr); gap: 16px; align-items: start; max-width: 1100px; margin: 0 auto; }
+/* Both panels get a fixed height from the start (not sized by the rounds set up); long lists scroll inside. */
+.lobby-grid { display: grid; grid-template-columns: minmax(220px, 320px) minmax(0, 1fr); gap: 16px; height: clamp(480px, calc(100dvh - 140px), 760px); max-width: 1100px; margin: 0 auto; }
+.lobby-grid > .panel { min-height: 0; }
 .count { color: var(--muted); font-weight: 500; font-size: 14px; }
 /* One name per row. The players panel is as tall as the rounds panel (contain: size keeps a full room from
    stretching the row) and the list scrolls inside it. */
-.lobby-grid > .players-panel { align-self: stretch; }
-.players { display: flex; flex-direction: column; gap: 6px; flex: 1 1 auto; min-height: 220px; contain: size; overflow-y: auto; padding-right: 4px; }
+.players { display: flex; flex-direction: column; gap: 6px; flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0; padding: 0 4px 0 0; list-style: none; }
+.players.host-row { flex: none; overflow: visible; }
 .players li { flex: none; display: flex; align-items: center; gap: 6px; min-width: 0; padding: 8px 10px; border-radius: var(--radius-sm); background: rgba(255, 255, 255, 0.03); }
 .players .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .players small { flex: none; margin-left: auto; font-size: 12px; }
@@ -137,7 +139,7 @@ ol { margin: 0; padding: 0; list-style: none; }
 /* Divider between the host and the others. */
 .players li.sep { padding: 4px 2px 0; background: none; gap: 10px; color: var(--muted); font-size: 12px; }
 .players li.sep::after { content: ''; flex: 1; height: 1px; background: var(--line); }
-.rounds { display: flex; flex-direction: column; gap: 8px; }
+.rounds { display: flex; flex-direction: column; gap: 8px; flex: 0 1 auto; min-height: 0; overflow-y: auto; }
 .rounds li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px; border-radius: var(--radius-sm); background: rgba(255, 255, 255, 0.03); }
 /* The host's editor: one fixed grid for every round, so columns line up whatever the game. */
 .rounds-head, .rounds li.edit { display: grid; grid-template-columns: 26px minmax(0, 1.5fr) minmax(0, 1fr) 104px 104px 110px; align-items: center; gap: 8px; }
@@ -175,7 +177,7 @@ ol { margin: 0; padding: 0; list-style: none; }
 .rounds .tools button { width: 34px; height: 34px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); }
 .rounds .tools button:disabled { opacity: 0.3; cursor: default; }
 .rounds li > span:not(.no):not(.tools) { flex: 1; }
-.finalists { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 14px; }
+.finalists { margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 14px; }
 .finalists select { color: var(--text); }
 
 /* ---------- arena ---------- */
@@ -290,9 +292,10 @@ ol { margin: 0; padding: 0; list-style: none; }
 .rank-list li.champ .rk { color: var(--gold); }
 
 @media (max-width: 1080px) {
-  .lobby-grid { grid-template-columns: minmax(0, 1fr); }
+  .lobby-grid { grid-template-columns: minmax(0, 1fr); height: auto; }
   /* Stacked: the list sizes to its names again, up to half the screen. */
-  .players { contain: none; min-height: 0; max-height: 50dvh; }
+  .players { max-height: 50dvh; }
+  .rounds { overflow: visible; }
   .wide-only { display: none !important; }
   .arena-grid, .arena.watching .arena-grid, .arena.final .arena-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: 12px; }
   .arena.watching .arena-grid { grid-template-rows: auto minmax(0, 1fr); }

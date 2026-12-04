@@ -1,5 +1,6 @@
 // Bots that join a live room and play every round they are alive in.
-// Usage: node e2e/bots.mjs <base url> <room code> [count] [name prefix]; how long runner bots last and how fast
+// Usage: node e2e/bots.mjs <base url> <room code> [count] [name prefix], or paste the invite link instead of the
+// first two: node e2e/bots.mjs https://host/?room=123456 15 Bot. How long runner bots last and how fast
 // Rat Smash bots react: e2e/bots-tune.json.
 import { chromium } from 'playwright-core';
 import { readFileSync } from 'node:fs';
@@ -7,7 +8,16 @@ import { readFileSync } from 'node:fs';
 const tune = () => JSON.parse(readFileSync(new URL('./bots-tune.json', import.meta.url), 'utf8'));
 import { playRunner, playWhack, solveLiquid, solveNut } from './arena.mjs';
 
-const [base, code, count = '3', prefix = ''] = process.argv.slice(2);
+const args = process.argv.slice(2);
+// An invite link carries the room code itself.
+const invite = /^https?:\/\//.test(args[0] ?? '') ? new URL(args[0]) : null;
+if (invite?.searchParams.get('room')) args.splice(0, 1, invite.origin, invite.searchParams.get('room'));
+const [base, code, count = '3', prefix = ''] = args;
+if (!base || !/^\d{6}$/.test(code ?? '')) {
+  console.error('Usage: node e2e/bots.mjs <server link> <6-digit room code> [count] [name prefix]');
+  console.error('   or: node e2e/bots.mjs <invite link with ?room=> [count] [name prefix]');
+  process.exit(1);
+}
 const names = prefix ? Array.from({ length: Number(count) }, (_, i) => `${prefix} ${i + 1}`) : ['Bot An', 'Bot Bình', 'Bot Chi', 'Bot Dũng', 'Bot Giang', 'Bot Hà', 'Bot Khoa', 'Bot Lan', 'Bot Minh', 'Bot Nga'].slice(0, Number(count));
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const browser = await chromium.launch({ channel: 'msedge' });

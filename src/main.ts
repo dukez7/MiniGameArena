@@ -18,6 +18,7 @@ const el = {
   btnLeave: $<HTMLButtonElement>('btnLeave'),
   btnLeaveArena: $<HTMLButtonElement>('btnLeaveArena'),
   playerCount: $('playerCount'),
+  hostRow: $<HTMLUListElement>('hostRow'),
   players: $<HTMLOListElement>('players'),
   rounds: $<HTMLOListElement>('rounds'),
   btnAddRound: $<HTMLButtonElement>('btnAddRound'),
@@ -189,7 +190,7 @@ function renderLobby(r: RoomView): void {
   el.roomCode.textContent = r.code;
   const host = isHost(r);
   el.playerCount.textContent = `${r.players.length}/${LIMITS.maxPlayers}`;
-  // The host on top in gold, then a divider, then everyone else in join order.
+  // The host in gold and a divider stay put above the list; everyone else, in join order, scrolls below.
   const row = (p: PlayerView) => {
     const h = p.id === r.hostId;
     return `<li class="${h ? 'host' : ''}${p.id === store.playerId ? ' me' : ''}${p.connected ? '' : ' off'}">
@@ -198,9 +199,9 @@ function renderLobby(r: RoomView): void {
   };
   const owner = r.players.find((p) => p.id === r.hostId);
   const guests = r.players.filter((p) => p !== owner);
-  el.players.innerHTML = (owner ? row(owner) : '') +
-    (guests.length ? `<li class="sep" aria-hidden="true"><span>Người tham gia · ${guests.length}</span></li>` : '') +
-    guests.map(row).join('');
+  el.hostRow.innerHTML = (owner ? row(owner) : '') +
+    (guests.length ? `<li class="sep" aria-hidden="true"><span>Người tham gia · ${guests.length}</span></li>` : '');
+  el.players.innerHTML = guests.map(row).join('');
 
   el.rounds.innerHTML = r.rounds
     .map((s, i) =>
