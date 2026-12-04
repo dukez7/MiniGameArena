@@ -13,6 +13,8 @@ const MIN_MS_PER_MOVE = 120;
  * server steps past them; the round also closes this long after its end for the last inputs.
  */
 const GRACE_MS = 1500;
+/** Once someone finishes (puzzle or goal round), the rest get at most this long. */
+const AFTER_FIRST_MS = 10_000;
 const JUDGE_MS = 250;
 /** Inputs may be stamped slightly ahead of the server's clock (client clock offset). */
 const INPUT_AHEAD_TICKS = 30;
@@ -249,7 +251,16 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
     return p.deadMs !== null || p.finishedMs !== null || p.score !== before[0] || p.done !== before[1];
   };
 
-  const runningCount = (room: Room) => alive(room).filter((p) => p.deadMs === null).length;
+  /** The first finisher cuts the round to AFTER_FIRST_MS from now. One-life runner rounds have no finishers. */
+  const hurry = (room: Room) => {
+    const end = Date.now() + AFTER_FIRST_MS;
+    if (room.endAt! <= end || !alive(room).some((p) => p.finishedMs !== null)) return;
+    room.endAt = end;
+    // The original close timer stays armed, but whichever closeRound runs first clears every timer.
+    later(room, end + (room.puzzle ? 0 : GRACE_MS), () => closeRound(room));
+  };
+
+  const runningCount =(room: Room) => alive(room).filter((p) => p.deadMs === null).length;
 
   /** Periodic survival check: judge everyone GRACE_MS behind real time; end the round when it is decided. */
   const judge = (room: Room) => {
@@ -257,6 +268,7 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
     const at = Date.now() - room.startAt! - GRACE_MS;
     let changed = false;
     for (const p of alive(room)) if (stepRunner(room, p, at)) changed = true;
+    hurry(room);
     if (survivalDecided(room)) closeRound(room);
     else if (changed) broadcast(room);
   };
@@ -486,6 +498,7 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
         takeInputs(room, p, msg.moves);
         stepRunner(room, p, Date.now() - room.startAt!);
         if (p.deadMs === null && p.finishedMs === null) return;
+        hurry(room);
         if (survivalDecided(room)) closeRound(room);
         else broadcast(room);
         return;
@@ -497,6 +510,7 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
       p.finishedMs = timeMs;
       p.done = room.puzzle!.total;
       p.doneAt = timeMs;
+      hurry(room);
       if (alive(room).every((x) => x.finishedMs !== null)) closeRound(room);
       else broadcast(room);
     },

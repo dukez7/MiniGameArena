@@ -120,11 +120,24 @@ describe('arena', () => {
     ps[0].send({ t: 'finish', moves });
     ps[1].send({ t: 'finish', moves });
     ps[4].close(); // gone for good: still timed out at endAt
-    at(v, 120_000);
+    at(v, 40_000); // 10 s after the first finish
     const r = host.view();
     expect(r.state).toBe('result');
     expect(new Set(r.eliminated)).toEqual(new Set([ps[2].id, ps[3].id, ps[4].id]));
     expect(r.players.find((p) => p.id === ps[2].id)!.timedOut).toBe(true);
+  });
+
+  it('gives everyone else 10 s once the first player finishes', () => {
+    const { ps, host } = room(['A1', 'B2', 'C3'], [easy('liquid'), easy('liquid'), easy('liquid')]);
+    host.send({ t: 'start' });
+    const v = host.view();
+    at(v, 30_000);
+    ps[0].send({ t: 'finish', moves: solution(v) });
+    expect(host.view().endAt).toBe(Date.now() + 10_000);
+    vi.advanceTimersByTime(9_999);
+    expect(host.view().state).toBe('playing');
+    vi.advanceTimersByTime(1);
+    expect(host.view().state).not.toBe('playing');
   });
 
   it('lets the host pick how many players reach the final', () => {
@@ -155,7 +168,7 @@ describe('arena', () => {
     const moves = solution(v);
     at(v, 30_000);
     ps[0].send({ t: 'finish', moves });
-    at(v, 120_000); // five players time out
+    at(v, 40_000); // five players time out
     const r = host.view();
     expect(r.eliminated).toHaveLength(2);
     expect(r.players.filter((p) => p.out === null)).toHaveLength(4);
@@ -190,18 +203,18 @@ describe('arena', () => {
       const v = h.view();
       expect(v.total).toBe(goalTicks(60));
       const clean = inputsUntil(v, 60_000);
-      // C3 falls at once, restarts at 10 s and then runs cleanly: done 10 s after the others.
-      const shifted = clean.map(([t, a]) => [t + Math.round(10_000 / TICK_MS), a] as Move);
-      const comeback: Move[] = [[Math.round(10_000 / TICK_MS), RESTART], ...shifted];
-      // D4 stops playing after 30 s and never restarts; E5 never presses anything.
-      drive(v, [[ps[0], clean], [ps[1], clean], [ps[2], comeback], [ps[3], inputsUntil(v, 30_000)]], 500, 61_500);
-      at(v, 61_600);
+      // C3 falls at once, restarts at 5 s and then runs cleanly: done 5 s after the others, inside their 10 s.
+      const shifted = clean.map(([t, a]) => [t + Math.round(5_000 / TICK_MS), a] as Move);
+      const comeback: Move[] = [[Math.round(5_000 / TICK_MS), RESTART], ...shifted];
+      // D4 stops playing after 20 s (far from the goal even with orbs) and never restarts; E5 never presses anything.
+      drive(v, [[ps[0], clean], [ps[1], clean], [ps[2], comeback], [ps[3], inputsUntil(v, 20_000)]], 500, 61_500);
+      // drive stops as soon as the round closes, 10 s after the first two finish.
       const r = h.view();
       expect(r.state).toBe('result');
       const pl = (i: number) => r.players.find((p) => p.id === ps[i].id)!;
-      // Orbs shorten the distance, so a clean run gets there before 45 s; C3 is exactly the 10 s it lost behind.
+      // Orbs shorten the distance, so a clean run gets there before 45 s; C3 is exactly the 5 s it lost behind.
       expect(pl(0).finishedMs).toBeLessThan(45_000);
-      expect(pl(2).finishedMs! - pl(0).finishedMs!).toBeCloseTo(10_000, -1);
+      expect(pl(2).finishedMs! - pl(0).finishedMs!).toBeCloseTo(5_000, -1);
       expect(pl(3).finishedMs).toBeNull();
       expect(pl(3).done).toBeGreaterThan(pl(4).done);
       expect(r.ranking.slice(2)).toEqual([ps[2].id, ps[3].id, ps[4].id]);
@@ -287,8 +300,8 @@ describe('arena', () => {
       const { ps, host: h } = room(['A1', 'B2', 'C3'], [whack(), whack()]);
       h.send({ t: 'start' });
       const v = h.view();
-      drive(h, v, [[ps[0], taps(v, 12)], [ps[1], taps(v, 30)]], 62_000);
-      at(v, 62_000);
+      // B2 reacts a little slower, so it still reaches the goal within 10 s of A1. drive stops when the round closes.
+      drive(h, v, [[ps[0], taps(v, 12)], [ps[1], taps(v, 14)]], 62_000);
       const r = h.view();
       expect(r.state).toBe('result');
       const pl = (i: number) => r.players.find((p) => p.id === ps[i].id)!;
@@ -370,7 +383,7 @@ describe('arena', () => {
     const moves = solution(v);
     at(v, 30_000);
     for (const p of ps.slice(0, 3)) p.send({ t: 'finish', moves });
-    at(v, 120_000); // Dan times out
+    at(v, 40_000); // Dan times out
     expect(host.view().eliminated).toEqual([ps[3].id]);
     vi.advanceTimersByTime(10_000);
     v = host.view();
@@ -409,7 +422,7 @@ describe('arena', () => {
     const moves = solution(v);
     at(v, 30_000);
     ps[1].send({ t: 'finish', moves });
-    at(v, 120_000);
+    at(v, 40_000); // 10 s after the first finish
     const f = ps[1].view();
     expect(f.state).toBe('final');
     expect(f.hostId).not.toBe(host.id);
@@ -423,7 +436,7 @@ describe('arena', () => {
     let moves = solution(v);
     at(v, 30_000);
     for (const p of ps.slice(1)) p.send({ t: 'finish', moves });
-    at(v, 120_000); // the host never finishes and times out
+    at(v, 40_000); // the host never finishes and times out
     expect(host.view().eliminated).toEqual([host.id]);
     vi.advanceTimersByTime(10_000);
     v = host.view();
