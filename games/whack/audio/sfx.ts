@@ -86,6 +86,17 @@ class Sfx {
     this.tone(90, 0.5, 'sawtooth', 0.3, 0, 35);
   }
 
+  /** Juejue pops up: a sparkly chime. */
+  chime(): void {
+    [1319, 1760, 2093, 2637].forEach((f, i) => this.tone(f, 0.18, 'sine', 0.14, i * 0.05));
+  }
+
+  /** Juejue is smashed: the hit plus a bright arpeggio. */
+  gold(): void {
+    this.hit();
+    [784, 1047, 1319, 1568].forEach((f, i) => this.tone(f, 0.2, 'triangle', 0.16, 0.06 + i * 0.06));
+  }
+
   win(): void {
     [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone(f, 0.24, 'triangle', 0.18, i * 0.08));
   }

@@ -92,7 +92,11 @@ export function cleanRounds(raw: unknown): RoundSpec[] | null {
   for (const r of raw as Record<string, unknown>[]) {
     if (typeof r !== 'object' || r === null || !isGameId(r.game) || !isDiffKey(r.diff)) return null;
     const sec = Number.isFinite(r.limitSec) ? Math.round(r.limitSec as number) : LIMITS.defaultLimitSec[r.diff];
-    out.push({ game: r.game, diff: r.diff, limitSec: Math.min(LIMITS.maxLimitSec, Math.max(LIMITS.minLimitSec, sec)) });
+    const spec: RoundSpec = { game: r.game, diff: r.diff, limitSec: Math.min(LIMITS.maxLimitSec, Math.max(LIMITS.minLimitSec, sec)) };
+    // Only Rat Smash has a points goal to set.
+    const goal = Number.isFinite(r.goal) ? Math.round(r.goal as number) : 0;
+    if (r.game === 'whack' && goal >= 1) spec.goal = Math.min(LIMITS.maxGoal, goal);
+    out.push(spec);
   }
   return out;
 }
@@ -206,7 +210,7 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
     room.seed = 100_000 + randomInt(0, 900_000);
     const game = GAMES[spec.game];
     room.puzzle = game.kind === 'puzzle' ? game.create(spec.diff, room.seed) : null;
-    room.goal = game.kind === 'survival' ? game.goal(spec.diff, room.seed, spec.limitSec, round === room.rounds.length - 1) : 0;
+    room.goal = game.kind === 'survival' ? spec.goal ?? game.goal(spec.diff, room.seed, spec.limitSec, round === room.rounds.length - 1) : 0;
     room.state = 'countdown';
     room.startAt = Date.now() + (game.kind === 'survival' ? LIMITS.survivalCountdownMs : LIMITS.countdownMs);
     room.endAt = room.startAt + spec.limitSec * 1000;

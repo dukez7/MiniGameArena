@@ -8,6 +8,7 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
 /** Runs `body({ host, bob, cat })` with a fresh server and three players already in one lobby with the rounds set. */
+/** `rounds`: `{ game, limit, diff?, goal? }` (goal: Rat Smash points, typed in the lobby like a host would). */
 export async function withTournament(port, body, rounds = [{ game: 'liquid', limit: 60 }, { game: 'nut', limit: 60 }]) {
   const server = spawn('node', ['server/index.ts'], { env: { ...process.env, PORT: port, LOG_LEVEL: 'warn' }, stdio: 'inherit' });
   const browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? 'msedge' });
@@ -43,7 +44,7 @@ export async function withTournament(port, body, rounds = [{ game: 'liquid', lim
     await host.waitForFunction(() => document.querySelectorAll('#players li').length === 3);
 
     // Round setup through the UI, the way a host does it.
-    for (const [i, { game, limit, diff }] of rounds.entries()) {
+    for (const [i, { game, limit, diff, goal }] of rounds.entries()) {
       const li = `#rounds li[data-i="${i}"]`;
       if (i > 0) {
         await host.click('#btnAddRound');
@@ -59,6 +60,12 @@ export async function withTournament(port, body, rounds = [{ game: 'liquid', lim
       await host.fill(input, String(limit));
       await host.press(input, 'Tab');
       await host.waitForFunction(([s, v]) => document.querySelector(s).value === v, [input, String(limit)]);
+      if (goal) {
+        const g = `${li} input[data-k=goal]`;
+        await host.fill(g, String(goal));
+        await host.press(g, 'Tab');
+        await host.waitForFunction(([s, v]) => document.querySelector(s).value === v, [g, String(goal)]);
+      }
     }
     await bob.waitForFunction((n) => document.querySelectorAll('#rounds li').length === n, rounds.length);
 
@@ -97,12 +104,12 @@ export const solveLiquid = (frame, delay = 0) =>
     return moves.length;
   }, delay);
 
-/** Rat Smash: the autopilot smashes every rat `reactMs` after it pops, once the round has started. */
-export const playWhack = (frame, reactMs = 250) =>
-  frame.evaluate(async (reactMs) => {
+/** Rat Smash: once the round has started the autopilot smashes a `hitRate` share of the rats, `reactMs` after each pops. */
+export const playWhack = (frame, reactMs = 250, hitRate = 1) =>
+  frame.evaluate(async ([reactMs, hitRate]) => {
     while (!window.__whack?.started) await new Promise((r) => setTimeout(r, 50));
-    window.__whack.auto(Infinity, reactMs);
-  }, reactMs);
+    window.__whack.auto(Infinity, reactMs, hitRate);
+  }, [reactMs, hitRate]);
 
 /** Lets the runner's autopilot play for `ms` once the round has started (Infinity: until the round ends). */
 export const playRunner = (frame, ms = Infinity) =>

@@ -5,6 +5,8 @@ export interface RoundSpec {
   game: GameId;
   diff: DiffKey;
   limitSec: number;
+  /** Points to reach, set by the host (Rat Smash only); missing: computed from the seed. */
+  goal?: number;
 }
 
 export type RoomState = 'lobby' | 'countdown' | 'playing' | 'result' | 'final';
@@ -82,5 +84,6 @@ export const LIMITS = {
   maxPlayers: 16,
   minPlayers: 2,
   maxRounds: 10,
+  maxGoal: 9999,
   defaultLimitSec: { easy: 120, medium: 240, hard: 360 } as Record<DiffKey, number>,
 };

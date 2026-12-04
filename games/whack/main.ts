@@ -4,7 +4,7 @@ import { Application, Container, Graphics } from 'pixi.js';
 import gsap from 'gsap';
 import type { DiffKey } from '../liquid/core/types.ts';
 import { onHostMessage, sendToHost } from '../shared/embed.ts';
-import { advanceSession, createSession, holeCount, popsAt, RAT, sessionOver, tap, TICK_MS, type Session, type TapResult } from './core/sim.ts';
+import { advanceSession, BOMB, createSession, holeCount, popsAt, sessionOver, tap, TICK_MS, type Session, type TapResult } from './core/sim.ts';
 import { sfx } from './audio/sfx.ts';
 import { drawWeapon } from './render/art.ts';
 import { Board } from './render/Board.ts';
@@ -65,6 +65,9 @@ let lastSendAt = 0;
 /** Debug only: the autopilot plays until this tick, smashing rats this many ticks after they pop. */
 let autoUntil = -1;
 let autoReact = 15;
+/** Debug only: the share of rats the autopilot goes for; the rest (decided once per pop) it lets go. */
+let autoRate = 1;
+const autoSkip = new Set<number>();
 
 /** The weapon leans this far when it lands; raised, it turns further back. */
 const TILT = 0.35;
@@ -93,6 +96,7 @@ function load(diff: DiffKey, seed: number, goal: number): void {
   locked = false;
   finished = false;
   autoUntil = -1;
+  autoSkip.clear();
   board.clear();
   fx.clear();
   board.layout(holeCount(diff));
@@ -195,7 +199,11 @@ function catchUp(target: number): void {
 function autopilot(): void {
   for (const i of popsAt(ses!, ses!.tick)) {
     const p = ses!.pops[i];
-    if (p.kind === RAT && !ses!.hit[i] && ses!.tick - p.up >= autoReact) {
+    if (p.kind !== BOMB && !ses!.hit[i] && !autoSkip.has(i) && ses!.tick - p.up >= autoReact) {
+      if (Math.random() >= autoRate) {
+        autoSkip.add(i);
+        continue;
+      }
       const pt = board.tapPoint(p.hole);
       swing(pt.x, pt.y);
       strike(p.hole);
@@ -299,9 +307,10 @@ if (debug) {
         const p = board.tapPoint(i);
         return { x: r.left + p.x, y: r.top + p.y };
       },
-      /** Lets the autopilot play for `ms` from now (Infinity: until done), reacting `reactMs` after each rat pops. */
-      auto(ms = Infinity, reactMs = 250) {
+      /** Lets the autopilot play for `ms` from now (Infinity: until done), reacting `reactMs` after each rat pops and going for a `hitRate` share of them. */
+      auto(ms = Infinity, reactMs = 250, hitRate = 1) {
         autoReact = Math.round(reactMs / TICK_MS);
+        autoRate = hitRate;
         autoUntil = ses ? ses.tick + ms / TICK_MS : 0;
       },
       smash,

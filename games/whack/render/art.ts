@@ -62,6 +62,56 @@ export function drawRat(g: Graphics): void {
   }
 }
 
+export const GOLD_SKIN = 0xffd34d;
+
+/** Juejue, the golden rat (a girl): same size and eye positions as `drawRat`, hooded, long hair, bow, face mask. */
+export function drawGolden(g: Graphics): void {
+  const hair = 0x2b2233;
+  g.clear();
+  // Hood, glowing gold at the edge.
+  g.roundRect(-38, -82, 76, 94, 36).fill(0xe4d9bb).stroke({ width: 3, color: NEON.yellow, alpha: 0.75 });
+  // Rat ears poking through the hood.
+  for (const s of [-1, 1]) {
+    g.circle(s * 25, -76, 10).fill(GOLD_SKIN);
+    g.circle(s * 25, -76, 5.5).fill(0xff9fc8);
+  }
+  // Long hair framing the face, then the face, then soft rounded bangs.
+  g.roundRect(-31, -73, 62, 80, 26).fill(hair);
+  g.roundRect(-23, -68, 46, 74, 21).fill(GOLD_SKIN);
+  g.roundRect(-25, -73, 50, 12, 6).fill(hair);
+  for (const x of [-17, -6, 6, 17]) g.ellipse(x, -61, 8, 6.5).fill(hair);
+  // Bow clip.
+  g.poly([16, -68, 6, -75, 6, -61]).fill(NEON.magenta);
+  g.poly([16, -68, 26, -75, 26, -61]).fill(NEON.magenta);
+  g.circle(16, -68, 3.2).fill(0xffd0ee);
+  // Big eyes with lashes.
+  for (const s of [-1, 1]) {
+    g.circle(s * 13, -47, 7.5).fill(0xffffff);
+    g.circle(s * 12.5, -46, 4.8).fill(0x3a2140);
+    g.circle(s * 11, -48, 1.8).fill(0xffffff);
+    g.moveTo(s * 13 - 8, -48).quadraticCurveTo(s * 13, -57, s * 13 + 8, -48).stroke({ width: 2.4, color: 0x120d33 });
+    const ox = s * 13 + s * 7;
+    g.moveTo(ox, -50).lineTo(ox + s * 5, -53).stroke({ width: 1.8, color: 0x120d33 });
+    g.moveTo(ox - s * 1.5, -53).lineTo(ox + s * 2.5, -57).stroke({ width: 1.8, color: 0x120d33 });
+    // Blush.
+    g.ellipse(s * 15, -37.5, 5.5, 2.6).fill({ color: 0xff6fa8, alpha: 0.6 });
+  }
+  // Face mask, pleated, with ear loops.
+  g.roundRect(-23, -35, 46, 31, 10).fill(0x8cc4ef);
+  for (const y of [-27, -20, -13]) g.moveTo(-19, y).lineTo(19, y).stroke({ width: 1.5, color: 0x5d9ad0, alpha: 0.85 });
+  for (const s of [-1, 1]) g.moveTo(s * 23, -31).lineTo(s * 26, -44).stroke({ width: 1.5, color: 0xe9f3fb });
+}
+
+/** The column of light Juejue rises in: from the hole up 220 units, fading out at the top and sides (additive). */
+export function drawBeam(g: Graphics): void {
+  g.clear();
+  for (let k = 0; k < 44; k++) {
+    const fade = (1 - k / 44) ** 1.5;
+    for (const [w, a] of [[92, 0.12], [60, 0.14], [30, 0.2]]) g.rect(-w / 2, -5 * (k + 1), w, 5).fill({ color: NEON.yellow, alpha: a * fade });
+  }
+  g.blendMode = 'add';
+}
+
 /** Crossed-out eyes for a smashed rat, drawn over `drawRat`. */
 export function drawDizzyEyes(g: Graphics): void {
   g.clear();
@@ -72,11 +122,11 @@ export function drawDizzyEyes(g: Graphics): void {
   }
 }
 
-/** Closed eyes for a blink, drawn over `drawRat`. */
-export function drawClosedEyes(g: Graphics): void {
+/** Closed eyes for a blink, drawn over `drawRat` (or `drawGolden`, with its skin colour). */
+export function drawClosedEyes(g: Graphics, skin = 0x9a8ad6): void {
   g.clear();
   for (const s of [-1, 1]) {
-    g.circle(s * 13, -48, 8.5).fill(0x9a8ad6);
+    g.circle(s * 13, -48, 8.5).fill(skin);
     g.moveTo(s * 13 - 7, -47).quadraticCurveTo(s * 13, -43, s * 13 + 7, -47).stroke({ width: 2.5, color: 0x120d33 });
   }
 }

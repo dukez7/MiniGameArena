@@ -3,11 +3,15 @@
 import assert from 'node:assert/strict';
 import { gameFrame, log, playWhack, podium, sleep, withTournament } from './arena.mjs';
 
-const rounds = [{ game: 'whack', limit: 45 }, { game: 'whack', limit: 45 }];
+// Round 1 has a points goal set by the host; the final is medium, so Juejue (golden rats) pops too.
+const rounds = [{ game: 'whack', limit: 45, goal: 8 }, { game: 'whack', limit: 45, diff: 'medium' }];
 await withTournament(process.env.E2E_PORT ?? '3462', async ({ host, bob, cat }) => {
   // Round 1: Host reacts fast, Bob slower (at 390×844), Cat never taps.
   const [fh, fb] = [await gameFrame(host), await gameFrame(bob)];
   await gameFrame(cat);
+  await fh.waitForFunction(() => window.__whack?.session);
+  assert.equal(await fh.evaluate(() => window.__whack.session.goal), 8, 'the goal the host typed');
+  assert.match(await bob.textContent('#rounds'), /8 điểm/);
   await Promise.all([playWhack(fh, 200), playWhack(fb, 450)]);
   await host.waitForSelector('#winCard:not([hidden])', { timeout: 60000 });
   assert.match(await host.textContent('#winCard'), /Đủ điểm!/);
@@ -28,6 +32,8 @@ await withTournament(process.env.E2E_PORT ?? '3462', async ({ host, bob, cat }) 
 
   // Final: the faster player wins the race to the goal.
   const [fh2, fb2] = [await gameFrame(host), await gameFrame(bob)];
+  await fh2.waitForFunction(() => window.__whack?.started);
+  assert.ok(await fh2.evaluate(() => window.__whack.session.goal > 8), 'the final computes its own goal');
   await Promise.all([playWhack(fh2, 450), playWhack(fb2, 200)]);
   await host.waitForFunction(() => document.querySelector('#stageMsg')?.textContent.includes('Vô địch'), null, { timeout: 60000 });
   assert.deepEqual(await podium(host), ['Bob', 'Host', 'Cat']);

@@ -8,6 +8,8 @@ export { TICK_MS } from '../../runner/core/sim.ts';
 
 export const RAT = 0;
 export const BOMB = 1;
+/** Juejue, the golden rat: worth more, up half as long. */
+export const GOLD = 2;
 
 interface Tuning {
   holes: number;
@@ -20,18 +22,21 @@ interface Tuning {
   /** Pops up at once. */
   max: number;
   bomb: number;
+  /** Share of pops that are golden rats. */
+  gold: number;
   ramp: number;
 }
 
 // The ramp ends at 2/3 of each difficulty's default limit (120 / 240 / 360 s).
 const TUNING: Record<DiffKey, Tuning> = {
-  easy: { holes: 6, up0: 72, up1: 36, gap0: 70, gap1: 35, max: 1, bomb: 0, ramp: 80 * 60 },
-  medium: { holes: 9, up0: 60, up1: 27, gap0: 45, gap1: 22, max: 2, bomb: 0, ramp: 160 * 60 },
-  hard: { holes: 9, up0: 60, up1: 27, gap0: 40, gap1: 18, max: 3, bomb: 0.15, ramp: 240 * 60 },
+  easy: { holes: 6, up0: 72, up1: 36, gap0: 70, gap1: 35, max: 1, bomb: 0, gold: 0, ramp: 80 * 60 },
+  medium: { holes: 9, up0: 60, up1: 27, gap0: 45, gap1: 22, max: 2, bomb: 0, gold: 0.06, ramp: 160 * 60 },
+  hard: { holes: 9, up0: 60, up1: 27, gap0: 40, gap1: 18, max: 3, bomb: 0.15, gold: 0.08, ramp: 240 * 60 },
 };
 const FIRST_POP = 30;
 const MISS = 1;
 const BOMB_COST = 3;
+const GOLD_POINTS = 3;
 const GOAL_SHARE = 0.6;
 const MIN_GOAL = 5;
 
@@ -64,7 +69,7 @@ export interface Session {
   nextAt: number;
 }
 
-export type TapResult = { kind: 'hit' | 'miss' | 'bomb'; pop: number; delta: number };
+export type TapResult = { kind: 'hit' | 'gold' | 'miss' | 'bomb'; pop: number; delta: number };
 
 export const createSession = (diff: DiffKey, seed: number, goal: number): Session =>
   ({ diff, seed, goal, tick: 0, score: 0, best: 0, doneAt: -1, pops: [], hit: [], rand: mulberry32(seed), nextAt: FIRST_POP });
@@ -85,8 +90,11 @@ function generate(s: Session, tick: number): void {
     }
     const free = [...Array(t.holes).keys()].filter((h) => !busy.some((p) => p.hole === h));
     const hole = free[Math.floor(s.rand() * free.length)];
-    const kind = s.rand() < t.bomb ? BOMB : RAT;
-    s.pops.push({ hole, kind, up: at, down: at + ramp(t, at, t.up0, t.up1) });
+    // One draw picks the kind, so easy rounds (no gold, no bombs) keep the same pops as before.
+    const r = s.rand();
+    const kind = r < t.bomb ? BOMB : r < t.bomb + t.gold ? GOLD : RAT;
+    const up = ramp(t, at, t.up0, t.up1);
+    s.pops.push({ hole, kind, up: at, down: at + (kind === GOLD ? Math.round(up / 2) : up) });
     s.hit.push(false);
     s.nextAt = at + Math.max(1, Math.round(ramp(t, at, t.gap0, t.gap1) * (0.5 + s.rand())));
   }
@@ -110,7 +118,10 @@ export function tap(s: Session, hole: number): TapResult {
   if (i === undefined) res = { kind: 'miss', pop: -1, delta: s.score ? -MISS : 0 };
   else {
     s.hit[i] = true;
-    res = s.pops[i].kind === RAT ? { kind: 'hit', pop: i, delta: 1 } : { kind: 'bomb', pop: i, delta: s.score ? -Math.min(BOMB_COST, s.score) : 0 };
+    const k = s.pops[i].kind;
+    res = k === RAT ? { kind: 'hit', pop: i, delta: 1 }
+      : k === GOLD ? { kind: 'gold', pop: i, delta: GOLD_POINTS }
+      : { kind: 'bomb', pop: i, delta: s.score ? -Math.min(BOMB_COST, s.score) : 0 };
   }
   s.score += res.delta;
   s.best = Math.max(s.best, s.score);
@@ -136,12 +147,12 @@ export function goalFor(diff: DiffKey, seed: number, limitSec: number): number {
   return Math.max(MIN_GOAL, Math.round(GOAL_SHARE * rats));
 }
 
-/** Plays `s` to `untilTick`, smashing each rat `reactTicks` after it pops; never taps bombs. Appends to `log`. */
+/** Plays `s` to `untilTick`, smashing each rat (golden too) `reactTicks` after it pops; never taps bombs. Appends to `log`. */
 export function autoplay(s: Session, untilTick: number, reactTicks: number, log: [number, number][] = []): [number, number][] {
   while (!sessionOver(s) && s.tick < untilTick) {
     for (const i of popsAt(s, s.tick)) {
       const p = s.pops[i];
-      if (p.kind === RAT && !s.hit[i] && s.tick - p.up >= reactTicks && !sessionOver(s)) {
+      if (p.kind !== BOMB && !s.hit[i] && s.tick - p.up >= reactTicks && !sessionOver(s)) {
         log.push([s.tick, p.hole]);
         tap(s, p.hole);
       }

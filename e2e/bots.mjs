@@ -34,10 +34,13 @@ async function bot(name, i) {
     log(name, 'round started', src, `thinking ${(delay / 1000).toFixed(0)}s`);
     if (src.includes('/whack')) {
       // Each bot reacts at its own speed, drawn per round, so they reach the goal at different times.
-      const [lo, hi] = tune().whackReactMs;
-      const react = Math.round(lo + Math.random() * (hi - lo));
-      log(name, 'smashing rats, reaction', react, 'ms');
-      await playWhack(frame, react).catch((e) => log(name, 'whack:', e.message.split('\n')[0]));
+      const t = tune();
+      const pick = ([lo, hi]) => lo + Math.random() * (hi - lo);
+      const react = Math.round(pick(t.whackReactMs));
+      // The goal is 60% of the round's rats, so a bot going for a share h of them reaches it at about 0.6/h of the round.
+      const rate = pick(t.whackHitRate ?? [1, 1]);
+      log(name, 'smashing rats, reaction', react, 'ms, going for', Math.round(rate * 100) + '%');
+      await playWhack(frame, react, rate).catch((e) => log(name, 'whack:', e.message.split('\n')[0]));
       await page.waitForFunction(() => !document.querySelector('iframe.game-frame'), null, { timeout: 0 }).catch(() => {});
       continue;
     }

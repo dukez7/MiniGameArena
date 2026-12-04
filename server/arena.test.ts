@@ -272,6 +272,17 @@ describe('arena', () => {
       expect(v.total).toBeGreaterThan(0);
     });
 
+    it('uses the goal the host set instead of the computed one', () => {
+      const { ps, host: h } = room(['A1', 'B2'], [{ ...whack(), goal: 7 }]);
+      h.send({ t: 'start' });
+      const v = h.view();
+      expect(v.total).toBe(7);
+      drive(h, v, [[ps[0], taps(v, 15)]], 62_000);
+      const a1 = h.view().players.find((p) => p.id === ps[0].id)!;
+      expect(a1.finishedMs).not.toBeNull();
+      expect(a1.done).toBe(7);
+    });
+
     it('finishes players who reach the goal and eliminates the one who timed out', () => {
       const { ps, host: h } = room(['A1', 'B2', 'C3'], [whack(), whack()]);
       h.send({ t: 'start' });
@@ -479,6 +490,14 @@ describe('arena', () => {
     expect(host.view().rounds[0]).toEqual({ game: 'nut', diff: 'hard', limitSec: 30 });
     host.send({ t: 'setRounds', rounds: [{ game: 'chess', diff: 'hard', limitSec: 60 }] });
     expect(host.view().rounds[0].game).toBe('nut');
+    // A points goal is kept only for Rat Smash, as a whole number from 1 to 9999.
+    host.send({ t: 'setRounds', rounds: [{ game: 'whack', diff: 'hard', limitSec: 120, goal: 200.4 }, { game: 'nut', diff: 'easy', limitSec: 60, goal: 5 }, { game: 'whack', diff: 'easy', limitSec: 60, goal: 0 }, { game: 'whack', diff: 'easy', limitSec: 60, goal: 1e6 }] });
+    expect(host.view().rounds).toEqual([
+      { game: 'whack', diff: 'hard', limitSec: 120, goal: 200 },
+      { game: 'nut', diff: 'easy', limitSec: 60 },
+      { game: 'whack', diff: 'easy', limitSec: 60 },
+      { game: 'whack', diff: 'easy', limitSec: 60, goal: 9999 },
+    ]);
   });
 
   it('lets only known players back in once the tournament has started', () => {

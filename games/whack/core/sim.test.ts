@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advanceSession, autoplay, BOMB, createSession, goalFor, holeCount, popsAt, RAT, tap, type Session } from './sim.ts';
+import { advanceSession, autoplay, BOMB, createSession, goalFor, GOLD, holeCount, popsAt, RAT, tap, type Session } from './sim.ts';
 
 const DIFFS = ['easy', 'medium', 'hard'] as const;
 const DEFAULT_LIMIT = { easy: 120, medium: 240, hard: 360 };
@@ -61,6 +61,25 @@ describe('whack sim', () => {
     const share = hard.filter((p) => p.kind === BOMB).length / hard.length;
     expect(share).toBeGreaterThan(0.08);
     expect(share).toBeLessThan(0.22);
+  });
+
+  it('puts golden rats (Juejue) only on medium and hard, up half as long as a rat popping then, worth +3', () => {
+    expect(popsUntil(createSession('easy', 444444, 10), 7200).some((p) => p.kind === GOLD)).toBe(false);
+    // How long a rat popping at `tick` stays up: 60 ticks at the start, down to 27 at the end of the ramp.
+    const ratUp = (rampSec: number, tick: number) => Math.round(60 + ((27 - 60) * Math.min(tick, sec(rampSec))) / sec(rampSec));
+    for (const [diff, rampSec] of [['medium', 160], ['hard', 240]] as const) {
+      const s = createSession(diff, 444444, 1000);
+      const pops = popsUntil(s, sec(300));
+      const golds = pops.filter((p) => p.kind === GOLD);
+      const share = golds.length / pops.length;
+      expect(share).toBeGreaterThan(0.03);
+      expect(share).toBeLessThan(0.13);
+      expect(golds.every((p) => p.down - p.up === Math.round(ratUp(rampSec, p.up) / 2))).toBe(true);
+      const g = golds[0];
+      goTo(s, g.up);
+      expect(tap(s, g.hole)).toMatchObject({ kind: 'gold', delta: 3 });
+      expect(s.score).toBe(3);
+    }
   });
 
   it('scores a rat +1, a miss -1, a bomb -3, never below 0, and a second tap on a smashed rat misses', () => {

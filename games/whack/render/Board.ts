@@ -3,8 +3,8 @@
 import { Application, Container, Graphics } from 'pixi.js';
 import gsap from 'gsap';
 import { sfx } from '../audio/sfx.ts';
-import { BOMB, popsAt, type Session, type TapResult } from '../core/sim.ts';
-import { dizzyStars, drawBomb, drawClosedEyes, drawDizzyEyes, drawHole, drawRat, NEON } from './art.ts';
+import { BOMB, GOLD, popsAt, type Session, type TapResult } from '../core/sim.ts';
+import { dizzyStars, drawBeam, drawBomb, drawClosedEyes, drawDizzyEyes, drawGolden, drawHole, drawRat, GOLD_SKIN, NEON } from './art.ts';
 import type { Fx } from './Fx.ts';
 
 /** Ticks a pop takes to rise out of (or sink into) its hole. */
@@ -129,7 +129,7 @@ export class Board {
         v = this.makeView(p.kind);
         this.holes[p.hole].pops.addChild(v.root);
         this.views.set(i, v);
-        if (s.tick - p.up < RISE) this.onPopUp(p.hole);
+        if (s.tick - p.up < RISE) this.onPopUp(p.hole, p.kind);
       }
       if (v.struck) continue;
       const rising = (now - p.up) / RISE;
@@ -150,6 +150,7 @@ export class Board {
     const shape = new Graphics();
     const eyes = new Graphics();
     if (kind === BOMB) drawBomb(shape);
+    else if (kind === GOLD) drawGolden(shape);
     else drawRat(shape);
     body.addChild(shape, eyes);
     body.y = DEPTH;
@@ -157,10 +158,25 @@ export class Board {
     return { root, body, shape, eyes, kind, struck: false };
   }
 
-  private onPopUp(hole: number): void {
+  private onPopUp(hole: number, kind: number): void {
     const p = this.holePoint(hole);
     this.fx?.dust(p.x, p.y + this.cell * 0.04, 6);
     sfx.pop();
+    if (kind !== GOLD) return;
+    // Juejue arrives in a column of light, a ring of sparkles and her name.
+    sfx.chime();
+    const beam = new Graphics();
+    drawBeam(beam);
+    this.holes[hole].root.addChildAt(beam, 1);
+    beam.scale.y = 0.3;
+    beam.alpha = 0;
+    gsap.to(beam.scale, { y: 1, duration: 0.25, ease: 'power2.out' });
+    gsap.to(beam, { alpha: 1, duration: 0.1 });
+    gsap.to(beam, { alpha: 0, duration: 0.8, delay: 0.3, onComplete: () => beam.destroyed || beam.destroy() });
+    const head = { x: p.x, y: p.y - this.cell * 0.35 };
+    this.fx?.ring(head.x, head.y, [NEON.yellow, 0xffffff, NEON.magenta, GOLD_SKIN], 36, 1.1, 1.1);
+    this.fx?.shock(p.x, p.y, NEON.yellow, this.cell * 0.6, 0.6);
+    this.fx?.popText(head.x, head.y - this.cell * 0.45, 'Juejue!', NEON.yellow, true);
   }
 
   /** Motion while up: rats blink and look around, everything trembles before sinking, bombs spark. */
@@ -174,11 +190,16 @@ export class Board {
       const blink = (Math.floor(age) + i * 13) % 55 < 4;
       if (blink !== (v.eyes.label === 'blink')) {
         v.eyes.label = blink ? 'blink' : '';
-        if (blink) drawClosedEyes(v.eyes);
+        if (blink) drawClosedEyes(v.eyes, v.kind === GOLD ? GOLD_SKIN : undefined);
         else v.eyes.clear();
       }
       v.shape.x = Math.sin(age * 0.12 + i) * 3;
       v.eyes.x = v.shape.x;
+      // Juejue glitters while she is up.
+      if (v.kind === GOLD && this.fx && Math.random() < 0.3) {
+        const at = this.fx.layer.toLocal(v.shape.toGlobal({ x: (Math.random() - 0.5) * 84, y: -Math.random() * 90 }));
+        this.fx.burst(at.x, at.y, [NEON.yellow, 0xffffff, NEON.magenta], 1, 0.25, 0.5);
+      }
     }
     // Last 15% of its time up: shake to warn it is about to go.
     v.body.x = left < 0.15 ? (Math.random() - 0.5) * 6 : 0;
@@ -200,23 +221,33 @@ export class Board {
     }
     const v = this.views.get(r.pop);
     if (v) v.struck = true;
-    if (r.kind === 'hit') {
-      sfx.hit();
+    if (r.kind === 'hit' || r.kind === 'gold') {
+      const gold = r.kind === 'gold';
+      if (gold) sfx.gold();
+      else sfx.hit();
       const head = { x: at.x, y: at.y - this.cell * 0.35 };
-      fx?.burst(head.x, head.y, [NEON.magenta, NEON.yellow, 0xffffff, NEON.cyan], 22, 1.2);
+      fx?.burst(head.x, head.y, gold ? [NEON.yellow, GOLD_SKIN, 0xffffff, NEON.magenta] : [NEON.magenta, NEON.yellow, 0xffffff, NEON.cyan], gold ? 44 : 22, gold ? 1.5 : 1.2);
       fx?.dust(at.x, at.y + this.cell * 0.04, 10);
-      fx?.shock(head.x, head.y + this.cell * 0.1, NEON.yellow, this.cell * 0.55, 0.3);
-      fx?.popText(head.x, head.y - this.cell * 0.15, '+1', NEON.green);
-      fx?.shake(6);
+      fx?.shock(head.x, head.y + this.cell * 0.1, NEON.yellow, this.cell * (gold ? 0.9 : 0.55), 0.3);
+      if (gold) fx?.ring(head.x, head.y, [NEON.yellow, 0xffffff], 28, 1.3, 1.1);
+      fx?.popText(head.x, head.y - this.cell * 0.15, `+${r.delta}`, gold ? NEON.yellow : NEON.green, gold);
+      fx?.shake(gold ? 10 : 6);
       if (!v) return;
       v.body.x = 0;
       drawDizzyEyes(v.eyes);
       v.eyes.label = 'dizzy';
+      // Flattened like a pancake: squashed onto the ground, wobbling while flat, then sinking that way.
+      // The stars ride on the head but undo the squash so they keep their shape.
       const stars = dizzyStars();
-      stars.position.set(0, -84);
-      v.body.addChild(stars);
-      gsap.to(v.body.scale, { y: 0.45, x: 1.3, duration: 0.07, ease: 'power3.out' });
-      gsap.to(v.body.scale, { y: 0.8, x: 1.1, duration: 0.25, delay: 0.07, ease: 'elastic.out(1, 0.4)' });
+      const halo = new Container();
+      halo.position.set(0, -84);
+      halo.addChild(stars);
+      v.body.addChild(halo);
+      const unsquash = () => halo.scale.set(1 / v.body.scale.x, 1 / v.body.scale.y);
+      fx?.dust(at.x - this.cell * 0.2, at.y, 8);
+      fx?.dust(at.x + this.cell * 0.2, at.y, 8);
+      gsap.to(v.body.scale, { y: 0.24, x: 1.55, duration: 0.06, ease: 'power4.out', onUpdate: unsquash });
+      gsap.to(v.body.scale, { y: 0.34, x: 1.42, duration: 0.45, delay: 0.06, ease: 'elastic.out(1.2, 0.25)', onUpdate: unsquash });
       gsap.to(stars.children[0], { rotation: Math.PI * 2, duration: 0.7, repeat: -1, ease: 'none' });
       gsap.to(v.body, { y: DEPTH, duration: 0.3, delay: 0.55, ease: 'power2.in', onComplete: () => this.remove(r.pop) });
     } else {
@@ -247,8 +278,13 @@ export class Board {
   private remove(i: number): void {
     const v = this.views.get(i);
     if (!v) return;
-    gsap.killTweensOf([v.body, v.body.scale]);
-    for (const c of v.body.children) if (c.children.length) gsap.killTweensOf(c.children);
+    // Every tween in the pop's tree (body, squash, stars spinning) stops before it is destroyed.
+    const kill = (c: Container) => {
+      gsap.killTweensOf(c);
+      gsap.killTweensOf(c.scale);
+      for (const k of c.children) kill(k as Container);
+    };
+    kill(v.root);
     v.root.destroy({ children: true });
     this.views.delete(i);
   }

@@ -122,7 +122,7 @@ const HOWTO: Record<GameId, string> = {
   liquid: 'Chạm một ống, rồi chạm ống khác để rót. Chỉ rót vào ống trống hoặc lên lớp cùng màu. Gom mỗi màu vào một ống.',
   nut: 'Chạm một bu lông, rồi chạm bu lông khác để chuyển đai ốc trên cùng. Chỉ thả vào bu lông trống hoặc lên đai ốc cùng màu. Gom mỗi màu vào một bu lông.',
   runner: 'Nhảy: chạm màn hình, Space hoặc ↑ (giữ để nhảy cao). Cúi để né drone: Ctrl, ↓ hoặc vuốt xuống.',
-  whack: 'Chạm vào chuột khi nó ngóc đầu lên: trúng +1 điểm, trượt −1 điểm. Đạt đủ điểm mục tiêu là xong màn.',
+  whack: 'Đập chuột khi nó ngóc đầu lên: trúng +1, trượt −1 (điểm không xuống dưới 0). Đủ điểm mục tiêu là xong màn.',
 };
 /** Survival round (Neon Runner): ranked by who is still running, not by solving. */
 const RUNNER_GOAL = 'Chạy một mạch không ngã cho đủ quãng đường. Mỗi năng lượng nhặt được tính thêm 1 giây quãng đường. Ngã thì bấm R hoặc Enter để chạy lại; đồng hồ không dừng.';
@@ -133,10 +133,12 @@ const runnerGuide = (final: boolean) => `<div class="cd-guide">
   <div class="cd-key"><span><kbd>Ctrl</kbd><kbd>↓</kbd><kbd>vuốt xuống</kbd><kbd class="ic">▼</kbd></span><b>Cúi</b><em>né drone bay thấp</em></div>
   <p>${final ? RUNNER_FINAL : RUNNER_GOAL}</p>
 </div>`;
-const WHACK_BOMB = ' Tránh bom: đập trúng bom −3 điểm.';
+const WHACK_BOMB = ' Tránh bom: đập trúng −3.';
+const WHACK_GOLD = ' Chuột vàng Juejue: +3, nhưng thụt xuống nhanh gấp đôi.';
 /** Controls shown on Rat Smash's countdown screen. */
-const whackGuide = (goal: number, bombs: boolean) => `<div class="cd-guide">
+const whackGuide = (goal: number, bombs: boolean, gold: boolean) => `<div class="cd-guide">
   <div class="cd-key"><span><kbd>chạm</kbd><kbd>click</kbd></span><b>Đập</b><em>trúng +1, trượt −1</em></div>
+  ${gold ? '<div class="cd-key"><span><kbd>Juejue</kbd></span><b>Chuột vàng</b><em>+3, thụt nhanh gấp đôi</em></div>' : ''}
   ${bombs ? '<div class="cd-key"><span><kbd>bom</kbd></span><b>Tránh</b><em>đập trúng −3</em></div>' : ''}
   <p>Đủ ${goal} điểm là về đích.</p>
 </div>`;
@@ -197,7 +199,7 @@ function renderLobby(r: RoomView): void {
   el.rounds.innerHTML = r.rounds
     .map((s, i) =>
       host
-        ? `<li data-i="${i}">
+        ? `<li class="edit" data-i="${i}">
             <span class="no">${i + 1}</span>
             <select data-k="game" aria-label="Game">${(Object.keys(GAMES) as GameId[])
               .map((g) => `<option value="${g}"${g === s.game ? ' selected' : ''}>${GAMES[g].label}</option>`)
@@ -205,14 +207,17 @@ function renderLobby(r: RoomView): void {
             <select data-k="diff" aria-label="Độ khó">${(Object.keys(DIFFS) as DiffKey[])
               .map((d) => `<option value="${d}"${d === s.diff ? ' selected' : ''}>${DIFFS[d].label}</option>`)
               .join('')}</select>
-            <label class="limit"><input data-k="limitSec" type="number" min="${LIMITS.minLimitSec}" max="${LIMITS.maxLimitSec}" step="10" value="${s.limitSec}" aria-label="Giới hạn giây" /> giây</label>
+            <label class="unit"><input data-k="limitSec" type="number" min="${LIMITS.minLimitSec}" max="${LIMITS.maxLimitSec}" step="10" value="${s.limitSec}" aria-label="Thời gian (giây)" /><span>giây</span></label>
+            ${s.game === 'whack'
+              ? `<label class="unit"><input data-k="goal" type="number" min="1" max="${LIMITS.maxGoal}" step="10" value="${s.goal ?? ''}" placeholder="Tự động" aria-label="Điểm mục tiêu (để trống: tự động)" /><span>điểm</span></label>`
+              : '<span class="none" title="Game này không có điểm mục tiêu">—</span>'}
             <span class="tools">
               <button type="button" data-act="up" aria-label="Lên"${i === 0 ? ' disabled' : ''}>↑</button>
               <button type="button" data-act="down" aria-label="Xuống"${i === r.rounds.length - 1 ? ' disabled' : ''}>↓</button>
               <button type="button" data-act="del" aria-label="Xoá"${r.rounds.length === 1 ? ' disabled' : ''}>✕</button>
             </span>
           </li>`
-        : `<li><span class="no">${i + 1}</span><span>${roundLabel(s)}</span><span class="muted">${clock(s.limitSec * 1000)}</span></li>`,
+        : `<li><span class="no">${i + 1}</span><span>${roundLabel(s)}</span><span class="muted">${clock(s.limitSec * 1000)}${s.goal ? ` · ${s.goal} điểm` : ''}</span></li>`,
     )
     .join('');
 
@@ -221,6 +226,7 @@ function renderLobby(r: RoomView): void {
 
   const ready = r.players.filter((p) => p.connected).length;
   el.btnAddRound.hidden = !host || r.rounds.length >= LIMITS.maxRounds;
+  document.getElementById('roundsHead')!.hidden = !host;
   el.btnStart.hidden = !host;
   el.btnStart.disabled = ready < LIMITS.minPlayers;
   el.lobbyHint.textContent = host
@@ -257,6 +263,12 @@ el.rounds.addEventListener('change', (e) => {
       s.diff = t.value as DiffKey;
       s.limitSec = LIMITS.defaultLimitSec[s.diff];
     } else if (t.dataset.k === 'limitSec') s.limitSec = Number(t.value);
+    else if (t.dataset.k === 'goal') {
+      // Empty (or not a positive number): back to the goal computed from the seed.
+      const n = Math.round(Number(t.value));
+      if (t.value && n >= 1) s.goal = n;
+      else delete s.goal;
+    }
   });
 });
 
@@ -444,7 +456,7 @@ function renderArena(r: RoomView): void {
       : `${racers.filter((p) => p.finishedMs !== null).length}/${racers.length} đã xong`;
   // The host can always get out; the final card has its own button.
   el.btnLeaveArena.hidden = !isHost(r) || r.state === 'final';
-  el.howto.textContent = r.state === 'final' || !spec ? '' : HOWTO[spec.game] + (spec.game === 'runner' ? (isSurvival(r) ? RUNNER_FINAL : RUNNER_GOAL) : spec.game === 'whack' && spec.diff === 'hard' ? WHACK_BOMB : '');
+  el.howto.textContent = r.state === 'final' || !spec ? '' : HOWTO[spec.game] + (spec.game === 'runner' ? (isSurvival(r) ? RUNNER_FINAL : RUNNER_GOAL) : spec.game === 'whack' ? (spec.diff === 'easy' ? '' : WHACK_GOLD) + (spec.diff === 'hard' ? WHACK_BOMB : '') : '');
   // One chip per colour of the puzzle, lit as this player completes them.
   const showColors = live && inRace && r.total > 0 && !isTimed(r);
   el.colorsBox.hidden = !showColors;
@@ -577,7 +589,7 @@ function tick(): void {
     el.countdown.innerHTML = count && spec
       ? count === GO
         ? `<small>Màn ${r!.round + 1} · ${roundLabel(spec)}</small><span class="go">${count}</span>`
-        : `<small>Màn ${r!.round + 1} · ${roundLabel(spec)}</small><span>${count}</span>${spec.game === 'runner' ? runnerGuide(isSurvival(r!)) : spec.game === 'whack' ? whackGuide(r!.total, spec.diff === 'hard') : ''}`
+        : `<small>Màn ${r!.round + 1} · ${roundLabel(spec)}</small><span>${count}</span>${spec.game === 'runner' ? runnerGuide(isSurvival(r!)) : spec.game === 'whack' ? whackGuide(r!.total, spec.diff === 'hard', spec.diff !== 'easy') : ''}`
       : '';
   }
   requestAnimationFrame(tick);

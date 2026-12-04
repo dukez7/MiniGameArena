@@ -119,17 +119,49 @@ ol { margin: 0; padding: 0; list-style: none; }
 .code-btn { background: none; border: 0; padding: 0; font-size: 30px; font-weight: 800; letter-spacing: 0.12em; color: var(--cyan); font-variant-numeric: tabular-nums; }
 .lobby-grid { display: grid; grid-template-columns: minmax(220px, 320px) minmax(0, 1fr); gap: 16px; align-items: start; max-width: 1100px; margin: 0 auto; }
 .count { color: var(--muted); font-weight: 500; font-size: 14px; }
-.players { display: flex; flex-direction: column; gap: 6px; }
-.players li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--radius-sm); background: rgba(255, 255, 255, 0.03); }
+/* Two columns when the panel is wide enough, so a full room does not tower over the rounds panel. */
+.players { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px; }
+.players li { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 8px 10px; border-radius: var(--radius-sm); background: rgba(255, 255, 255, 0.03); }
+.players .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.players li:has(small) { grid-column: 1 / -1; }
 .players li.me { outline: 1px solid var(--cyan); }
 .players li.off { opacity: 0.5; }
 .players small { margin-left: auto; color: var(--gold); font-size: 12px; }
 .rounds { display: flex; flex-direction: column; gap: 8px; }
 .rounds li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px; border-radius: var(--radius-sm); background: rgba(255, 255, 255, 0.03); }
+/* The host's editor: one fixed grid for every round, so columns line up whatever the game. */
+.rounds-head, .rounds li.edit { display: grid; grid-template-columns: 26px minmax(0, 1.5fr) minmax(0, 1fr) 104px 104px 110px; align-items: center; gap: 8px; }
+.rounds-head { padding: 0 8px; font-size: 12px; color: var(--muted); }
+.rounds-head span:first-child { text-align: center; }
+.rounds li.edit select { width: 100%; min-width: 0; color: var(--text); }
+.rounds .unit { display: flex; align-items: center; min-height: 44px; padding-right: 10px; background: var(--void-deep); border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--muted); font-size: 13px; }
+.rounds .unit:focus-within { border-color: var(--cyan); }
+.rounds .unit input { flex: 1; min-width: 0; width: 100%; min-height: 42px; padding: 0 4px 0 12px; background: none; border: 0; color: var(--text); }
+.rounds .unit input:focus { outline: none; }
+.rounds .unit input::placeholder { color: var(--muted); opacity: 0.7; }
+/* Empty goal: "Tự động" needs the room more than the unit does. */
+.rounds .unit input:placeholder-shown + span { display: none; }
+.rounds .none { text-align: center; color: var(--muted); opacity: 0.5; }
+/* Phones: each round on two lines, number | game | tools, then difficulty (under the number too) | time | goal. */
+@media (max-width: 620px) {
+  .rounds-head { display: none; }
+  .rounds li.edit { grid-template-columns: 26px repeat(3, minmax(0, 1fr)); grid-template-areas: 'no game game tools' 'diff diff time goal'; }
+  .rounds .unit { padding-right: 8px; font-size: 12px; }
+  .rounds .unit input { padding-left: 8px; }
+  .rounds li.edit select { padding: 0 4px 0 10px; }
+  .rounds li.edit .no { grid-area: no; }
+  .rounds li.edit [data-k=game] { grid-area: game; }
+  .rounds li.edit [data-k=diff] { grid-area: diff; }
+  .rounds li.edit .unit:has([data-k=limitSec]) { grid-area: time; }
+  .rounds li.edit .unit:has([data-k=goal]), .rounds li.edit .none { grid-area: goal; }
+  .rounds li.edit .tools { grid-area: tools; }
+}
+.add-round { border-style: dashed; color: var(--muted); }
+.add-round:hover:not(:disabled) { color: var(--text); }
 .rounds .no { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--panel-2); font-weight: 700; font-size: 13px; }
 .rounds .limit { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; }
 .rounds .limit input { width: 84px; color: var(--text); }
-.rounds .tools { margin-left: auto; display: flex; gap: 4px; }
+.rounds .tools { margin-left: auto; display: flex; gap: 4px; justify-content: flex-end; }
 .rounds .tools button { width: 34px; height: 34px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); }
 .rounds .tools button:disabled { opacity: 0.3; cursor: default; }
 .rounds li > span:not(.no):not(.tools) { flex: 1; }
