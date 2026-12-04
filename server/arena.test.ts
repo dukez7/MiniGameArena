@@ -393,7 +393,8 @@ describe('arena', () => {
     // The room is gone: its code no longer works and nothing fires later.
     const late = connect('Dan');
     late.send({ t: 'join', playerId: late.id, secret: late.secret, name: late.name, code });
-    expect(late.lastError()).toMatchObject({ msg: `Phòng ${code} không tồn tại hoặc đã đóng.` });
+    // 'closed', not 'error': a client reconnecting into it goes home instead of staying on a dead screen.
+    expect(late.sent[late.sent.length - 1]).toEqual({ t: 'closed', msg: `Phòng ${code} không tồn tại hoặc đã đóng.` });
     const before = ps[1].sent.length;
     vi.advanceTimersByTime(300_000);
     expect(ps[1].sent.length).toBe(before);

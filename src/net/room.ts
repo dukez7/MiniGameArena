@@ -39,10 +39,12 @@ export class RoomClient {
         reject(new Error('Không kết nối được máy chủ'));
       };
       ws.onmessage = (e) => this.receive(JSON.parse(String(e.data)) as ServerMsg);
-      ws.onclose = () => {
+      ws.onclose = (e) => {
         this.opening = null;
         if (this.ws !== ws) return;
         this.ws = null;
+        // 4000: the same player joined from another tab; rejoining would kick it back out, forever.
+        if (e.code === 4000) return this.receive({ t: 'closed', msg: 'Bạn đã mở phòng này ở tab khác.' });
         if (this.rejoin) this.reconnect();
       };
     });
@@ -55,7 +57,8 @@ export class RoomClient {
       if (!this.rejoin) return;
       this.open()
         .then(() => this.rejoin && this.send({ t: 'join', ...this.rejoin }))
-        .catch(() => this.reconnect());
+        // A failed attempt also fires onclose, which schedules the next one.
+        .catch(() => {});
     }, delay);
   }
 

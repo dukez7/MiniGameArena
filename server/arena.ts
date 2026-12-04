@@ -406,7 +406,8 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
       const code = typeof msg.code === 'string' ? msg.code.trim() : '';
       const room = rooms.get(code);
       if (!name || !validIds(msg)) return send(conn.ws, { t: 'error', msg: 'Tên không hợp lệ' });
-      if (!room) return send(conn.ws, { t: 'error', msg: `Phòng ${code || 'này'} không tồn tại hoặc đã đóng.` });
+      // 'closed', not 'error': a client reconnecting after a restart must leave the dead room, not stay on it.
+      if (!room) return send(conn.ws, { t: 'closed', msg: `Phòng ${code || 'này'} không tồn tại hoặc đã đóng.` });
       const existing = room.players.get(msg.playerId);
       if (existing) {
         // Player ids are public (they are in every room view); only the secret proves it is the same person.
