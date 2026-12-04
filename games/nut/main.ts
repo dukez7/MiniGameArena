@@ -8,6 +8,7 @@ import { Animator } from './render/animate.ts';
 import { Board } from './render/Board.ts';
 import { slotY } from './render/geometry.ts';
 import { Stage } from './render/Stage.ts';
+import { sfx } from './sfx.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -82,16 +83,24 @@ function show(r: TapResult): void {
   switch (r.kind) {
     case 'select':
       animator.lift(r.bolt, r.count);
+      sfx.lift();
       break;
     case 'deselect':
       animator.drop(r.bolt, r.count);
+      sfx.drop();
       break;
     case 'invalid':
       animator.shake(r.to);
+      sfx.deny();
       break;
     case 'move':
       animator.transfer(r.from, r.to, r.count, r.lifted);
-      if (r.completed) animator.complete(r.to);
+      sfx.move(r.count);
+      if (r.completed) {
+        animator.complete(r.to);
+        sfx.complete();
+      }
+      if (r.won) sfx.win();
       if (r.won) onWin();
       else reportProgress();
       break;
@@ -111,6 +120,7 @@ function onWin(): void {
 function undo(): void {
   if (!game || stopped) return;
   animator.finish();
+  sfx.undo();
   const { deselected, reverted } = game.undo();
   if (deselected?.kind === 'deselect' && reverted && deselected.bolt === reverted.to) {
     // The nuts to send back are already hovering above `to`.
@@ -127,6 +137,7 @@ function undo(): void {
 function restart(): void {
   if (!game || stopped) return;
   animator.finish();
+  sfx.undo();
   game.restart();
   board.build(game.state, game.cap);
   syncDoneRings();
