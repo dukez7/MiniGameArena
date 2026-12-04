@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Rat Smash</title>
+  <link rel="icon" href="/icons/whack.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/games/whack/style.css" />
+</head>
+<body>
+  <main class="board" id="board">
+    <div class="overlay" id="gate">
+      <p class="gate-wait">Chuẩn bị…</p>
+    </div>
+  </main>
+
+  <footer class="dock">
+    <div class="hud">
+      <span class="timer" id="timer" aria-live="off">00:00.0</span>
+      <span class="hud-fact"><b id="score">0/0</b> điểm</span>
+    </div>
+    <div class="actions">
+      <button class="btn icon" id="btnSound" type="button" title="Âm thanh (M)" aria-label="Bật/tắt âm thanh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"/><path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7"/><path class="wave" d="M19 5a10 10 0 0 1 0 14"/></svg></button>
+    </div>
+  </footer>
+
+  <script type="module" src="/games/whack/main.ts"></script>
+</body>
+</html>

@@ -9,7 +9,7 @@ export default defineConfig({
     target: 'es2022',
     chunkSizeWarningLimit: 1200,
     rollupOptions: {
-      input: { main: 'index.html', liquid: 'games/liquid/index.html', nut: 'games/nut/index.html', runner: 'games/runner/index.html' },
+      input: { main: 'index.html', liquid: 'games/liquid/index.html', nut: 'games/nut/index.html', runner: 'games/runner/index.html', whack: 'games/whack/index.html' },
     },
   },
   worker: { format: 'es' },

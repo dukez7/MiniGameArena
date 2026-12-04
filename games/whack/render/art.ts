@@ -1,0 +1,101 @@
+// Procedural neon art for Rat Smash, drawn for a hole 100 units wide (containers scale it to the cell).
+// Origins: a rat or bomb stands on (0, 0) at the hole's centre line; a weapon's origin is its striking face.
+import { Graphics } from 'pixi.js';
+
+export const NEON = { cyan: 0x3ef0ff, magenta: 0xff4fd8, yellow: 0xffe23d, red: 0xff2d55, green: 0x8affc1 };
+
+export function drawHole(back: Graphics, rim: Graphics): void {
+  back.clear();
+  back.ellipse(0, 0, 50, 17).fill(0x05030f);
+  back.ellipse(0, -2, 44, 12).fill(0x0b0720);
+  // The rim is drawn in front of the rat: a lower half-ring so the rat seems to come out of the ground.
+  rim.clear();
+  // Front lip: a crescent between the outer ellipse and a flatter inner one, lower half only.
+  const lip: number[] = [];
+  for (let k = 0; k <= 24; k++) {
+    const a = (Math.PI * k) / 24;
+    lip.push(Math.cos(a) * 52, Math.sin(a) * 19);
+  }
+  for (let k = 24; k >= 0; k--) {
+    const a = (Math.PI * k) / 24;
+    lip.push(Math.cos(a) * 48, Math.sin(a) * 9);
+  }
+  rim.poly(lip).fill(0x1a1442);
+  rim.ellipse(0, 0, 53, 19).stroke({ width: 6, color: NEON.cyan, alpha: 0.16 });
+  rim.ellipse(0, 0, 50, 17).stroke({ width: 2.5, color: NEON.cyan, alpha: 0.85 });
+}
+
+/** The rat's body: about 70 wide and 80 tall above its origin. */
+export function drawRat(g: Graphics): void {
+  g.clear();
+  // Ears.
+  for (const s of [-1, 1]) {
+    g.circle(s * 22, -66, 13).fill(0x9a8ad6);
+    g.circle(s * 22, -66, 7.5).fill(NEON.magenta);
+  }
+  // Head and body.
+  g.roundRect(-33, -72, 66, 82, 32).fill(0x9a8ad6);
+  g.ellipse(0, -18, 22, 20).fill(0xc9bff2);
+  // Eyes.
+  for (const s of [-1, 1]) {
+    g.circle(s * 13, -48, 7.5).fill(0xffffff);
+    g.circle(s * 12, -47, 4).fill(0x120d33);
+    g.circle(s * 11, -49, 1.6).fill(0xffffff);
+  }
+  // Nose, teeth, whiskers.
+  g.ellipse(0, -34, 6, 4.5).fill(NEON.magenta);
+  g.rect(-5, -27, 4.5, 7).fill(0xffffff);
+  g.rect(0.5, -27, 4.5, 7).fill(0xffffff);
+  for (const s of [-1, 1]) {
+    g.moveTo(s * 9, -33).lineTo(s * 32, -38).stroke({ width: 1.6, color: 0xe9e6ff, alpha: 0.8 });
+    g.moveTo(s * 9, -31).lineTo(s * 32, -29).stroke({ width: 1.6, color: 0xe9e6ff, alpha: 0.8 });
+  }
+}
+
+/** Crossed-out eyes for a smashed rat, drawn over `drawRat`. */
+export function drawDizzyEyes(g: Graphics): void {
+  g.clear();
+  for (const s of [-1, 1]) {
+    g.circle(s * 13, -48, 8).fill(0xffffff);
+    g.moveTo(s * 13 - 5, -53).lineTo(s * 13 + 5, -43).stroke({ width: 3, color: 0x120d33 });
+    g.moveTo(s * 13 + 5, -53).lineTo(s * 13 - 5, -43).stroke({ width: 3, color: 0x120d33 });
+  }
+}
+
+/** A round bomb about 60 wide; the fuse tip is at (18, -76). */
+export function drawBomb(g: Graphics): void {
+  g.clear();
+  g.circle(0, -32, 31).fill(0x1d1846);
+  g.circle(0, -32, 31).stroke({ width: 2.5, color: NEON.red, alpha: 0.9 });
+  g.circle(-10, -43, 8).fill({ color: 0xffffff, alpha: 0.25 });
+  g.roundRect(-9, -70, 18, 10, 3).fill(0x3a3470);
+  g.moveTo(0, -68).quadraticCurveTo(4, -84, 18, -76).stroke({ width: 3.5, color: 0xc9a46b });
+  // A skull mark so it never reads as a rat.
+  g.circle(0, -34, 10).fill(0xe9e6ff);
+  g.rect(-6, -27, 12, 6).fill(0xe9e6ff);
+  g.circle(-4, -35, 3).fill(0x1d1846);
+  g.circle(4, -35, 3).fill(0x1d1846);
+}
+
+export const BROOM = 0;
+export const NEWSPAPER = 1;
+export const SLIPPER = 2;
+
+/** Weapons lie along -y from the striking face at the origin, about 150 long. */
+export function drawWeapon(g: Graphics, kind: number): void {
+  g.clear();
+  if (kind === BROOM) {
+    g.roundRect(-5, -150, 10, 110, 4).fill(0xc9a46b);
+    g.roundRect(-24, -46, 48, 14, 5).fill(NEON.magenta);
+    g.poly([-26, -34, 26, -34, 34, 0, -34, 0]).fill(0xffd27a);
+    for (let x = -26; x <= 26; x += 8) g.moveTo(x * 0.8, -32).lineTo(x * 1.2, -2).stroke({ width: 1.5, color: 0xb38a3e });
+  } else if (kind === NEWSPAPER) {
+    g.roundRect(-16, -150, 32, 150, 12).fill(0xe9e6ff);
+    for (let y = -138; y < -10; y += 14) g.moveTo(-12, y).lineTo(12, y + 4).stroke({ width: 2, color: 0x8d86c4, alpha: 0.7 });
+    g.roundRect(-18, -92, 36, 12, 3).fill(NEON.cyan);
+  } else {
+    g.roundRect(-26, -150, 52, 150, 26).fill(NEON.yellow);
+    g.roundRect(-20, -144, 40, 138, 20).fill(0xffb03d);
+    g.roundRect(-28, -112, 56, 22, 10).fill(NEON.magenta);
+  }
+}
