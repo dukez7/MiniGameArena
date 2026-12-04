@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advance, advanceSession, autoplay, createRun, createSession, DRONE, goalTicks, JUMP, ORB_BONUS, RELEASE, RESTART, TICK_MS, type Input } from './sim.ts';
+import { advance, advanceSession, autoplay, BLADE, bladeDir, createRun, HUB_Y, WINDMILL, CEIL_Y, CEILING, cloneRun, createSession, DRONE, goalTicks, LASER, laserHigh, PLAYER_W, PLAYER_X, PYLON, JUMP, ORB_BONUS, RELEASE, RESTART, TICK_MS, type Input } from './sim.ts';
 
 const ticks = (sec: number) => Math.round((sec * 1000) / TICK_MS);
 
@@ -128,7 +128,7 @@ describe('runner sim', () => {
               if (o.y0 < 50) expect([o.y > 22, o.y < 46]).toEqual([true, true]);
               else expect(o.y).toBeGreaterThan(46);
               if (o.y !== o.y0) moved.drone = true;
-            } else {
+            } else if (o.kind === PYLON && o.slide) {
               expect(o.slide).toBe(45);
               expect(Math.abs(o.x - o.x0)).toBeLessThanOrEqual(45);
               if (o.x !== o.x0) moved.pylon = true;
@@ -145,8 +145,100 @@ describe('runner sim', () => {
         const r = createRun(diff, 111111);
         r.slide = true;
         autoplay(r, ticks(60));
-        expect(r.obstacles.every((o) => o.bob === 0 && o.slide === 0 && o.x === o.x0 && o.y === o.y0)).toBe(true);
+        expect(r.obstacles.every((o) => o.kind <= DRONE && o.bob === 0 && o.slide === 0 && o.x === o.x0 && o.y === o.y0)).toBe(true);
       }
+    });
+
+    it('lasers switch 18 to 30 ticks before the runner reaches them and never while it passes; tunnels show up', () => {
+      const leads: number[] = [];
+      let tunnels = 0;
+      for (const seed of [111111, 222222, 333333]) {
+        const log = autoplay(createRun('hard', seed), ticks(60));
+        const r = createRun('hard', seed);
+        const level = new Map<number, boolean>();
+        const ceilings = new Set<number>();
+        let idx = 0;
+        while (!r.dead && r.tick < ticks(60)) {
+          idx = advance(r, log, idx, r.tick + 1);
+          const right = r.dist + PLAYER_X + PLAYER_W / 2 - 4;
+          const left = r.dist + PLAYER_X - PLAYER_W / 2 + 4;
+          for (const o of r.obstacles) {
+            if (o.kind === CEILING) ceilings.add(o.x0);
+            if (o.kind !== LASER || o.x > right || o.x + o.w <= left) continue;
+            const high = laserHigh(o, r.tick);
+            if (!level.has(o.x0)) {
+              level.set(o.x0, high);
+              let k = 1;
+              while (laserHigh(o, r.tick - k) === high) k++;
+              leads.push(k - 1);
+            } else expect(high).toBe(level.get(o.x0));
+          }
+        }
+        expect(r.dead).toBe(false);
+        tunnels += ceilings.size;
+      }
+      expect(leads.length).toBeGreaterThan(10);
+      expect(Math.min(...leads)).toBeGreaterThanOrEqual(18);
+      expect(Math.max(...leads)).toBeLessThan(30);
+      expect(tunnels).toBeGreaterThan(3);
+    });
+
+    it('windmill blades turn smoothly, never reach a ducking runner, and are down or flat as the runner passes', () => {
+      // The polynomial sin/cos match Math's over a half turn.
+      for (let k = 0; k < 120; k++) {
+        const [sn, cs] = bladeDir({ phase: 0 } as Parameters<typeof bladeDir>[0], k);
+        expect(Math.abs(sn - Math.sin((k / 120) * Math.PI))).toBeLessThan(1e-5);
+        expect(Math.abs(cs - Math.cos((k / 120) * Math.PI))).toBeLessThan(1e-5);
+        // Lowest point of the blades (less the beam's half thickness) stays above a ducking runner's top (22).
+        expect(HUB_Y - BLADE * Math.abs(cs) - 3).toBeGreaterThan(22);
+      }
+      let down = 0;
+      let flat = 0;
+      for (const seed of [111111, 222222, 333333]) {
+        const play = createRun('hard', seed);
+        play.slide = true;
+        const log = autoplay(play, ticks(60));
+        const r = createRun('hard', seed);
+        r.slide = true;
+        const state = new Map<number, 'down' | 'flat'>();
+        let idx = 0;
+        while (!r.dead && r.tick < ticks(60)) {
+          idx = advance(r, log, idx, r.tick + 1);
+          const px = r.dist + PLAYER_X;
+          for (const o of r.obstacles) {
+            if (o.kind !== WINDMILL) continue;
+            const hub = o.x + BLADE;
+            const cs = Math.abs(bladeDir(o, r.tick)[1]);
+            if (!state.has(o.x0) && px >= hub) {
+              // First tick the runner's centre is past the hub: straight down or flat, give or take a tick of turn.
+              const s = cs > 0.99 ? 'down' : cs < 0.05 ? 'flat' : null;
+              expect(s).not.toBeNull();
+              state.set(o.x0, s!);
+              if (s === 'down') down++;
+              else flat++;
+            }
+            // While the runner is anywhere under a flat windmill, the blades stay away from a standing head.
+            if (Math.abs(px - hub) <= BLADE + 16 && state.get(o.x0) === 'flat') expect(cs).toBeLessThan(0.85);
+          }
+        }
+        expect(r.dead).toBe(false);
+      }
+      expect(down).toBeGreaterThan(2);
+      expect(flat).toBeGreaterThan(2);
+    });
+
+    it('a tunnel ceiling lets a tap jump through and stops a held one', () => {
+      const r = createRun('hard', 111111);
+      r.nextAt = 1e9;
+      advance(r, [], 0, 10);
+      r.obstacles = [{ kind: CEILING, x: r.dist, w: 5000, y: CEIL_Y, h: 1000, x0: r.dist, y0: CEIL_Y, bob: 0, slide: 0, phase: 0 }];
+      const t = r.tick;
+      const tap = cloneRun(r);
+      advance(tap, [[t, JUMP], [t + 4, RELEASE]], 0, t + 60);
+      expect(tap.dead).toBe(false);
+      const held = cloneRun(r);
+      advance(held, [[t, JUMP]], 0, t + 60);
+      expect(held.dead).toBe(true);
     });
 
     it('turns pylon sliding on for the last third of the round only', () => {

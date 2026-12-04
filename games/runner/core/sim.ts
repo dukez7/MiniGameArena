@@ -39,18 +39,81 @@ interface Tuning {
   droneBob: boolean;
   /** Pylons placed in the round's last third slide left and right (see Session.slideFrom). */
   pylonSlide: boolean;
+  /** Laser gates and low-ceiling tunnels. */
+  gates: boolean;
 }
 
 const TUNING: Record<DiffKey, Tuning> = {
   // Easy: slow start, slow speed-up (top speed after ~2¼ min). Medium: slow start, faster speed-up (~1½ min).
   // Hard: medium start, fast speed-up (~1 min).
-  easy: { speed0: 4.5, accel: 0.0008, maxSpeed: 11, gapMin: 46, gapMax: 84, droneFrom: 2500, orbChance: 0.45, droneBob: false, pylonSlide: false },
-  medium: { speed0: 4.5, accel: 0.0016, maxSpeed: 13, gapMin: 42, gapMax: 74, droneFrom: 1500, orbChance: 0.4, droneBob: false, pylonSlide: false },
-  hard: { speed0: 6.5, accel: 0.0025, maxSpeed: 15, gapMin: 40, gapMax: 66, droneFrom: 700, orbChance: 0.35, droneBob: true, pylonSlide: true },
+  easy: { speed0: 4.5, accel: 0.0008, maxSpeed: 11, gapMin: 46, gapMax: 84, droneFrom: 2500, orbChance: 0.45, droneBob: false, pylonSlide: false, gates: false },
+  medium: { speed0: 4.5, accel: 0.0016, maxSpeed: 13, gapMin: 42, gapMax: 74, droneFrom: 1500, orbChance: 0.4, droneBob: false, pylonSlide: false, gates: false },
+  hard: { speed0: 6.5, accel: 0.0025, maxSpeed: 15, gapMin: 40, gapMax: 66, droneFrom: 700, orbChance: 0.35, droneBob: true, pylonSlide: true, gates: true },
 };
 
 export const PYLON = 0;
 export const DRONE = 1;
+/** A beam that switches between low (jump it) and high (duck under it) every LASER_PERIOD ticks. */
+export const LASER = 2;
+/** A tunnel's low ceiling: only a quick tap jump fits under it. */
+export const CEILING = 3;
+
+export const LASER_PERIOD = 60;
+const LASER_W = 12;
+export const LASER_LOW_H = 40;
+/** The high beam starts above a ducking runner (hitbox top 22) and below a standing one (46). */
+export const LASER_HIGH_Y = 34;
+/** Ceiling height: a tap jump (held up to ~6 ticks, hitbox top ≤ 140) fits, a held one (8+ ticks, ≥ 147) hits it. */
+export const CEIL_Y = 142;
+/** Gates come after this distance; a roll below the first number is a tunnel, below the second a laser. */
+const GATES_FROM = 1500;
+const TUNNEL_CHANCE = 0.07;
+const LASER_CHANCE = 0.19;
+
+/**
+ * A laser windmill (hard, from WINDMILL_FROM on in a run): two blades turning on a hub hung high up. When the runner gets
+ * there they are either down (a wall from WINDMILL_LOW up: duck) or flat (overhead: run on, a jump hits them).
+ */
+export const WINDMILL = 4;
+export const HUB_Y = 110;
+export const BLADE = 75;
+/** Ticks per half turn (the two blades look the same after one). */
+const WINDMILL_PERIOD = 120;
+const WINDMILL_CHANCE = 0.12;
+/** Distance into a run before windmills show up (~7 s on hard), after the first lasers (GATES_FROM). */
+const WINDMILL_FROM = 3000;
+/** Half the beam's thickness, for collisions. */
+const BLADE_R = 3;
+
+/** sin on [0, π] by a Taylor polynomial: plain arithmetic, so every engine gets the same bits (unlike Math.sin). */
+function dsin(a: number): number {
+  const x = Math.min(a, Math.PI - a);
+  const x2 = x * x;
+  return x * (1 - (x2 / 6) * (1 - (x2 / 20) * (1 - (x2 / 42) * (1 - x2 / 72))));
+}
+
+/** Blade direction at `tick` as [sin, cos] of its angle from straight down, in [0, π) (positive = tip ahead). */
+export function bladeDir(o: Obstacle, tick: number): [number, number] {
+  const a = (((tick + o.phase) % WINDMILL_PERIOD) / WINDMILL_PERIOD) * Math.PI;
+  // cos(a) = sin(π/2 - a), folded into [0, π] with its sign.
+  const c = a <= Math.PI / 2 ? dsin(Math.PI / 2 - a) : -dsin(a - Math.PI / 2);
+  return [dsin(a), c];
+}
+
+/** Whether the blades (one beam through the hub, tip to tip) cross the runner's box at `tick`. */
+function bladesHit(o: Obstacle, tick: number, left: number, right: number, bottom: number, top: number): boolean {
+  const hub = o.x + BLADE;
+  const [sn, cs] = bladeDir(o, tick);
+  for (let d = -BLADE; d <= BLADE; d += 4) {
+    const px = hub + d * sn;
+    const py = HUB_Y - d * cs;
+    if (px + BLADE_R > left && px - BLADE_R < right && py + BLADE_R > bottom && py - BLADE_R < top) return true;
+  }
+  return false;
+}
+
+/** Whether a laser gate shows its high beam at `tick`. */
+export const laserHigh = (o: Obstacle, tick: number) => Math.floor((tick + o.phase) / LASER_PERIOD) % 2 === 1;
 
 export interface Obstacle {
   kind: number;
@@ -80,10 +143,15 @@ const SLIDE = 45;
 /** Triangle wave in [-1, 1]; plain arithmetic, so replays match everywhere. */
 const tri = (t: number, period: number) => Math.abs(((t % period) / period) * 4 - 2) - 1;
 
-/** Puts a moving drone or pylon where it is at `tick`. */
+/** Puts a moving drone, pylon or laser beam where it is at `tick`. */
 function move(o: Obstacle, tick: number): void {
   if (o.bob) o.y = o.y0 + o.bob * tri(tick + o.phase, BOB_PERIOD);
   if (o.slide) o.x = o.x0 + o.slide * tri(tick + o.phase, SLIDE_PERIOD);
+  if (o.kind === LASER) {
+    const high = laserHigh(o, tick);
+    o.y = high ? LASER_HIGH_Y : 0;
+    o.h = high ? VIEW_H - LASER_HIGH_Y : LASER_LOW_H;
+  }
 }
 
 export interface Orb {
@@ -153,12 +221,75 @@ function rand(r: Run): number {
 
 const between = (r: Run, a: number, b: number) => a + rand(r) * (b - a);
 
+/**
+ * The run tick the runner first touches world x `x`. Speed depends on the tick only, never on inputs, so this is
+ * exact. Called from generate(), mid-step: the step's collision check runs at r.tick + 1 with the current r.dist.
+ */
+function arrival(r: Run, x: number): number {
+  const reach = x - (PLAYER_X + PLAYER_W / 2 - HIT_INSET);
+  let [t, d, s] = [r.tick + 1, r.dist, r.speed];
+  while (d < reach) {
+    s = Math.min(r.tune.maxSpeed, s + r.tune.accel);
+    d += s;
+    t++;
+  }
+  return t;
+}
+
+/**
+ * A laser gate at `x`; returns its width. The beam last switches 18 to 30 ticks before the runner gets there (it
+ * flickers a warning first), to a level picked at random: the runner must read it late and jump or duck.
+ */
+function laser(r: Run, x: number): number {
+  const level = rand(r) < 0.5 ? 1 : 0;
+  const lead = Math.floor(between(r, 18, 30));
+  const cycle = 2 * LASER_PERIOD;
+  // (arrival + phase) % cycle === level * LASER_PERIOD + lead: on that level, `lead` ticks after the switch.
+  const phase = (((level * LASER_PERIOD + lead - arrival(r, x)) % cycle) + cycle) % cycle;
+  r.obstacles.push({ kind: LASER, x, w: LASER_W, y: 0, h: LASER_LOW_H, x0: x, y0: 0, bob: 0, slide: 0, phase });
+  return LASER_W;
+}
+
+/**
+ * A laser windmill whose slot starts at `x`; returns the slot's width. Its phase puts the blades straight down or flat
+ * when the runner's centre passes under the hub; the pass takes at most ~14 ticks each side, 21° of turn, so flat
+ * blades never come down to a standing runner (that needs within 31° of down) and down blades block it throughout.
+ */
+function windmill(r: Run, x: number): number {
+  const hub = x + BLADE + 20;
+  const down = rand(r) < 0.5;
+  const at = arrival(r, hub + PLAYER_W / 2 - HIT_INSET);
+  const phase = ((((down ? 0 : WINDMILL_PERIOD / 2) - at) % WINDMILL_PERIOD) + WINDMILL_PERIOD) % WINDMILL_PERIOD;
+  r.obstacles.push({ kind: WINDMILL, x: hub - BLADE, w: 2 * BLADE, y: HUB_Y, h: 0, x0: hub - BLADE, y0: HUB_Y, bob: 0, slide: 0, phase });
+  return 2 * BLADE + 40;
+}
+
+/** A low-ceiling tunnel at `x` over 3 to 5 short pylons, each to be cleared with a tap jump; returns its length. */
+function tunnel(r: Run, x: number): number {
+  const ceiling: Obstacle = { kind: CEILING, x, w: 0, y: CEIL_Y, h: 1000, x0: x, y0: CEIL_Y, bob: 0, slide: 0, phase: 0 };
+  r.obstacles.push(ceiling);
+  const n = 3 + Math.floor(rand(r) * 3);
+  // Room to land from a jump before the entrance, between pylons (a tap jump lasts ~27 ticks) and before the exit.
+  let px = x + 16 * r.speed;
+  for (let i = 0; i < n; i++) {
+    const w = Math.floor(between(r, 18, 26));
+    r.obstacles.push({ kind: PYLON, x: px, w, y: 0, h: Math.floor(between(r, 30, 42)), x0: px, y0: 0, bob: 0, slide: 0, phase: 0 });
+    px += w + Math.floor(between(r, 34, 44)) * r.speed;
+  }
+  ceiling.w = px - x;
+  return ceiling.w;
+}
+
 function generate(r: Run): void {
   while (r.nextAt < r.dist + VIEW_W + 200) {
     const x = r.nextAt;
     const phase = Math.floor(x) % BOB_PERIOD;
     let w: number;
-    if (r.dist >= r.tune.droneFrom && rand(r) < 0.28) {
+    const gate = r.tune.gates && r.dist >= GATES_FROM ? rand(r) : 1;
+    if (gate < TUNNEL_CHANCE) w = tunnel(r, x);
+    else if (gate < TUNNEL_CHANCE + LASER_CHANCE) w = laser(r, x);
+    else if (r.dist >= WINDMILL_FROM && gate < TUNNEL_CHANCE + LASER_CHANCE + WINDMILL_CHANCE) w = windmill(r, x);
+    else if (r.dist >= r.tune.droneFrom && rand(r) < 0.28) {
       // Low drones must be ducked (or cleared with a long jump); high ones punish a needless jump.
       w = 44;
       const low = rand(r) < 0.7;
@@ -227,7 +358,7 @@ export function step(r: Run): void {
   const top = r.y + playerH(r) - HIT_INSET;
   for (const o of r.obstacles) {
     if (o.x > right) break;
-    if (o.x + o.w > left && o.y < top && o.y + o.h > bottom) {
+    if (o.kind === WINDMILL ? bladesHit(o, r.tick, left, right, bottom, top) : o.x + o.w > left && o.y < top && o.y + o.h > bottom) {
       r.dead = true;
       r.deadTick = r.tick;
       return;
@@ -265,10 +396,13 @@ export function autopilot(r: Run): Input[] {
     // Hard drones bob: a longer duck, and a hop that lands ducking under the next one.
     [[t, DUCK], [t + 44, STAND]],
     [[t, JUMP], [t + 4, RELEASE], [t + 20, DUCK], [t + 50, STAND]],
+    // Tunnels: pylons come closer than LOOK, so only two tap jumps in a row survive it.
+    ...[28, 32, 36, 40, 44, 48].map((k): Input[] => [[t, JUMP], [t + 4, RELEASE], [t + k, JUMP], [t + k + 4, RELEASE]]),
   ];
   for (const plan of plans) {
     const c = cloneRun(r);
-    advance(c, plan, 0, t + LOOK);
+    // A long plan must also land safely after its last input.
+    advance(c, plan, 0, Math.max(t + LOOK, (plan.at(-1)?.[0] ?? t) + 30));
     if (!c.dead) return plan;
   }
   return [];

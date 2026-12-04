@@ -2,7 +2,7 @@
 import type { DiffKey } from '../liquid/core/types.ts';
 import { onHostMessage, sendToHost } from '../shared/embed.ts';
 import {
-  applySession, autopilot, createSession, ORB_BONUS, runProgress, DRONE, DUCK, JUMP, PLAYER_W, PLAYER_X, playerH, RELEASE, RESTART, sessionOver, STAND,
+  applySession, autopilot, BLADE, bladeDir, CEILING, createSession, HUB_Y, WINDMILL, ORB_BONUS, runProgress, DRONE, DUCK, LASER, LASER_HIGH_Y, LASER_LOW_H, LASER_PERIOD, JUMP, PLAYER_W, PLAYER_X, playerH, RELEASE, RESTART, sessionOver, STAND,
   stepSession, TICK_MS, VIEW_H, VIEW_W, type Input, type Run, type Session,
 } from './core/sim.ts';
 import { sfx } from './sfx.ts';
@@ -59,7 +59,6 @@ function load(diff: DiffKey, seed: number, goal: number, limit: number): void {
   autoQueue = [];
   fx.length = 0;
   popups.length = 0;
-  trail.length = 0;
   ui.gate.hidden = false;
 }
 
@@ -214,10 +213,270 @@ ui.restart.addEventListener('click', () => press(RESTART));
 // ---------------------------------------------------------------- rendering
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; color: string; size?: number; }
 const fx: Particle[] = [];
+/** Joint angles from straight down, positive = forward: [hip or shoulder, knee or elbow]; arms relative to the torso. */
+type Limb = [number, number];
+interface Pose {
+  /** Shift of the whole figure (a lying pose stays centred over the hitbox), hip height, torso lean (+ = forward). */
+  dx: number;
+  hip: number;
+  lean: number;
+  /** Head turn on the neck (+ = ducks forward). */
+  neck: number;
+  /** Back then front. */
+  legs: [Limb, Limb];
+  arms: [Limb, Limb];
+  /** Jetpack flame (0..1), full-thrust boost (0..1), floor sparks (0..1). */
+  flame: number;
+  boost: number;
+  sparks: number;
+}
+
+const INK = '#0b0820';
+const still = { dx: 0, neck: 0, flame: 0, boost: 0, sparks: 0 };
+const POSE: Record<'rise' | 'boost' | 'apex' | 'fall' | 'land' | 'slide', Pose> = {
+  rise: { ...still, hip: 17, lean: 0.12, legs: [[-0.7, -1.0], [1.55, 0.25]], arms: [[-1.1, -0.5], [1.5, 2.3]], flame: 1 },
+  // High jump (jump held while rising): full thrust, arms swept back, legs together.
+  boost: { ...still, hip: 17, lean: 0.18, neck: -0.1, legs: [[-0.35, -0.55], [0.1, -0.25]], arms: [[-2.2, -2.4], [-1.9, -2.1]], flame: 1, boost: 1 },
+  apex: { ...still, hip: 16, lean: 0.05, legs: [[0.2, -1.2], [1.1, -0.2]], arms: [[-1.7, -1.1], [1.9, 2.5]], flame: 0.55 },
+  fall: { ...still, hip: 17, lean: 0.02, legs: [[0.15, -0.15], [0.6, 0.25]], arms: [[-2.1, -1.7], [2.2, 2.7]], flame: 0.3 },
+  land: { ...still, hip: 12, lean: 0.35, legs: [[0.7, -0.6], [0.9, -0.4]], arms: [[-0.6, 0.4], [0.6, 1.6]] },
+  // Chest pressed to the floor, head ducked all the way, front hand planted ahead, one leg folded under, one out behind.
+  slide: { ...still, dx: -22, hip: 9, lean: 1.3, neck: 0.45, legs: [[-1.0, -1.15], [0.5, -1.4]], arms: [[0.1, 0.4], [1.65, 1.75]], sparks: 1 },
+};
+
+const mixPose = (p: Pose, q: Pose, t: number): Pose => {
+  const n = (a: number, b: number) => a + (b - a) * t;
+  const l = (a: Limb, b: Limb): Limb => [n(a[0], b[0]), n(a[1], b[1])];
+  return {
+    dx: n(p.dx, q.dx), hip: n(p.hip, q.hip), lean: n(p.lean, q.lean), neck: n(p.neck, q.neck),
+    legs: [l(p.legs[0], q.legs[0]), l(p.legs[1], q.legs[1])], arms: [l(p.arms[0], q.arms[0]), l(p.arms[1], q.arms[1])],
+    flame: n(p.flame, q.flame), boost: n(p.boost, q.boost), sparks: n(p.sparks, q.sparks),
+  };
+};
+
+/** A run stride from the distance covered (so it keeps up with the ground); the swinging knee folds high. */
+function runPose(dist: number): Pose {
+  const c = dist / 22;
+  const leg = (q: number): Limb => {
+    const thigh = 0.6 * Math.sin(q) + 0.12;
+    return [thigh, thigh - 0.25 - 1.35 * Math.max(0, Math.cos(q))];
+  };
+  const arm = (q: number): Limb => [-0.75 * Math.sin(q) + 0.1, -0.75 * Math.sin(q) + 1.55];
+  return { ...still, hip: 15 + 1.8 * Math.abs(Math.sin(c)), lean: 0.24, legs: [leg(c + Math.PI), leg(c)], arms: [arm(c), arm(c + Math.PI)] };
+}
+
+/** The pose for the run's state: sliding, airborne (rise → apex → fall by vertical speed, boost while held), landing, running. */
+function poseOf(r: Run, land: number): Pose {
+  const air = r.y > 0 || r.vy > 0;
+  if (r.ducking) return air ? mixPose(POSE.fall, POSE.slide, 0.5) : POSE.slide;
+  if (air) {
+    if (r.jumpHeld && r.vy > 0) return POSE.boost;
+    const k = Math.max(0, Math.min(1, (6 - r.vy) / 12));
+    return k < 0.5 ? mixPose(POSE.rise, POSE.apex, k * 2) : mixPose(POSE.apex, POSE.fall, k * 2 - 1);
+  }
+  return mixPose(runPose(r.dist), POSE.land, Math.min(1, land * 1.4));
+}
+
+/** A two-segment limb from (x, y): dark outline, light core. Returns the end point and the lower segment's angle. */
+function limb(ctx: CanvasRenderingContext2D, x: number, y: number, [a1, a2]: Limb, len: number, color: string, w: number): [number, number, number] {
+  const kx = x + Math.sin(a1) * len;
+  const ky = y + Math.cos(a1) * len;
+  const ex = kx + Math.sin(a2) * len;
+  const ey = ky + Math.cos(a2) * len;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const [lw, c] of [[w, INK], [w * 0.5, color]] as const) {
+    ctx.lineWidth = lw;
+    ctx.strokeStyle = c;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(kx, ky);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+  }
+  return [ex, ey, a2];
+}
+
+function outline(ctx: CanvasRenderingContext2D, w = 2.2): void {
+  ctx.lineWidth = w;
+  ctx.strokeStyle = INK;
+  ctx.stroke();
+}
+
+function boot(ctx: CanvasRenderingContext2D, [x, y, a]: [number, number, number]): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(-a + Math.PI * 0.05);
+  ctx.fillStyle = '#ff4fd8';
+  ctx.beginPath();
+  ctx.roundRect(-3.2, -2.8, 8.6, 5.6, 2.4);
+  ctx.fill();
+  outline(ctx, 1.6);
+  ctx.fillStyle = '#ffd2f5';
+  ctx.fillRect(-3, 1.2, 8.2, 1.2);
+  ctx.restore();
+}
+
+function glove(ctx: CanvasRenderingContext2D, [x, y]: [number, number, number]): void {
+  ctx.fillStyle = '#ff4fd8';
+  ctx.beginPath();
+  ctx.arc(x, y, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+  outline(ctx, 1.4);
+}
+
+/**
+ * Jet, the runner: a pilot in a bubble helmet with a jetpack, drawn around its feet at (cx, footY), side-on and
+ * looking ahead. kx, ky: pixels per world unit (squashed on landing, stretched while rising).
+ */
+function drawBot(ctx: CanvasRenderingContext2D, r: Run, cx: number, footY: number, kx: number, ky: number, now: number, land: number): void {
+  const p = poseOf(r, land);
+  const t = now / 1000;
+  ctx.save();
+  ctx.translate(cx, footY);
+  // Jet stands ~56 units tall; 0.9 keeps it within the 50-unit hitbox.
+  ctx.scale(kx * 0.9, ky * 0.9);
+  ctx.translate(p.dx, 0);
+  const torso = (f: () => void) => {
+    ctx.save();
+    ctx.translate(0, -p.hip);
+    ctx.rotate(p.lean);
+    f();
+    ctx.restore();
+  };
+  // Jetpack, smoke and flame.
+  torso(() => {
+    ctx.fillStyle = '#5a6080';
+    ctx.beginPath();
+    ctx.roundRect(-14, -19, 8, 17, 3);
+    ctx.fill();
+    outline(ctx, 1.8);
+    ctx.fillStyle = '#ffe23d';
+    ctx.beginPath();
+    ctx.arc(-10, -14, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+    if (p.boost > 0.05) {
+      for (let i = 0; i < 6; i++) {
+        const k = (t * 3 + i / 6) % 1;
+        ctx.globalAlpha = p.boost * 0.5 * (1 - k);
+        ctx.fillStyle = i % 2 ? '#c9b8ff' : '#8f7ad8';
+        ctx.beginPath();
+        ctx.arc(-10 - k * 10 + Math.sin(i * 2.1) * 3, 6 + k * 34, 3 + k * 7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+    if (p.flame > 0.05) {
+      const flick = Math.sin(t * 40) * 2 * p.flame;
+      const len = 4 + 13 * p.flame + 20 * p.boost + flick * (1 + p.boost);
+      const half = 3.5 + 2 * p.boost;
+      const f = ctx.createLinearGradient(0, -2, 0, -2 + len);
+      if (p.boost > 0.5) {
+        // Full thrust: a hotter, blue-white core with a cyan to magenta tail.
+        f.addColorStop(0, '#ffffff');
+        f.addColorStop(0.25, '#bff6ff');
+        f.addColorStop(0.6, '#3ef0ff');
+        f.addColorStop(1, 'rgba(255,79,216,0)');
+        ctx.shadowColor = '#3ef0ff';
+        ctx.shadowBlur = 22;
+      } else {
+        f.addColorStop(0, '#fff6c2');
+        f.addColorStop(0.4, '#ffb03d');
+        f.addColorStop(1, 'rgba(255,60,90,0)');
+        ctx.shadowColor = '#ff9a3d';
+        ctx.shadowBlur = 14;
+      }
+      ctx.fillStyle = f;
+      ctx.beginPath();
+      ctx.moveTo(-10 - half, -2);
+      ctx.quadraticCurveTo(-10 - half * 0.6, -2 + len * 0.6, -10, -2 + len);
+      ctx.quadraticCurveTo(-10 + half * 0.6, -2 + len * 0.6, -10 + half, -2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      if (p.boost > 0.05) {
+        ctx.globalAlpha = p.boost;
+        ctx.strokeStyle = '#bff6ff';
+        ctx.lineWidth = 1.6;
+        ctx.shadowColor = '#3ef0ff';
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.ellipse(-10, 0.5 + Math.sin(t * 30), 6 + Math.sin(t * 25), 1.8, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.globalAlpha = 1;
+      }
+    }
+  });
+  if (p.sparks > 0.05 && r.y === 0) {
+    // Knee and boot scrape the floor behind the slide.
+    ctx.shadowColor = '#ffb03d';
+    ctx.shadowBlur = 8;
+    for (let i = 0; i < 7; i++) {
+      const k = (t * 6 + i * 0.37) % 1;
+      ctx.fillStyle = i % 2 ? '#ffe23d' : '#ff9a3d';
+      ctx.globalAlpha = p.sparks * (1 - k);
+      ctx.fillRect(-14 - k * 26 - i * 2, -1.5 - k * (6 + (i % 3) * 4), 2, 2);
+    }
+    ctx.globalAlpha = 1;
+    ctx.shadowBlur = 0;
+  }
+  torso(() => glove(ctx, limb(ctx, -1, -14, p.arms[0], 5.5, '#d8dcf0', 6)));
+  boot(ctx, limb(ctx, -2, -p.hip, p.legs[0], 8, '#c8ccec', 6.5));
+  torso(() => {
+    const g = ctx.createLinearGradient(0, -18, 0, 3);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(1, '#b8bfe8');
+    ctx.shadowColor = '#9fb4ff';
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.roundRect(-8, -18, 16, 21, 6);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    outline(ctx);
+    ctx.fillStyle = '#3ef0ff';
+    ctx.fillRect(-8, -8, 16, 3);
+    ctx.fillStyle = '#ff4fd8';
+    ctx.beginPath();
+    ctx.roundRect(1, -15, 5, 4, 1);
+    ctx.fill();
+    // The helmet looks ahead; the neck bends it (all the way down in the slide).
+    ctx.translate(0, -19);
+    ctx.rotate(p.neck);
+    ctx.translate(0, 19);
+    ctx.shadowColor = '#3ef0ff';
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = 'rgba(200, 250, 255, 0.35)';
+    ctx.beginPath();
+    ctx.arc(1, -30, 11.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    outline(ctx);
+    const v = ctx.createLinearGradient(-4, -38, 10, -22);
+    v.addColorStop(0, '#ffe23d');
+    v.addColorStop(0.5, '#ff4fd8');
+    v.addColorStop(1, '#3a1450');
+    ctx.fillStyle = v;
+    ctx.beginPath();
+    ctx.ellipse(4, -30, 8, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    outline(ctx, 1.6);
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.beginPath();
+    ctx.ellipse(1.5, -33.5, 2.6, 1.3, -0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#5a6080';
+    ctx.beginPath();
+    ctx.roundRect(-7, -20, 15, 3.5, 1.5);
+    ctx.fill();
+  });
+  boot(ctx, limb(ctx, 2, -p.hip, p.legs[1], 8, '#e8ecff', 6.5));
+  torso(() => glove(ctx, limb(ctx, 1, -14, p.arms[1], 5.5, '#ffffff', 6)));
+  ctx.restore();
+}
+
 /** Floating "+1" over collected orbs (x relative to the player like particles). */
 const popups: { x: number; y: number; life: number; text: string }[] = [];
-/** Recent heights of the runner, newest last, for the afterimage trail. */
-const trail: number[] = [];
 let shake = 0;
 let flash = 0;
 /** Landing squash, 1 right after touching down. */
@@ -429,9 +688,163 @@ function render(now: number): void {
       const top = sy(o.y + o.h);
       const w = o.w * s;
       const h = o.h * s;
+      if (o.kind === CEILING) {
+        // Tunnel: a slab from the top of the screen down to the ceiling, with a hot magenta edge to stay under.
+        const edge = sy(o.y);
+        ctx.fillStyle = '#1b0a2e';
+        ctx.fillRect(x, 0, w, edge);
+        ctx.strokeStyle = 'rgba(255, 45, 240, 0.35)';
+        ctx.lineWidth = 2;
+        for (let sx2 = x + 30 * s; sx2 < x + w; sx2 += 60 * s) {
+          ctx.beginPath();
+          ctx.moveTo(sx2, 0);
+          ctx.lineTo(sx2, edge);
+          ctx.stroke();
+        }
+        ctx.shadowColor = '#ff2df0';
+        ctx.shadowBlur = 16;
+        ctx.strokeStyle = '#ff6af5';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(x, edge);
+        ctx.lineTo(x + w, edge);
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, edge);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+        continue;
+      }
+      if (o.kind === WINDMILL) {
+        // Laser windmill: a mast hung from the top, a hub and two blades at the angle the sim collides with.
+        const hx = sx(o.x + BLADE);
+        const hy = sy(HUB_Y);
+        const blades = (sn: number, cs: number, color: string, width: number) => {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = width;
+          ctx.beginPath();
+          ctx.moveTo(hx - BLADE * sn * s, hy - BLADE * cs * s);
+          ctx.lineTo(hx + BLADE * sn * s, hy + BLADE * cs * s);
+          ctx.stroke();
+        };
+        ctx.fillStyle = 'rgba(255, 45, 240, 0.35)';
+        ellipse(hx, sy(0) + 3 * s, BLADE * s * 0.25, 3 * s);
+        ctx.strokeStyle = '#5a6080';
+        ctx.lineWidth = 5 * s;
+        ctx.beginPath();
+        ctx.moveTo(hx, 0);
+        ctx.lineTo(hx, hy);
+        ctx.stroke();
+        ctx.lineCap = 'round';
+        // A faint sweep behind the blades, the way they turn.
+        for (let k = 1; k <= 5; k++) {
+          const [sn, cs] = bladeDir(o, r.tick - k * 2);
+          ctx.globalAlpha = 0.12 * (1 - k / 6);
+          blades(sn, cs, '#ff2df0', 6 * s);
+        }
+        ctx.globalAlpha = 1;
+        const [sn, cs] = bladeDir(o, r.tick);
+        ctx.shadowColor = '#ff2df0';
+        ctx.shadowBlur = 18;
+        blades(sn, cs, '#ff2df0', 6 * s);
+        ctx.shadowBlur = 0;
+        blades(sn, cs, '#ffe6fd', 2 * s);
+        ctx.lineCap = 'butt';
+        ctx.fillStyle = '#c79bff';
+        for (const k of [1, -1]) ellipse(hx + k * BLADE * sn * s, hy + k * BLADE * cs * s, 3.2 * s, 3.2 * s);
+        const hub = ctx.createRadialGradient(hx - 2 * s, hy - 2 * s, s, hx, hy, 9 * s);
+        hub.addColorStop(0, '#e6d4ff');
+        hub.addColorStop(1, '#4a2e70');
+        ctx.shadowColor = '#ff2df0';
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = hub;
+        ellipse(hx, hy, 8 * s, 8 * s);
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#ff6af5';
+        ellipse(hx, hy, 2.6 * s, 2.6 * s);
+        continue;
+      }
       // A shadow on the floor shows where every obstacle stands.
       ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
       ellipse(x + w / 2, sy(0) + 3 * s, w * 0.6, 4 * s);
+      if (o.kind === LASER) {
+        // A gate: a faint rail from the floor up and a base plate, so it reads even while the beam is up high.
+        const mid = x + w / 2;
+        ctx.strokeStyle = 'rgba(255, 106, 245, 0.22)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4 * s, 6 * s]);
+        ctx.beginPath();
+        ctx.moveTo(mid, sy(0));
+        ctx.lineTo(mid, 0);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#26103d';
+        ctx.beginPath();
+        ctx.roundRect(mid - w / 2 - 9 * s, sy(0) - 3 * s, w + 18 * s, 4 * s, 2 * s);
+        ctx.fill();
+        // The beam runs between two emitter pins, each inside the beam's own height so the art matches the hitbox.
+        const capH = 8 * s;
+        const capW = w + 12 * s;
+        const pin = (y0: number, lensDown: boolean, ghost: boolean) => {
+          if (ghost) {
+            ctx.strokeRect(mid - capW / 2, y0, capW, capH);
+            return;
+          }
+          const g = ctx.createLinearGradient(0, y0, 0, y0 + capH);
+          g.addColorStop(0, '#6a4790');
+          g.addColorStop(1, '#2a1244');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.roundRect(mid - capW / 2, y0, capW, capH, 3 * s);
+          ctx.fill();
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = '#c79bff';
+          ctx.stroke();
+          ctx.fillStyle = '#e6d4ff';
+          for (const bx of [mid - capW / 2 + 3 * s, mid + capW / 2 - 3 * s]) ellipse(bx, y0 + capH / 2, 1.4 * s, 1.4 * s);
+          // Lens on the face the beam leaves from.
+          ctx.fillStyle = '#ff6af5';
+          ctx.shadowColor = '#ff2df0';
+          ctx.shadowBlur = 14;
+          ellipse(mid, lensDown ? y0 + capH : y0, w * 0.55, 2.4 * s);
+          ctx.shadowBlur = 0;
+        };
+        const gate = (bottom: number, height: number, ghost: boolean) => {
+          // A beam that reaches the top hangs from the top of the screen.
+          const top = bottom + height >= VIEW_H ? 0 : sy(bottom + height);
+          const foot = sy(bottom);
+          if (ghost) {
+            ctx.setLineDash([5 * s, 4 * s]);
+            ctx.strokeStyle = '#ff9af8';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x, top + capH, w, foot - top - 2 * capH);
+            pin(top, true, true);
+            pin(foot - capH, false, true);
+            ctx.setLineDash([]);
+            return;
+          }
+          const b1 = top + capH;
+          const b2 = foot - capH;
+          ctx.globalAlpha = 0.8 + 0.2 * Math.sin(now / 25);
+          ctx.shadowColor = '#ff2df0';
+          ctx.shadowBlur = 22;
+          ctx.fillStyle = '#ff2df0';
+          ctx.fillRect(x + w * 0.1, b1, w * 0.8, b2 - b1);
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = '#ffe6fd';
+          ctx.fillRect(x + w * 0.35, b1, w * 0.3, b2 - b1);
+          ctx.globalAlpha = 1;
+          pin(top, true, false);
+          pin(b2, false, false);
+        };
+        gate(o.y, o.h, false);
+        // Warning: the coming level blinks as an outline for the last 20 ticks before the switch.
+        const toSwitch = LASER_PERIOD - ((r.tick + o.phase) % LASER_PERIOD);
+        if (toSwitch <= 20 && Math.floor(r.tick / 4) % 2 === 0) {
+          if (o.y > 0) gate(0, LASER_LOW_H, true);
+          else gate(LASER_HIGH_Y, VIEW_H - LASER_HIGH_Y, true);
+        }
+        continue;
+      }
       if (o.kind === DRONE) {
         const spin = Math.abs(Math.sin(now / 35 + o.x));
         ctx.strokeStyle = 'rgba(200, 255, 255, 0.85)';
@@ -460,109 +873,59 @@ function render(now: number): void {
         ellipse(x + w / 2, top + h * 0.6, 4 * s, 4 * s);
         ctx.shadowBlur = 0;
       } else {
-        const g = ctx.createLinearGradient(0, top, 0, top + h);
-        g.addColorStop(0, '#ffc23d');
-        g.addColorStop(0.5, '#ff7a1a');
-        g.addColorStop(1, '#ff2d55');
+        // Energy tube: glowing energy in glass between two metal caps, bubbles rising, a warning lamp on top.
+        const cap = 5 * s;
+        const bot = top + h;
+        const g = ctx.createLinearGradient(x, 0, x + w, 0);
+        g.addColorStop(0, 'rgba(255, 122, 26, 0.6)');
+        g.addColorStop(0.5, 'rgba(255, 226, 61, 0.95)');
+        g.addColorStop(1, 'rgba(255, 45, 85, 0.6)');
         ctx.shadowColor = '#ff7a1a';
         ctx.shadowBlur = 18;
         ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.roundRect(x, top, w, h, [5 * s, 5 * s, 1, 1]);
-        ctx.fill();
+        ctx.fillRect(x + 2 * s, top + cap, w - 4 * s, h - 2 * cap);
         ctx.shadowBlur = 0;
-        // Dark diagonal hazard stripes inside the pylon.
-        ctx.save();
-        ctx.clip();
-        ctx.fillStyle = 'rgba(25, 6, 30, 0.42)';
-        const band = 7 * s;
-        for (let yy = top - w; yy < top + h + w; yy += band * 2) {
-          ctx.beginPath();
-          ctx.moveTo(x, yy);
-          ctx.lineTo(x + w, yy - w * 0.6);
-          ctx.lineTo(x + w, yy - w * 0.6 + band);
-          ctx.lineTo(x, yy + band);
-          ctx.fill();
+        ctx.fillStyle = 'rgba(255, 255, 230, 0.85)';
+        for (let i = 0; i < 4; i++) {
+          const k = (now / 1250 + i / 4 + o.x0 * 0.013) % 1;
+          ellipse(x + w * (0.3 + 0.4 * (((i * 37) % 10) / 10)), bot - cap - k * (h - 2 * cap), 1.6 * s, 1.6 * s);
         }
-        ctx.restore();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = '#fff1c2';
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.fillRect(x + 4 * s, top + cap, 2.5 * s, h - 2 * cap);
+        for (const y0 of [bot - cap, top]) {
+          const m = ctx.createLinearGradient(0, y0, 0, y0 + cap);
+          m.addColorStop(0, '#8a8fb0');
+          m.addColorStop(1, '#3a3f5a');
+          ctx.fillStyle = m;
+          ctx.beginPath();
+          ctx.roundRect(x - 2 * s, y0, w + 4 * s, cap, 2 * s);
+          ctx.fill();
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = '#0b0820';
+          ctx.stroke();
+        }
+        ctx.fillStyle = Math.floor(now / 330 + o.x0) % 2 ? '#ff2d55' : '#ffe23d';
+        ctx.shadowColor = ctx.fillStyle;
+        ctx.shadowBlur = 12;
         ctx.beginPath();
-        ctx.roundRect(x, top, w, h, [5 * s, 5 * s, 1, 1]);
-        ctx.stroke();
-        ctx.fillStyle = '#ffffff';
-        ctx.shadowColor = '#ffffff';
-        ctx.shadowBlur = 10;
-        ctx.fillRect(x + 3, top + 2, w - 6, 3 * s);
+        ctx.arc(x + w / 2, top - 1, 3 * s, Math.PI, 0);
+        ctx.fill();
         ctx.shadowBlur = 0;
       }
     }
 
-    // The runner: a bright bot with a dark outline so it reads on any background; legs cycle while it runs.
+    // The runner, Jet; it blinks once fallen.
     if (!r.dead || Math.floor(now / 120) % 2) {
       // Squash on landing, stretch while rising; the feet stay put.
       land *= 0.86;
-      const stretch = r.vy > 2 ? 0.1 : 0;
-      const ph = playerH(r) * s * (1 - 0.2 * land + stretch);
-      const pw = PLAYER_W * s * (1 + 0.16 * land - stretch * 0.6);
+      const stretch = r.vy > 2 ? 0.06 : 0;
       const cx = sx(r.dist + PLAYER_X);
-      const px = cx - pw / 2;
-      const py = sy(r.y) - ph;
-      if (!r.dead) {
-        trail.push(r.y);
-        if (trail.length > 10) trail.shift();
-      }
       // Shadow shrinks as the runner rises: it tells the height of the jump at a glance.
       const lift = Math.max(0.25, 1 - r.y / 150);
       ctx.fillStyle = `rgba(0, 0, 0, ${0.5 * lift})`;
-      ellipse(cx, sy(0) + 3 * s, pw * 0.65 * lift, 4.5 * s * lift);
+      ellipse(cx, sy(0) + 3 * s, PLAYER_W * s * 0.65 * lift, 4.5 * s * lift);
       ctx.globalAlpha = r.dead ? 0.4 : 1;
-      // Afterimages follow the path the runner took, fading out behind it.
-      for (let k = 1; k <= 4; k++) {
-        const ty = trail[trail.length - 1 - k * 2] ?? r.y;
-        ctx.fillStyle = `rgba(${k % 2 ? '62, 240, 255' : '255, 79, 216'}, ${0.22 - k * 0.045})`;
-        ctx.beginPath();
-        ctx.roundRect(px - k * 10 * s, sy(ty) - ph + 4 * s, pw * 0.8, ph - 8 * s, 6 * s);
-        ctx.fill();
-      }
-      const stride = r.y === 0 && !r.dead ? Math.floor(r.tick / 6) % 2 : 0;
-      ctx.fillStyle = '#0b0820';
-      ctx.fillRect(px + pw * 0.16, py + ph - 8 * s, pw * 0.26, (stride ? 8 : 5) * s);
-      ctx.fillRect(px + pw * 0.58, py + ph - 8 * s, pw * 0.26, (stride ? 5 : 8) * s);
-      // Antenna with a glowing tip.
-      ctx.strokeStyle = '#0b0820';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(px + pw * 0.32, py + 2 * s);
-      ctx.lineTo(px + pw * 0.2, py - 8 * s);
-      ctx.stroke();
-      ctx.fillStyle = '#ffe23d';
-      ctx.shadowColor = '#ffe23d';
-      ctx.shadowBlur = 10;
-      ellipse(px + pw * 0.2, py - 9 * s, 3.2 * s, 3.2 * s);
-      const body = ctx.createLinearGradient(px, py, px, py + ph);
-      body.addColorStop(0, '#f2feff');
-      body.addColorStop(0.45, '#5ff4ff');
-      body.addColorStop(1, '#7a6bff');
-      ctx.shadowColor = '#3ef0ff';
-      ctx.shadowBlur = 20;
-      ctx.fillStyle = body;
-      ctx.beginPath();
-      ctx.roundRect(px, py, pw, ph - 6 * s, 9 * s);
-      ctx.fill();
-      ctx.shadowBlur = 0;
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = '#0b0820';
-      ctx.stroke();
-      ctx.fillStyle = '#0b0820';
-      ctx.beginPath();
-      ctx.roundRect(px + pw * 0.3, py + 6 * s, pw * 0.64, 11 * s, 5 * s);
-      ctx.fill();
-      ctx.fillStyle = '#ff4fd8';
-      ctx.shadowColor = '#ff4fd8';
-      ctx.shadowBlur = 8;
-      ctx.fillRect(px + pw * 0.42, py + 9.5 * s, pw * 0.44, 3.5 * s);
-      ctx.shadowBlur = 0;
+      drawBot(ctx, r, cx, sy(r.y), s * (1 + 0.12 * land - stretch * 0.6), s * (1 - 0.12 * land + stretch), now, land);
       ctx.globalAlpha = 1;
     }
 
