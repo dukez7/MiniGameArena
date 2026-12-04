@@ -283,8 +283,11 @@ el.btnStart.addEventListener('click', () => room.send({ t: 'start' }));
 function leaveRoom(): void {
   const r = room.room;
   const others = r ? r.players.filter((p) => p.id !== store.playerId && p.connected).length : 0;
-  if (r && isHost(r) && others && !confirm('Bạn là chủ phòng. Nếu bạn rời đi, phòng sẽ đóng và mọi người quay về màn hình chính. Vẫn rời phòng?')) return;
-  room.leave();
+  if (!(r && isHost(r) && others)) return room.leave();
+  const dlg = document.getElementById('confirmLeave') as HTMLDialogElement;
+  dlg.returnValue = '';
+  dlg.onclose = () => dlg.returnValue === 'leave' && room.leave();
+  dlg.showModal();
 }
 el.btnLeave.addEventListener('click', leaveRoom);
 el.btnLeaveArena.addEventListener('click', leaveRoom);
@@ -457,6 +460,8 @@ function renderArena(r: RoomView): void {
   if (live && inRace && r.seed !== null) {
     const key = `${r.code}:${r.round}:${r.seed}`;
     if (frame.key !== key) frame.load(key, spec.game, spec.diff, r.seed, r.total && isTimed(r) ? r.total : 0);
+    // Done by the server's word: freeze the board behind the win card (timed games keep running until told).
+    else if (self!.finishedMs !== null || self!.deadMs !== null) frame.stop();
   } else frame.destroy();
 
   // The ranking stays visible to everyone for the whole round; the final card lists everyone instead.
@@ -548,7 +553,6 @@ el.stageMsg.addEventListener('click', (e) => {
 const GO = 'Bắt đầu!';
 /** Per-frame: countdown overlay, time left, start/stop signals to the game. */
 let lastCount = '';
-let stoppedKey = '';
 function tick(): void {
   const r = room.room;
   const now = room.serverNow();
@@ -558,10 +562,7 @@ function tick(): void {
     if (toGo > 0) count = String(Math.ceil(toGo / 1000));
     else if (toGo > -800) count = GO;
     if (toGo <= 0 && frame.key) frame.start(-toGo);
-    if (now >= r.endAt && frame.key && stoppedKey !== frame.key) {
-      stoppedKey = frame.key;
-      frame.stop();
-    }
+    if (now >= r.endAt && frame.key) frame.stop();
     el.timeLeft.textContent = clock(r.endAt - Math.max(now, r.startAt));
     el.timeLeft.classList.toggle('low', r.endAt - now < 15_000);
   } else if (r?.state === 'result' && r.nextAt !== null) {

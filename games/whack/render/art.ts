@@ -21,8 +21,18 @@ export function drawHole(back: Graphics, rim: Graphics): void {
     lip.push(Math.cos(a) * 48, Math.sin(a) * 9);
   }
   rim.poly(lip).fill(0x1a1442);
-  rim.ellipse(0, 0, 53, 19).stroke({ width: 6, color: NEON.cyan, alpha: 0.16 });
-  rim.ellipse(0, 0, 50, 17).stroke({ width: 2.5, color: NEON.cyan, alpha: 0.85 });
+  // The full neon ring stays behind the rat; only its front half is drawn over it, or the back half cuts across the body.
+  back.ellipse(0, 0, 53, 19).stroke({ width: 6, color: NEON.cyan, alpha: 0.16 });
+  back.ellipse(0, 0, 50, 17).stroke({ width: 2.5, color: NEON.cyan, alpha: 0.85 });
+  halfRing(rim, 53, 19).stroke({ width: 6, color: NEON.cyan, alpha: 0.16 });
+  halfRing(rim, 50, 17).stroke({ width: 2.5, color: NEON.cyan, alpha: 0.85 });
+}
+
+/** The lower (front) half of an ellipse centred on the origin, as an open path. */
+function halfRing(g: Graphics, rx: number, ry: number): Graphics {
+  g.moveTo(rx, 0);
+  for (let k = 1; k <= 32; k++) g.lineTo(Math.cos((Math.PI * k) / 32) * rx, Math.sin((Math.PI * k) / 32) * ry);
+  return g;
 }
 
 /** The rat's body: about 70 wide and 80 tall above its origin. */

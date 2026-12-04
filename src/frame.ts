@@ -9,6 +9,8 @@ export class GameFrame {
   /** performance.now() at the round's start, for the elapsed time sent with arena:start. */
   private startedAt = 0;
   private ready = false;
+  /** arena:stop was sent for this round; it is sent once. */
+  private stopped = false;
   /** Identifies the loaded round so repeated room updates don't reload it. */
   key = '';
 
@@ -66,7 +68,9 @@ export class GameFrame {
   }
 
   stop(): void {
-    if (this.ready) this.post({ type: 'arena:stop' });
+    if (!this.ready || this.stopped) return;
+    this.stopped = true;
+    this.post({ type: 'arena:stop' });
   }
 
   destroy(): void {
@@ -75,6 +79,7 @@ export class GameFrame {
     this.puzzle = null;
     this.wantStart = false;
     this.ready = false;
+    this.stopped = false;
     this.key = '';
   }
 

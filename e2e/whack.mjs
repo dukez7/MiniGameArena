@@ -11,6 +11,16 @@ await withTournament(process.env.E2E_PORT ?? '3462', async ({ host, bob, cat }) 
   await Promise.all([playWhack(fh, 200), playWhack(fb, 450)]);
   await host.waitForSelector('#winCard:not([hidden])', { timeout: 60000 });
   assert.match(await host.textContent('#winCard'), /Đủ điểm!/);
+  // Behind the win card the board is frozen: no rats, no clock (Cat is idle, so the round is still on).
+  const t0 = await fh.evaluate(() => window.__whack.session.tick);
+  await sleep(600);
+  assert.equal(await fh.evaluate(() => window.__whack.session.tick), t0, 'board stops once the server says done');
+  // The host's leave asks in the themed dialog; "Ở lại" keeps the room.
+  await host.click('#btnLeaveArena');
+  await host.waitForSelector('#confirmLeave[open]');
+  await host.click('#confirmLeave button[value=stay]');
+  await host.waitForFunction(() => !document.getElementById('confirmLeave').open);
+  assert.ok(await host.isVisible('#winCard'), 'still in the round after "Ở lại"');
   await cat.waitForFunction(() => document.querySelector('#banner')?.textContent.includes('Bạn đã bị loại'), null, { timeout: 60000 });
   assert.match(await host.textContent('#banner'), /Bạn đi tiếp/);
   assert.match(await bob.textContent('#banner'), /Bạn đi tiếp/);

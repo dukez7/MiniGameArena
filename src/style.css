@@ -53,6 +53,18 @@ ol { margin: 0; padding: 0; list-style: none; }
 .btn:disabled { opacity: 0.4; cursor: default; }
 .btn.primary { background: linear-gradient(135deg, #7b5cff, var(--magenta)); border-color: transparent; color: #fff; }
 .btn.wide { width: 100%; }
+.btn.danger { background: rgba(255, 93, 122, 0.14); border-color: rgba(255, 93, 122, 0.55); color: var(--danger); }
+.btn.danger:hover:not(:disabled) { border-color: var(--danger); background: rgba(255, 93, 122, 0.24); }
+
+/* Themed confirm (native <dialog>: modal, Esc cancels, focus stays inside). */
+.confirm { width: min(380px, calc(100% - 32px)); padding: 24px 24px 20px; border: 1px solid rgba(255, 79, 216, 0.4); border-radius: var(--radius); background: var(--panel); color: var(--text); box-shadow: 0 0 40px rgba(255, 79, 216, 0.18); font-family: var(--font); }
+.confirm[open] { animation: confirm-in 0.18s ease-out; }
+.confirm::backdrop { background: rgba(7, 5, 23, 0.72); backdrop-filter: blur(3px); }
+.confirm h2 { margin: 0 0 8px; font-size: 20px; color: var(--magenta); }
+.confirm p { margin: 0 0 20px; color: var(--muted); line-height: 1.5; }
+.confirm-actions { display: flex; gap: 10px; justify-content: flex-end; }
+.confirm-actions .btn { flex: 1; }
+@keyframes confirm-in { from { opacity: 0; transform: scale(0.94); } }
 .link { background: none; border: 0; color: var(--muted); text-decoration: underline; padding: 6px; }
 /* Thin neon scrollbars to match the theme. */
 ::-webkit-scrollbar { width: 8px; height: 8px; }

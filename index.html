@@ -93,6 +93,16 @@
   <!-- Outside the stage so spectators, whose stage is hidden, also see each round start. -->
   <div class="confetti-rain" id="confettiRain" hidden aria-hidden="true"></div>
   <div class="countdown" id="countdown" hidden aria-live="assertive"></div>
+  <dialog class="confirm" id="confirmLeave" aria-labelledby="confirmLeaveTitle">
+    <form method="dialog">
+      <h2 id="confirmLeaveTitle">Rời phòng?</h2>
+      <p>Bạn là chủ phòng. Nếu bạn rời đi, phòng sẽ đóng và mọi người quay về màn hình chính.</p>
+      <div class="confirm-actions">
+        <button class="btn" value="stay" autofocus>Ở lại</button>
+        <button class="btn danger" value="leave">Rời phòng</button>
+      </div>
+    </form>
+  </dialog>
   <div class="toast" id="toast" role="status"></div>
   <script type="module" src="/src/main.ts"></script>
   <footer class="credit">
