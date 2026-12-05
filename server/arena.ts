@@ -436,7 +436,7 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
       const room = rooms.get(code);
       if (!name || !validIds(msg)) return send(conn.ws, { t: 'error', key: 'err.badName' });
       // 'closed', not 'error': a client reconnecting after a restart must leave the dead room, not stay on it.
-      if (!room) return send(conn.ws, { t: 'closed', key: 'err.roomGone', params: { code } });
+      if (!room) return send(conn.ws, code ? { t: 'closed', key: 'err.roomGone', params: { code } } : { t: 'closed', key: 'err.noRoom' });
       const existing = room.players.get(msg.playerId);
       if (existing) {
         // Player ids are public (they are in every room view); only the secret proves it is the same person.

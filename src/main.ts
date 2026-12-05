@@ -5,7 +5,7 @@ import { beep, music, musicVol, muted, setMusicVolume, toggleMute } from './audi
 import { GameFrame } from './frame.ts';
 import { LIMITS, type Params, type PlayerView, type RoomView, type RoundSpec } from './net/protocol.ts';
 import { RoomClient } from './net/room.ts';
-import { applyStatic, lang, onLang, setLang, t, tr } from '../games/shared/i18n.ts';
+import { applyStatic, lang, onLang, setLang, t, tr, type Key } from '../games/shared/i18n.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const el = {
@@ -75,8 +75,17 @@ const clock = (ms: number) => {
 };
 
 let toastTimer = 0;
-function toast(msg: string): void {
-  el.toast.textContent = msg;
+/** The toast and home error as a key and params, so a language switch can redo them. */
+type Shown = { key: string | undefined; p?: Params } | null;
+let toastMsg: Shown = null;
+let homeMsg: Shown = null;
+function homeErr(key: string | undefined, p?: Params): void {
+  homeMsg = key ? { key, p } : null;
+  el.homeErr.textContent = key ? tr(key, p) : '';
+}
+function toast(key: string | undefined, p?: Params): void {
+  toastMsg = { key, p };
+  el.toast.textContent = tr(key, p);
   el.toast.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => el.toast.classList.remove('show'), 2600);
@@ -164,7 +173,7 @@ namePlaceholder();
 function readName(): string | null {
   const name = el.nameInput.value.replace(/\s+/g, ' ').trim();
   if (name.length < 2) {
-    el.homeErr.textContent = t('err.nameLen');
+    homeErr('err.nameLen');
     el.nameInput.focus();
     return null;
   }
@@ -174,7 +183,7 @@ function readName(): string | null {
 
 el.btnCreate.addEventListener('click', () => {
   const name = readName();
-  if (name) room.create(store.playerId, store.secret, name).catch((e: Error) => (el.homeErr.textContent = tr(e.message)));
+  if (name) room.create(store.playerId, store.secret, name).catch((e: Error) => homeErr(e.message));
 });
 
 el.joinForm.addEventListener('submit', (e) => {
@@ -183,10 +192,10 @@ el.joinForm.addEventListener('submit', (e) => {
   if (!name) return;
   const code = el.codeInput.value.replace(/\D/g, '');
   if (code.length !== 6) {
-    el.homeErr.textContent = t('err.codeLen');
+    homeErr('err.codeLen');
     return;
   }
-  room.join(store.playerId, store.secret, name, code).catch((err: Error) => (el.homeErr.textContent = tr(err.message)));
+  room.join(store.playerId, store.secret, name, code).catch((err: Error) => homeErr(err.message));
 });
 el.codeInput.addEventListener('input', () => (el.codeInput.value = el.codeInput.value.replace(/\D/g, '').slice(0, 6)));
 
@@ -378,7 +387,7 @@ function photoButton(code: string, s: RoundSpec, i: number): string {
 /** Centre-crops the photo to the puzzle's 5:4, shrinks it to 1000×800 JPEG and uploads it; returns its id. */
 async function uploadPhoto(code: string, file: File): Promise<string> {
   const bmp = await createImageBitmap(file).catch(() => {
-    throw new Error(t('err.readPhoto'));
+    throw new Error('err.readPhoto');
   });
   const c = document.createElement('canvas');
   c.width = 1000;
@@ -387,14 +396,14 @@ async function uploadPhoto(code: string, file: File): Promise<string> {
   c.getContext('2d')!.drawImage(bmp, (c.width - bmp.width * k) / 2, (c.height - bmp.height * k) / 2, bmp.width * k, bmp.height * k);
   bmp.close();
   const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/jpeg', 0.85));
-  if (!blob) throw new Error(t('err.processPhoto'));
+  if (!blob) throw new Error('err.processPhoto');
   const res = await fetch(`/api/room/${code}/images`, {
     method: 'POST',
     headers: { 'content-type': 'image/jpeg', 'x-player-id': store.playerId, 'x-secret': store.secret },
     body: blob,
   });
   const body = (await res.json().catch(() => ({}))) as { id?: string; error?: string; params?: Params };
-  if (!res.ok || !body.id) throw new Error(tr(body.error ?? 'err.upload', body.params));
+  if (!res.ok || !body.id) throw Object.assign(new Error(body.error ?? 'err.upload'), { params: body.params });
   return body.id;
 }
 
@@ -412,7 +421,7 @@ el.photoInput.addEventListener('change', async () => {
       if (rs[i]?.game === 'jigsaw') rs[i].image = id;
     });
   } catch (e) {
-    toast((e as Error).message);
+    toast((e as Error).message, (e as Error & { params?: Params }).params);
   } finally {
     uploading.delete(i);
     if (room.room) renderLobby(room.room);
@@ -430,7 +439,7 @@ el.btnAddRound.addEventListener('click', () => {
 });
 el.btnStart.addEventListener('click', () => {
   const n = room.room?.rounds.length ?? 0;
-  if (drafts) return toast(t('lobby.noGame', { n: n + 1 }));
+  if (drafts) return toast('lobby.noGame', { n: n + 1 });
   room.send({ t: 'start' });
 });
 /** Leaving as the host closes the room for everyone, so ask first when others are in it. */
@@ -447,7 +456,7 @@ el.btnLeave.addEventListener('click', leaveRoom);
 el.btnLeaveArena.addEventListener('click', leaveRoom);
 el.roomCode.addEventListener('click', () => {
   const link = `${location.origin}/?room=${el.roomCode.textContent}`;
-  void navigator.clipboard?.writeText(link).then(() => toast(t('lobby.copied')));
+  void navigator.clipboard?.writeText(link).then(() => toast('lobby.copied'));
 });
 
 // ---------------------------------------------------------------- arena
@@ -656,7 +665,7 @@ function renderWinCard(r: RoomView, self: PlayerView | null, racers: PlayerView[
     el.winCard.innerHTML = `<div class="win-pop${fellDown || timedOut ? ' fell' : ''}">
       <div class="confetti" aria-hidden="true">${confetti}</div>
       <span class="win-rank" id="winRank"></span>
-      <h2>${t(timedOut ? 'win.timeout' : fellDown ? 'win.fell' : isRunner(r) ? 'win.goal' : r.rounds[r.round].game === 'whack' ? 'win.points' : 'win.done')}</h2>
+      ${((k: Key) => `<h2 data-i18n="${k}">${t(k)}</h2>`)(timedOut ? 'win.timeout' : fellDown ? 'win.fell' : isRunner(r) ? 'win.goal' : r.rounds[r.round].game === 'whack' ? 'win.points' : 'win.done')}
       <p class="win-time">${timedOut ? `${r.total ? Math.round((self.done / r.total) * 100) : 0}%` : formatTime(fellDown ? self.deadMs! : self.finishedMs!)}</p>
       <p class="win-wait" id="winWait"></p>
     </div>`;
@@ -734,6 +743,8 @@ el.stageMsg.addEventListener('click', (e) => {
 
 /** Per-frame: countdown overlay, time left, start/stop signals to the game. */
 let lastCount = '';
+/** Set by a language switch: repaint the countdown overlay without beeping again. */
+let quiet = false;
 let lastSec = 0;
 function tick(): void {
   const r = room.room;
@@ -757,7 +768,7 @@ function tick(): void {
   } else el.timeLeft.textContent = '';
   if (count !== lastCount) {
     lastCount = count;
-    if (count) beep(count === 'go' ? 'go' : 'count');
+    if (count && !quiet) beep(count === 'go' ? 'go' : 'count');
     el.countdown.hidden = !count;
     const spec = r && r.round >= 0 ? r.rounds[r.round] : null;
     el.countdown.innerHTML = count && spec
@@ -766,6 +777,7 @@ function tick(): void {
         : `<small>${t('round', { n: r!.round + 1 })} · ${roundLabel(spec)}</small><span>${count}</span>${spec.game === 'runner' ? runnerGuide(isSurvival(r!)) : spec.game === 'whack' ? whackGuide(r!.total, spec.diff === 'hard') : ''}`
       : '';
   }
+  quiet = false;
   requestAnimationFrame(tick);
 }
 
@@ -805,9 +817,8 @@ room.onRoom = (r) => {
   render(r);
 };
 room.onError = (key, params) => {
-  const msg = tr(key, params);
-  if (!room.room) el.homeErr.textContent = msg;
-  else toast(msg);
+  if (!room.room) homeErr(key, params);
+  else toast(key, params);
 };
 
 el.nameInput.value = store.name;
@@ -823,7 +834,7 @@ if (linked.length === 6) {
     .then((res) => res.json() as Promise<{ exists: boolean }>)
     .then(({ exists }) => {
       if (exists || room.room) return;
-      el.homeErr.textContent = t('err.roomGone', { code: linked });
+      homeErr('err.roomGone', { code: linked });
       el.codeInput.value = '';
     })
     .catch(() => {}); // offline: the join attempt reports it
@@ -837,7 +848,10 @@ function relabel(): void {
   if (room.room) el.finalists.value = String(room.room.finalists ?? 'auto');
   soundIcon();
   lastCount = ''; // repaint the countdown overlay
-  el.winCard.dataset.k = ''; // rebuild the finished card's title
+  quiet = true;
+  // The finished card's title relabels through data-i18n, so its animation doesn't replay.
+  if (homeMsg) homeErr(homeMsg.key, homeMsg.p);
+  if (toastMsg) el.toast.textContent = tr(toastMsg.key, toastMsg.p);
   if (picker.open) {
     picker.close();
     openPicker(pickFor);

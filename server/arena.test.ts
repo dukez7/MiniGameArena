@@ -409,6 +409,8 @@ describe('arena', () => {
     late.send({ t: 'join', playerId: late.id, secret: late.secret, name: late.name, code });
     // 'closed', not 'error': a client reconnecting into it goes home instead of staying on a dead screen.
     expect(late.sent[late.sent.length - 1]).toEqual({ t: 'closed', key: 'err.roomGone', params: { code } });
+    late.send({ t: 'join', playerId: late.id, secret: late.secret, name: 'Late', code: '' });
+    expect(late.sent[late.sent.length - 1]).toEqual({ t: 'closed', key: 'err.noRoom' });
     const before = ps[1].sent.length;
     vi.advanceTimersByTime(300_000);
     expect(ps[1].sent.length).toBe(before);

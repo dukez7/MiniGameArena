@@ -39,6 +39,7 @@ const vi = {
   'err.readPhoto': 'Không đọc được ảnh này. Hãy chọn ảnh JPG hoặc PNG.',
   'err.processPhoto': 'Không xử lý được ảnh này.',
   'err.upload': 'Không tải được ảnh lên. Thử lại nhé.',
+  'err.unknown': 'Có lỗi xảy ra. Thử tải lại trang.',
   // lobby
   'lobby.code': 'Mã phòng',
   'lobby.copyTitle': 'Bấm để sao chép link mời',
@@ -237,6 +238,7 @@ const en: Record<Key, string> = {
   'err.readPhoto': "Can't read this photo. Pick a JPG or PNG.",
   'err.processPhoto': "Couldn't process this photo.",
   'err.upload': 'Upload failed. Try again.',
+  'err.unknown': 'Something went wrong. Try reloading the page.',
   'lobby.code': 'Room code',
   'lobby.copyTitle': 'Click to copy the invite link',
   'lobby.copied': 'Invite link copied',
@@ -397,15 +399,8 @@ const en: Record<Key, string> = {
 export const DICT: Record<Lang, Record<Key, string>> = { vi, en };
 const STORE = 'arena.lang';
 
-/** Used when storage is blocked: the choice then lasts for this page only. */
-let mem: string | null = null;
-function stored(): string | null {
-  try {
-    return globalThis.localStorage?.getItem(STORE) ?? mem;
-  } catch {
-    return mem;
-  }
-}
+// The arena needs localStorage anyway (player id, sound), so there is no fallback when it is blocked.
+const stored = (): string | null => globalThis.localStorage?.getItem(STORE) ?? null;
 
 export const lang = (): Lang => (stored() === 'en' ? 'en' : 'vi');
 export const isKey = (x: unknown): x is Key => typeof x === 'string' && Object.hasOwn(vi, x);
@@ -416,7 +411,8 @@ export function t(key: Key, p?: Record<string, string | number>): string {
 }
 
 /** A key from the server or an Error message: translated when known, shown as is otherwise (newer server). */
-export const tr = (key: string, p?: Record<string, string | number>): string => (isKey(key) ? t(key, p) : key);
+export const tr = (key: string | undefined, p?: Record<string, string | number>): string =>
+  isKey(key) ? t(key, p) : !key || /^[a-z]+\.\w+$/.test(key) ? t('err.unknown') : key;
 
 /** Relabels static HTML: `data-i18n` (text), `data-i18n-aria`, `data-i18n-title`, `data-i18n-ph` (placeholder). */
 export function applyStatic(root: ParentNode): void {
@@ -451,11 +447,6 @@ export function followLang(cb: () => void = () => {}): void {
 }
 
 export function setLang(l: Lang): void {
-  mem = l;
-  try {
-    localStorage.setItem(STORE, l);
-  } catch {
-    // storage blocked: `mem` keeps the choice
-  }
+  localStorage.setItem(STORE, l);
   fire();
 }

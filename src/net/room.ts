@@ -8,7 +8,7 @@ export class RoomClient {
   room: RoomView | null = null;
   onRoom: (room: RoomView | null) => void = () => {};
   /** A dictionary key (see `tr` in games/shared/i18n.ts) and its params. */
-  onError: (key: string, params?: Params) => void = () => {};
+  onError: (key: string | undefined, params?: Params) => void = () => {};
 
   private ws: WebSocket | null = null;
   private opening: Promise<void> | null = null;
@@ -94,11 +94,11 @@ export class RoomClient {
         this.rejoin = null;
         this.room = null;
         this.onRoom(null);
-        this.onError(msg.key, msg.params);
+        this.onError(msg.key ?? (msg as { msg?: string }).msg, msg.params); // `msg`: a server older than this page
         break;
       case 'error':
         if (!this.room) this.rejoin = null; // a failed create/join must not keep retrying
-        this.onError(msg.key, msg.params);
+        this.onError(msg.key ?? (msg as { msg?: string }).msg, msg.params); // `msg`: a server older than this page
         break;
     }
   }

@@ -37,6 +37,9 @@ describe('i18n', () => {
     expect(isKey('err.badName')).toBe(true);
     expect(isKey('toString')).toBe(false);
     expect(tr('err.badName')).toBe('Tên không hợp lệ');
-    expect(tr('err.fromNewerServer')).toBe('err.fromNewerServer');
+    // A key from a newer server reads as a generic error; plain text from an older server shows as is.
+    expect(tr('err.fromNewerServer')).toBe(DICT.vi['err.unknown']);
+    expect(tr('Phòng đã đầy')).toBe('Phòng đã đầy');
+    expect(tr(undefined)).toBe(DICT.vi['err.unknown']);
   });
 });
