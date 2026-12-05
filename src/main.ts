@@ -141,6 +141,8 @@ const BLURB: Record<GameId, string> = {
   whack: 'Đập chuột thật nhanh, né bom, săn chuột vàng.',
   jigsaw: 'Ghép lại bức ảnh chủ phòng tải lên.',
 };
+/** Xếp hình: the round's uploaded photo, or the sample picture. */
+const photoUrl = (code: string, s: RoundSpec) => (s.game !== 'jigsaw' ? '' : s.image ? `/api/room/${code}/images/${s.image}` : '/thumbs/liquid.jpg');
 const gameTag = (g: GameId) => (GAMES[g].kind === 'puzzle' ? 'Giải đố' : 'Phản xạ');
 const thumb = (g: GameId, w: number) => `<img src="/thumbs/${g}.jpg" alt="" width="${w}" height="${(w * 5) / 8}" />`;
 /** Survival round (Neon Runner): ranked by who is still running, not by solving. */
@@ -538,7 +540,7 @@ function renderArena(r: RoomView): void {
   el.btnLeaveArena.hidden = !isHost(r) || r.state === 'final';
   el.howto.textContent = r.state === 'final' || !spec ? '' : HOWTO[spec.game] + (spec.game === 'runner' ? (isSurvival(r) ? RUNNER_FINAL : RUNNER_GOAL) : spec.game === 'whack' && spec.diff === 'hard' ? WHACK_BOMB : '');
   // One chip per colour of the puzzle, lit as this player completes them.
-  const showColors = live && inRace && r.total > 0 && !isTimed(r);
+  const showColors = live && inRace && r.total > 0 && !isTimed(r) && spec.game !== 'jigsaw';
   el.colorsBox.hidden = !showColors;
   if (showColors) {
     const done = self!.finishedMs !== null ? r.total : self!.done;
@@ -551,7 +553,7 @@ function renderArena(r: RoomView): void {
   // The game frame lives only while this player races the current round.
   if (live && inRace && r.seed !== null) {
     const key = `${r.code}:${r.round}:${r.seed}`;
-    if (frame.key !== key) frame.load(key, spec.game, spec.diff, r.seed, r.total && isTimed(r) ? r.total : 0, spec.limitSec);
+    if (frame.key !== key) frame.load(key, spec.game, spec.diff, r.seed, r.total && isTimed(r) ? r.total : 0, spec.limitSec, photoUrl(r.code, spec));
     // Done by the server's word: freeze the board behind the win card (timed games keep running until told).
     else if (self!.finishedMs !== null || self!.deadMs !== null) frame.stop();
   } else frame.destroy();

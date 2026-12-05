@@ -3,8 +3,8 @@ import { MAX_MOVES, parseGameMsg, parseHostMsg } from './embed.ts';
 
 describe('parseHostMsg', () => {
   it('accepts valid messages', () => {
-    expect(parseHostMsg({ type: 'arena:load', diff: 'hard', seed: 123456 })).toEqual({ type: 'arena:load', diff: 'hard', seed: 123456, goal: 0, limit: 0 });
-    expect(parseHostMsg({ type: 'arena:load', diff: 'easy', seed: 1, goal: 2700, limit: 60 })).toEqual({ type: 'arena:load', diff: 'easy', seed: 1, goal: 2700, limit: 60 });
+    expect(parseHostMsg({ type: 'arena:load', diff: 'hard', seed: 123456 })).toEqual({ type: 'arena:load', diff: 'hard', seed: 123456, goal: 0, limit: 0, image: '' });
+    expect(parseHostMsg({ type: 'arena:load', diff: 'easy', seed: 1, goal: 2700, limit: 60 })).toEqual({ type: 'arena:load', diff: 'easy', seed: 1, goal: 2700, limit: 60, image: '' });
     // elapsed: how long ago the round started; missing, negative or not a number means it starts now.
     expect(parseHostMsg({ type: 'arena:start' })).toEqual({ type: 'arena:start', elapsed: 0 });
     expect(parseHostMsg({ type: 'arena:start', elapsed: 4321.5 })).toEqual({ type: 'arena:start', elapsed: 4321.5 });
@@ -32,5 +32,15 @@ describe('parseGameMsg', () => {
     expect(parseGameMsg({ type: 'arena:progress', moves: [[1]] })).toBeNull();
     expect(parseGameMsg({ type: 'arena:finish' })).toBeNull();
     expect(parseGameMsg({ type: 'arena:whatever' })).toBeNull();
+  });
+});
+describe('arena:load image', () => {
+  const load = (image: unknown) => parseHostMsg({ type: 'arena:load', diff: 'easy', seed: 1, goal: 0, limit: 60, image });
+
+  it('keeps same-origin paths and drops anything else', () => {
+    expect(load('/api/room/AB12/images/x')).toMatchObject({ image: '/api/room/AB12/images/x' });
+    expect(load('https://evil.example/x.jpg')).toMatchObject({ image: '' });
+    expect(load('//evil.example/x.jpg')).toMatchObject({ image: '' });
+    expect(load(undefined)).toMatchObject({ image: '' });
   });
 });
