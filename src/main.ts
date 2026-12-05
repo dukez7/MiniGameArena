@@ -3,8 +3,9 @@ import { NUT_COLORS } from '../games/nut/render/palette.ts';
 import { cssColor, PALETTE } from '../games/liquid/render/palette.ts';
 import { beep, music, musicVol, muted, setMusicVolume, toggleMute } from './audio.ts';
 import { GameFrame } from './frame.ts';
-import { LIMITS, type PlayerView, type RoomView, type RoundSpec } from './net/protocol.ts';
+import { LIMITS, type Params, type PlayerView, type RoomView, type RoundSpec } from './net/protocol.ts';
 import { RoomClient } from './net/room.ts';
+import { tr } from '../games/shared/i18n.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const el = {
@@ -188,7 +189,7 @@ function readName(): string | null {
 
 el.btnCreate.addEventListener('click', () => {
   const name = readName();
-  if (name) room.create(store.playerId, store.secret, name).catch((e: Error) => (el.homeErr.textContent = e.message));
+  if (name) room.create(store.playerId, store.secret, name).catch((e: Error) => (el.homeErr.textContent = tr(e.message)));
 });
 
 el.joinForm.addEventListener('submit', (e) => {
@@ -200,7 +201,7 @@ el.joinForm.addEventListener('submit', (e) => {
     el.homeErr.textContent = 'Mã phòng gồm đúng 6 chữ số.';
     return;
   }
-  room.join(store.playerId, store.secret, name, code).catch((err: Error) => (el.homeErr.textContent = err.message));
+  room.join(store.playerId, store.secret, name, code).catch((err: Error) => (el.homeErr.textContent = tr(err.message)));
 });
 el.codeInput.addEventListener('input', () => (el.codeInput.value = el.codeInput.value.replace(/\D/g, '').slice(0, 6)));
 
@@ -404,8 +405,8 @@ async function uploadPhoto(code: string, file: File): Promise<string> {
     headers: { 'content-type': 'image/jpeg', 'x-player-id': store.playerId, 'x-secret': store.secret },
     body: blob,
   });
-  const body = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
-  if (!res.ok || !body.id) throw new Error(body.error ?? 'Không tải được ảnh lên. Thử lại nhé.');
+  const body = (await res.json().catch(() => ({}))) as { id?: string; error?: string; params?: Params };
+  if (!res.ok || !body.id) throw new Error(tr(body.error ?? 'err.upload', body.params));
   return body.id;
 }
 
@@ -816,7 +817,8 @@ room.onRoom = (r) => {
   else sessionStorage.removeItem('arena.room');
   render(r);
 };
-room.onError = (msg) => {
+room.onError = (key, params) => {
+  const msg = tr(key, params);
   if (!room.room) el.homeErr.textContent = msg;
   else toast(msg);
 };

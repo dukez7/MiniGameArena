@@ -4,7 +4,8 @@ import type { WebSocket } from 'ws';
 import { GAMES, isDiffKey, isGameId, isMove, type Move, type Puzzle, type SurvivalDef } from '../games/registry.ts';
 import { TICK_MS } from '../games/runner/core/sim.ts';
 import { MAX_MOVES } from '../games/shared/embed.ts';
-import { LIMITS, type PlayerView, type RoomState, type RoomView, type RoundSpec, type ServerMsg } from '../src/net/protocol.ts';
+import { LIMITS, type PlayerView, type RoomState, type RoomView, type RoundSpec, type ServerMsg, type Params } from '../src/net/protocol.ts';
+import type { Key } from '../games/shared/i18n.ts';
 import { eliminate, finalTarget, overallStandings, quota, rankRound, rankSurvival } from './rules.ts';
 
 const MIN_MS_PER_MOVE = 120;
@@ -339,7 +340,7 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
     if (room && p && room.hostId === p.id) {
       // The host leaving closes the room for everyone, in any state.
       dropRoom(room);
-      for (const other of room.players.values()) if (other !== p) send(other.ws, { t: 'closed', msg: 'Chủ phòng đã rời đi, phòng đã đóng.' });
+      for (const other of room.players.values()) if (other !== p) send(other.ws, { t: 'closed', key: 'err.hostLeft' });
     } else if (room && p) {
       // Mid-tournament the seat stays (they time out and keep a place in the standings).
       if (room.state === 'lobby') room.players.delete(p.id);
@@ -400,7 +401,7 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
 
     create(conn, msg) {
       const name = cleanName(msg.name);
-      if (!name || !validIds(msg)) return send(conn.ws, { t: 'error', msg: 'Tên không hợp lệ' });
+      if (!name || !validIds(msg)) return send(conn.ws, { t: 'error', key: 'err.badName' });
       leave(conn);
       const room: Room = {
         code: newCode(),
@@ -433,20 +434,20 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
       const name = cleanName(msg.name);
       const code = typeof msg.code === 'string' ? msg.code.trim() : '';
       const room = rooms.get(code);
-      if (!name || !validIds(msg)) return send(conn.ws, { t: 'error', msg: 'Tên không hợp lệ' });
+      if (!name || !validIds(msg)) return send(conn.ws, { t: 'error', key: 'err.badName' });
       // 'closed', not 'error': a client reconnecting after a restart must leave the dead room, not stay on it.
-      if (!room) return send(conn.ws, { t: 'closed', msg: `Phòng ${code || 'này'} không tồn tại hoặc đã đóng.` });
+      if (!room) return send(conn.ws, { t: 'closed', key: 'err.roomGone', params: { code } });
       const existing = room.players.get(msg.playerId);
       if (existing) {
         // Player ids are public (they are in every room view); only the secret proves it is the same person.
-        if (existing.secret !== msg.secret) return send(conn.ws, { t: 'error', msg: 'Tên này đã có người dùng trong phòng.' });
+        if (existing.secret !== msg.secret) return send(conn.ws, { t: 'error', key: 'err.nameTaken' });
         // Reconnect: keep progress, swap the socket.
         if (existing.ws && existing.ws !== conn.ws) existing.ws.close(4000, 'replaced');
         existing.ws = conn.ws;
         existing.name = name;
       } else {
-        if (room.state !== 'lobby') return send(conn.ws, { t: 'error', msg: 'Giải đấu đang diễn ra. Vui lòng chờ giải sau.' });
-        if (room.players.size >= LIMITS.maxPlayers) return send(conn.ws, { t: 'error', msg: `Phòng đã đủ ${LIMITS.maxPlayers} người.` });
+        if (room.state !== 'lobby') return send(conn.ws, { t: 'error', key: 'err.inProgress' });
+        if (room.players.size >= LIMITS.maxPlayers) return send(conn.ws, { t: 'error', key: 'err.roomFull', params: { n: LIMITS.maxPlayers } });
         room.players.set(msg.playerId, newPlayer(msg.playerId, msg.secret, name, conn.ws));
       }
       if (conn.code && conn.code !== code) leave(conn);
@@ -464,7 +465,7 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
       const room = hostRoom(conn);
       const rounds = cleanRounds(msg.rounds, new Set(room?.images.keys()));
       if (!room || room.state !== 'lobby') return;
-      if (!rounds) return send(conn.ws, { t: 'error', msg: `Giải cần từ 1 đến ${LIMITS.maxRounds} màn hợp lệ.` });
+      if (!rounds) return send(conn.ws, { t: 'error', key: 'err.rounds', params: { n: LIMITS.maxRounds } });
       room.rounds = rounds;
       broadcast(room);
     },
@@ -474,7 +475,7 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
       if (!room || room.state !== 'lobby') return;
       const n = msg.n;
       const ok = n === null || (typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= LIMITS.maxPlayers);
-      if (!ok) return send(conn.ws, { t: 'error', msg: `Số người vào chung kết phải từ 1 đến ${LIMITS.maxPlayers}.` });
+      if (!ok) return send(conn.ws, { t: 'error', key: 'err.finalists', params: { n: LIMITS.maxPlayers } });
       room.finalists = n;
       broadcast(room);
     },
@@ -484,7 +485,7 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
       if (!room || room.state !== 'lobby') return;
       // Players who dropped in the lobby don't take part.
       for (const [id, p] of room.players) if (!p.ws) room.players.delete(id);
-      if (room.players.size < LIMITS.minPlayers) return send(conn.ws, { t: 'error', msg: 'Cần ít nhất 2 người để bắt đầu.' });
+      if (room.players.size < LIMITS.minPlayers) return send(conn.ws, { t: 'error', key: 'err.minPlayers' });
       room.startCount = room.players.size;
       room.standings = null;
       for (const p of room.players.values()) Object.assign(p, { out: null, lastRank: 0 });
@@ -520,9 +521,9 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
         return;
       }
       const res = replayDone(room, msg.moves);
-      if (!res || res.done !== room.puzzle!.total) return send(conn.ws, { t: 'error', msg: 'Máy chủ không xác nhận được lời giải.' });
+      if (!res || res.done !== room.puzzle!.total) return send(conn.ws, { t: 'error', key: 'err.badSolve' });
       const timeMs = Date.now() - room.startAt!;
-      if (timeMs < res.count * MIN_MS_PER_MOVE) return send(conn.ws, { t: 'error', msg: 'Thời gian không hợp lệ.' });
+      if (timeMs < res.count * MIN_MS_PER_MOVE) return send(conn.ws, { t: 'error', key: 'err.badTime' });
       p.finishedMs = timeMs;
       p.done = room.puzzle!.total;
       p.doneAt = timeMs;
@@ -571,22 +572,22 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
     hasRoom: (code: string) => rooms.has(code),
 
     /** Host-only photo upload in the lobby; `status` is the HTTP code for a refusal. */
-    addImage(code: string, playerId: string, secret: string, body: Buffer): { id: string } | { error: string; status: number } {
+    addImage(code: string, playerId: string, secret: string, body: Buffer): { id: string } | { error: Key; params?: Params; status: number } {
       const room = rooms.get(code);
-      if (!room) return { error: 'Phòng không tồn tại.', status: 404 };
+      if (!room) return { error: 'err.noRoom', status: 404 };
       const p = room.players.get(playerId);
-      if (!p || p.secret !== secret || room.hostId !== playerId) return { error: 'Chỉ chủ phòng được tải ảnh.', status: 403 };
-      if (room.state !== 'lobby') return { error: 'Giải đã bắt đầu, không đổi ảnh được nữa.', status: 403 };
-      if (body.length > LIMITS.maxImageBytes) return { error: 'Ảnh quá lớn (tối đa 512 KB).', status: 413 };
-      if (body.length < 4 || body[0] !== 0xff || body[1] !== 0xd8 || body[2] !== 0xff) return { error: 'Ảnh phải là JPEG.', status: 400 };
+      if (!p || p.secret !== secret || room.hostId !== playerId) return { error: 'err.hostOnly', status: 403 };
+      if (room.state !== 'lobby') return { error: 'err.started', status: 403 };
+      if (body.length > LIMITS.maxImageBytes) return { error: 'err.tooBig', status: 413 };
+      if (body.length < 4 || body[0] !== 0xff || body[1] !== 0xd8 || body[2] !== 0xff) return { error: 'err.notJpeg', status: 400 };
       const used = new Set(room.rounds.map((r) => r.image));
       for (const old of room.images.keys()) {
         if (room.images.size < LIMITS.maxImages) break;
         if (!used.has(old)) dropImage(room, old);
       }
-      if (room.images.size >= LIMITS.maxImages) return { error: `Phòng đã đủ ${LIMITS.maxImages} ảnh. Bỏ bớt màn xếp hình rồi thử lại.`, status: 413 };
+      if (room.images.size >= LIMITS.maxImages) return { error: 'err.maxImages', params: { n: LIMITS.maxImages }, status: 413 };
       // Every room together: a script opening many rooms must not fill the server's memory.
-      if (imageBytes + body.length > imageBudget) return { error: 'Máy chủ đang hết chỗ lưu ảnh. Thử lại sau.', status: 503 };
+      if (imageBytes + body.length > imageBudget) return { error: 'err.noSpace', status: 503 };
       const id = randomUUID();
       room.images.set(id, body);
       imageBytes += body.length;

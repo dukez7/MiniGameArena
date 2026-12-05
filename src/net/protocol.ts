@@ -1,5 +1,6 @@
 /** WebSocket message shapes shared by the arena client and server (`/api/ws`). */
 import type { DiffKey, GameId, Move } from '../../games/registry.ts';
+import type { Key } from '../../games/shared/i18n.ts';
 
 export interface RoundSpec {
   game: GameId;
@@ -7,7 +8,7 @@ export interface RoundSpec {
   limitSec: number;
   /** Points to reach, set by the host (Rat Smash only); missing: computed from the seed. */
   goal?: number;
-  /** Xếp hình only: id of a photo uploaded to this room; missing: the sample picture. */
+  /** Jigsaw only: id of a photo uploaded to this room; missing: the sample picture. */
   image?: string;
 }
 
@@ -73,8 +74,11 @@ export type ServerMsg =
   | { t: 'room'; room: RoomView }
   | { t: 'left' }
   /** The host left: the room is gone and everyone goes back home. */
-  | { t: 'closed'; msg: string }
-  | { t: 'error'; msg: string };
+  | { t: 'closed'; key: Key; params?: Params }
+  | { t: 'error'; key: Key; params?: Params };
+
+/** Fills the dictionary text's `{name}` placeholders on the client. */
+export type Params = Record<string, string | number>;
 
 export const LIMITS = {
   countdownMs: 5000,
@@ -87,12 +91,12 @@ export const LIMITS = {
   minPlayers: 2,
   maxRounds: 10,
   maxGoal: 9999,
-  /** Xếp hình photos: the page sends ~150 KB JPEGs; a room keeps at most this many. */
+  /** Jigsaw photos: the page sends ~150 KB JPEGs; a room keeps at most this many. */
   maxImageBytes: 512 * 1024,
   maxImages: 10,
   /** All rooms together. */
   imageBudget: 200 * 1024 * 1024,
-  /** Xếp hình has one mode and its own default length. */
+  /** Jigsaw has one mode and its own default length. */
   jigsawLimitSec: 180,
   defaultLimitSec: { easy: 90, medium: 150, hard: 210 } as Record<DiffKey, number>,
 };

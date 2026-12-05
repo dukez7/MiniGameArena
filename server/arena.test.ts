@@ -79,7 +79,7 @@ describe('arena', () => {
     const { ps, host } = room(['Host', 'Bob'], [easy('liquid')]);
     ps[1].close();
     host.send({ t: 'start' });
-    expect(host.lastError()).toBeTruthy();
+    expect(host.lastError()).toEqual({ t: 'error', key: 'err.minPlayers' });
     const r = room(['Ann', 'Ben'], [easy('liquid')]);
     r.host.send({ t: 'start' });
     const v = r.host.view();
@@ -145,7 +145,7 @@ describe('arena', () => {
     ps[1].send({ t: 'setFinalists', n: 2 }); // not the host: ignored
     expect(host.view().finalists).toBeNull();
     host.send({ t: 'setFinalists', n: 99 });
-    expect(host.lastError()).toBeTruthy();
+    expect(host.lastError()).toEqual({ t: 'error', key: 'err.finalists', params: { n: 16 } });
     host.send({ t: 'setFinalists', n: 5 });
     expect(host.view().finalists).toBe(5);
     host.send({ t: 'start' });
@@ -403,12 +403,12 @@ describe('arena', () => {
     host.send({ t: 'leave' });
     // An invite link to it now says so before anyone types a name.
     expect(hub.hasRoom(code)).toBe(false);
-    for (const p of ps.slice(1)) expect(p.sent[p.sent.length - 1]).toEqual({ t: 'closed', msg: 'Chủ phòng đã rời đi, phòng đã đóng.' });
+    for (const p of ps.slice(1)) expect(p.sent[p.sent.length - 1]).toEqual({ t: 'closed', key: 'err.hostLeft' });
     // The room is gone: its code no longer works and nothing fires later.
     const late = connect('Dan');
     late.send({ t: 'join', playerId: late.id, secret: late.secret, name: late.name, code });
     // 'closed', not 'error': a client reconnecting into it goes home instead of staying on a dead screen.
-    expect(late.sent[late.sent.length - 1]).toEqual({ t: 'closed', msg: `Phòng ${code} không tồn tại hoặc đã đóng.` });
+    expect(late.sent[late.sent.length - 1]).toEqual({ t: 'closed', key: 'err.roomGone', params: { code } });
     const before = ps[1].sent.length;
     vi.advanceTimersByTime(300_000);
     expect(ps[1].sent.length).toBe(before);
@@ -528,14 +528,14 @@ describe('arena', () => {
     expect(bob.view().players.find((p) => p.id === ps[1].id)!.connected).toBe(true);
     const eve = connect('Eve');
     eve.send({ t: 'join', playerId: eve.id, secret: eve.secret, name: 'Eve', code });
-    expect(eve.lastError()).toBeTruthy();
+    expect(eve.lastError()).toMatchObject({ key: 'err.inProgress' });
   });
 
   it('refuses to hand a seat to someone who only knows the public player id', () => {
     const { ps, code, connect } = room(['Ann', 'Bob'], [easy('liquid')]);
     const thief = connect('Eve');
     thief.send({ t: 'join', playerId: ps[1].id, secret: 'guess', name: 'Eve', code });
-    expect(thief.lastError()).toBeTruthy();
+    expect(thief.lastError()).toMatchObject({ t: 'error' });
     expect(ps[0].view().players.find((p) => p.id === ps[1].id)!.name).toBe('Bob');
     expect(ps[1].view().players.find((p) => p.id === ps[1].id)!.connected).toBe(true);
   });
@@ -556,7 +556,7 @@ describe('jigsaw photos', () => {
   it('refuses guests, wrong secrets, non-JPEGs, big files, unknown rooms and started rooms', () => {
     const r = room(['Host', 'Bob'], [jigsaw()]);
     const status = (x: ReturnType<typeof upload>) => ('status' in x ? x.status : 201);
-    expect(status(upload(r, r.ps[1]))).toBe(403);
+    expect(upload(r, r.ps[1])).toEqual({ status: 403, error: 'err.hostOnly' });
     expect(status(r.hub.addImage(r.code, r.host.id, 'secret-wrong', jpeg()))).toBe(403);
     expect(status(upload(r, r.host, Buffer.from([0x89, 0x50, 0x4e, 0x47])))).toBe(400);
     expect(status(upload(r, r.host, jpeg(LIMITS.maxImageBytes)))).toBe(413);
@@ -596,7 +596,7 @@ describe('jigsaw photos: server-wide budget', () => {
     const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(96)]);
     expect(hub.addImage(code, id, secret, jpeg)).toHaveProperty('id');
     expect(hub.addImage(code, id, secret, jpeg)).toHaveProperty('id');
-    expect(hub.addImage(code, id, secret, jpeg)).toMatchObject({ status: 503 });
+    expect(hub.addImage(code, id, secret, jpeg)).toEqual({ status: 503, error: 'err.noSpace' });
     s.ws.close();
     vi.advanceTimersByTime(24 * 3600_000);
     const s2 = fakeSocket();

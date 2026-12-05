@@ -1,4 +1,4 @@
-import type { ClientMsg, RoomView, ServerMsg } from './protocol.ts';
+import type { ClientMsg, Params, RoomView, ServerMsg } from './protocol.ts';
 
 /**
  * WebSocket client for arena rooms. Keeps an estimate of the server clock
@@ -7,7 +7,8 @@ import type { ClientMsg, RoomView, ServerMsg } from './protocol.ts';
 export class RoomClient {
   room: RoomView | null = null;
   onRoom: (room: RoomView | null) => void = () => {};
-  onError: (msg: string) => void = () => {};
+  /** A dictionary key (see `tr` in games/shared/i18n.ts) and its params. */
+  onError: (key: string, params?: Params) => void = () => {};
 
   private ws: WebSocket | null = null;
   private opening: Promise<void> | null = null;
@@ -36,7 +37,7 @@ export class RoomClient {
       };
       ws.onerror = () => {
         this.opening = null;
-        reject(new Error('Không kết nối được máy chủ'));
+        reject(new Error('err.connect')); // a dictionary key: the page translates it
       };
       ws.onmessage = (e) => this.receive(JSON.parse(String(e.data)) as ServerMsg);
       ws.onclose = (e) => {
@@ -44,7 +45,7 @@ export class RoomClient {
         if (this.ws !== ws) return;
         this.ws = null;
         // 4000: the same player joined from another tab; rejoining would kick it back out, forever.
-        if (e.code === 4000) return this.receive({ t: 'closed', msg: 'Bạn đã mở phòng này ở tab khác.' });
+        if (e.code === 4000) return this.receive({ t: 'closed', key: 'err.otherTab' });
         if (this.rejoin) this.reconnect();
       };
     });
@@ -93,11 +94,11 @@ export class RoomClient {
         this.rejoin = null;
         this.room = null;
         this.onRoom(null);
-        this.onError(msg.msg);
+        this.onError(msg.key, msg.params);
         break;
       case 'error':
         if (!this.room) this.rejoin = null; // a failed create/join must not keep retrying
-        this.onError(msg.msg);
+        this.onError(msg.key, msg.params);
         break;
     }
   }
