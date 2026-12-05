@@ -16,16 +16,16 @@
   <section class="screen home" id="home">
     <div class="card">
       <h1 class="logo"><img class="logo-mark" src="/favicon.svg" alt="" />MiniGame Arena</h1>
-      <p class="sub">Thi đấu mini game cùng bạn bè. Sau mỗi màn, người chậm nhất bị loại.</p>
+      <p class="sub" data-i18n="home.sub">Thi đấu mini game cùng bạn bè. Sau mỗi màn, người chậm nhất bị loại.</p>
       <label class="field">
-        <span>Tên của bạn</span>
+        <span data-i18n="home.name">Tên của bạn</span>
         <input class="input" id="nameInput" maxlength="16" autocomplete="off" />
       </label>
-      <button class="btn primary wide" id="btnCreate" type="button">Tạo phòng</button>
-      <div class="or"><span>hoặc nhập mã phòng</span></div>
+      <button class="btn primary wide" id="btnCreate" type="button" data-i18n="home.create">Tạo phòng</button>
+      <div class="or"><span data-i18n="home.or">hoặc nhập mã phòng</span></div>
       <form class="join" id="joinForm" autocomplete="off">
-        <input class="input code" id="codeInput" inputmode="numeric" maxlength="6" placeholder="∗ ∗ ∗ ∗ ∗ ∗" aria-label="Mã phòng 6 số" />
-        <button class="btn" type="submit">Vào phòng</button>
+        <input class="input code" id="codeInput" inputmode="numeric" maxlength="6" placeholder="∗ ∗ ∗ ∗ ∗ ∗" aria-label="Mã phòng 6 số" data-i18n-aria="home.codeAria" />
+        <button class="btn" type="submit" data-i18n="home.join">Vào phòng</button>
       </form>
       <p class="err" id="homeErr" role="alert"></p>
     </div>
@@ -35,26 +35,26 @@
   <section class="screen lobby" id="lobby" hidden>
     <header class="bar">
       <div>
-        <span class="label">Mã phòng</span>
-        <button class="code-btn" id="roomCode" type="button" title="Bấm để sao chép link mời">------</button>
+        <span class="label" data-i18n="lobby.code">Mã phòng</span>
+        <button class="code-btn" id="roomCode" type="button" title="Bấm để sao chép link mời" data-i18n-title="lobby.copyTitle">------</button>
       </div>
-      <div class="bar-actions" id="lobbyActions"><button class="link" id="btnLeave" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>Rời phòng</button></div>
+      <div class="bar-actions" id="lobbyActions"><button class="link" id="btnLeave" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg><span data-i18n="leave">Rời phòng</span></button></div>
     </header>
     <div class="lobby-grid">
       <section class="panel players-panel">
-        <h2>Người chơi <span class="count" id="playerCount"></span></h2>
+        <h2><span data-i18n="lobby.players">Người chơi</span> <span class="count" id="playerCount"></span></h2>
         <ul class="players host-row" id="hostRow"></ul>
         <ol class="players" id="players"></ol>
       </section>
       <section class="panel">
-        <h2>Các màn chơi</h2>
-        <div class="rounds-head" id="roundsHead" aria-hidden="true"><span>#</span><span>Game</span><span>Độ khó / Ảnh</span><span>Thời gian</span><span title="Để trống thì game tự tính từ số chuột của màn">Mục tiêu</span><span></span></div>
+        <h2 data-i18n="lobby.rounds">Các màn chơi</h2>
+        <div class="rounds-head" id="roundsHead" aria-hidden="true"><span>#</span><span>Game</span><span data-i18n="lobby.colDiff">Độ khó / Ảnh</span><span data-i18n="lobby.colTime">Thời gian</span><span title="Để trống thì game tự tính từ số chuột của màn" data-i18n="lobby.colGoal" data-i18n-title="lobby.colGoalTitle">Mục tiêu</span><span></span></div>
         <ol class="rounds" id="rounds"></ol>
         <input type="file" id="photoInput" accept="image/*" hidden />
-        <button class="btn add-round" id="btnAddRound" type="button">+ Thêm màn</button>
-        <label class="finalists">Số người nhận giải <select id="finalists"></select></label>
+        <button class="btn add-round" id="btnAddRound" type="button" data-i18n="lobby.addRound">+ Thêm màn</button>
+        <label class="finalists"><span data-i18n="lobby.prizes">Số người nhận giải</span> <select id="finalists"></select></label>
         <p class="hint" id="lobbyHint"></p>
-        <button class="btn primary wide" id="btnStart" type="button">Bắt đầu giải</button>
+        <button class="btn primary wide" id="btnStart" type="button" data-i18n="lobby.start">Bắt đầu giải</button>
       </section>
     </div>
   </section>
@@ -69,16 +69,16 @@
           <span id="roundSub"></span>
         </div>
         <div class="clock">
-          <span class="label wide-only">Thời gian còn lại</span>
+          <span class="label wide-only" data-i18n="arena.timeLeft">Thời gian còn lại</span>
           <div class="time-left" id="timeLeft">--:--</div>
         </div>
         <div class="finished" id="finishedCount"></div>
         <div class="wide-only colors" id="colorsBox" hidden>
-          <span class="label">Màu đã gom <b id="colorsCount"></b></span>
+          <span class="label"><span data-i18n="arena.colors">Màu đã gom</span> <b id="colorsCount"></b></span>
           <div class="chips" id="chips"></div>
         </div>
         <p class="wide-only howto" id="howto"></p>
-        <div class="bar-actions" id="arenaActions"><button class="link leave-arena" id="btnLeaveArena" type="button" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>Rời phòng</button></div>
+        <div class="bar-actions" id="arenaActions"><button class="link leave-arena" id="btnLeaveArena" type="button" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg><span data-i18n="leave">Rời phòng</span></button></div>
       </header>
       <main class="stage" id="stage">
         <div class="stage-msg" id="stageMsg" hidden></div>
@@ -97,23 +97,24 @@
   <div class="confetti-rain" id="confettiRain" hidden aria-hidden="true"></div>
   <div class="countdown" id="countdown" hidden aria-live="assertive"></div>
   <dialog class="picker" id="gamePicker" aria-labelledby="pickerTitle">
-    <header><h2 id="pickerTitle"></h2><button class="x" type="button" data-close aria-label="Đóng">✕</button></header>
+    <header><h2 id="pickerTitle"></h2><button class="x" type="button" data-close aria-label="Đóng" data-i18n-aria="close">✕</button></header>
     <div class="cards" id="pickerCards"></div>
   </dialog>
 
   <dialog class="confirm" id="confirmLeave" aria-labelledby="confirmLeaveTitle">
     <form method="dialog">
-      <h2 id="confirmLeaveTitle">Rời phòng?</h2>
-      <p>Bạn là chủ phòng. Nếu bạn rời đi, phòng sẽ đóng và mọi người quay về màn hình chính.</p>
+      <h2 id="confirmLeaveTitle" data-i18n="confirm.title">Rời phòng?</h2>
+      <p data-i18n="confirm.body">Bạn là chủ phòng. Nếu bạn rời đi, phòng sẽ đóng và mọi người quay về màn hình chính.</p>
       <div class="confirm-actions">
-        <button class="btn" value="stay" autofocus>Ở lại</button>
-        <button class="btn danger" value="leave">Rời phòng</button>
+        <button class="btn" value="stay" autofocus data-i18n="confirm.stay">Ở lại</button>
+        <button class="btn danger" value="leave" data-i18n="leave">Rời phòng</button>
       </div>
     </form>
   </dialog>
-  <button class="sound-btn" id="btnSound" type="button" popovertarget="soundPop" aria-label="Âm thanh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="slash" d="M16 9l6 6M22 9l-6 6"/></svg></button>
+  <button class="sound-btn lang-btn" id="btnLang" type="button" data-i18n-aria="lang.aria" aria-label="Ngôn ngữ: Tiếng Việt. Bấm để chuyển sang English">VI</button>
+  <button class="sound-btn" id="btnSound" type="button" popovertarget="soundPop" aria-label="Âm thanh" data-i18n-aria="sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="slash" d="M16 9l6 6M22 9l-6 6"/></svg></button>
   <div class="sound-pop" id="soundPop" popover>
-    <label>Nhạc nền <input type="range" id="musicVol" min="0" max="100" step="5"></label>
+    <label><span data-i18n="sound.music">Nhạc nền</span> <input type="range" id="musicVol" min="0" max="100" step="5"></label>
     <button class="link" id="btnMute" type="button"></button>
   </div>
   <div class="toast" id="toast" role="status"></div>

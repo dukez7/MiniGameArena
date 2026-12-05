@@ -284,7 +284,7 @@ const en: Record<Key, string> = {
   'photo.uploaded': 'Uploaded photo',
   'photo.uploadAria': 'Round {n}: upload a photo',
   'photo.upload': 'Upload photo',
-  'photo.sample': 'Uses a sample picture if empty',
+  'photo.sample': 'Sample if none',
   'tag.puzzle': 'Puzzle',
   'tag.survival': 'Reflex',
   'diff.easy': 'Easy',

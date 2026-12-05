@@ -131,7 +131,7 @@ export const GAMES: { liquid: PuzzleDef; nut: PuzzleDef; runner: SurvivalDef; wh
   jigsaw: {
     kind: 'puzzle',
     id: 'jigsaw',
-    label: 'Xếp hình',
+    label: 'Jigsaw',
     path: '/games/jigsaw/',
     create: () => ({ state: Array.from({ length: PIECES }, (_, i) => [i]), cap: COLS, total: PIECES - 1 }),
     apply(state, [a, b]) {

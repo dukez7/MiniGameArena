@@ -5,7 +5,7 @@ import { beep, music, musicVol, muted, setMusicVolume, toggleMute } from './audi
 import { GameFrame } from './frame.ts';
 import { LIMITS, type Params, type PlayerView, type RoomView, type RoundSpec } from './net/protocol.ts';
 import { RoomClient } from './net/room.ts';
-import { tr } from '../games/shared/i18n.ts';
+import { applyStatic, lang, onLang, setLang, t, tr } from '../games/shared/i18n.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const el = {
@@ -50,6 +50,7 @@ const el = {
   rankingFoot: $('rankingFoot'),
   toast: $('toast'),
   btnSound: $('btnSound'),
+  btnLang: $('btnLang'),
   soundPop: $('soundPop'),
   musicVol: $<HTMLInputElement>('musicVol'),
   btnMute: $('btnMute'),
@@ -128,58 +129,42 @@ function colorsDone(key: string, game: 'liquid' | 'nut', diff: DiffKey, seed: nu
 }
 const me = (r: RoomView) => r.players.find((p) => p.id === store.playerId);
 const isHost = (r: RoomView) => r.hostId === store.playerId;
-const HOWTO: Record<GameId, string> = {
-  liquid: 'Chạm một ống, rồi chạm ống khác để rót. Chỉ rót vào ống trống hoặc lên lớp cùng màu. Gom mỗi màu vào một ống.',
-  nut: 'Chạm một bu lông, rồi chạm bu lông khác để chuyển đai ốc trên cùng. Chỉ thả vào bu lông trống hoặc lên đai ốc cùng màu. Gom mỗi màu vào một bu lông.',
-  runner: 'Nhảy: chạm màn hình, Space hoặc ↑ (giữ để nhảy cao). Cúi để né drone: Ctrl, ↓ hoặc vuốt xuống.',
-  whack: 'Đập chuột khi nó ngóc đầu lên: trúng +1, trượt −1 (điểm không xuống dưới 0). Đủ điểm mục tiêu là xong màn.',
-  jigsaw: 'Kéo mảnh từ khay lên khung. Đặt hai mảnh cạnh nhau đúng chỗ thì chúng dính lại và sáng xanh. Ghép đủ cả bức ảnh là xong.',
-};
-/** One line under each game's thumbnail in the lobby picker. */
-const BLURB: Record<GameId, string> = {
-  liquid: 'Rót nước qua lại, gom mỗi màu vào một ống.',
-  nut: 'Chuyển đai ốc, gom mỗi màu vào một bu lông.',
-  runner: 'Chạy không ngừng: nhảy và cúi để né chướng ngại.',
-  whack: 'Đập chuột thật nhanh, né bom, săn chuột vàng.',
-  jigsaw: 'Ghép lại bức ảnh chủ phòng tải lên.',
-};
-/** Xếp hình: the round's uploaded photo, or the sample picture. */
+/** Jigsaw: the round's uploaded photo, or the sample picture. */
 const photoUrl = (code: string, s: RoundSpec) => (s.game !== 'jigsaw' ? '' : s.image ? `/api/room/${code}/images/${s.image}` : '/thumbs/liquid.jpg');
-const gameTag = (g: GameId) => (GAMES[g].kind === 'puzzle' ? 'Giải đố' : 'Phản xạ');
+const gameTag = (g: GameId) => t(GAMES[g].kind === 'puzzle' ? 'tag.puzzle' : 'tag.survival');
 const thumb = (g: GameId, w: number) => `<img src="/thumbs/${g}.jpg" alt="" width="${w}" height="${(w * 5) / 8}" />`;
-/** Survival round (Neon Runner): ranked by who is still running, not by solving. */
-const RUNNER_GOAL = 'Chạy một mạch không ngã cho đủ quãng đường. Mỗi năng lượng nhặt được tính thêm 1 giây quãng đường. Ngã thì bấm R hoặc Enter để chạy lại; đồng hồ không dừng.';
-const RUNNER_FINAL = 'Chung kết chỉ có một mạng. Người trụ lại cuối cùng vô địch.';
 /** Controls shown on the runner's countdown screen. */
 const runnerGuide = (final: boolean) => `<div class="cd-guide">
-  <div class="cd-key"><span><kbd>Space</kbd><kbd>↑</kbd><kbd>chạm</kbd><kbd class="ic">▲</kbd></span><b>Nhảy</b><em>giữ để nhảy cao</em></div>
-  <div class="cd-key"><span><kbd>Ctrl</kbd><kbd>↓</kbd><kbd>vuốt xuống</kbd><kbd class="ic">▼</kbd></span><b>Cúi</b><em>né drone bay thấp</em></div>
-  <p>${final ? RUNNER_FINAL : RUNNER_GOAL}</p>
+  <div class="cd-key"><span><kbd>Space</kbd><kbd>↑</kbd><kbd>${t('guide.tap')}</kbd><kbd class="ic">▲</kbd></span><b>${t('guide.jump')}</b><em>${t('guide.jumpHint')}</em></div>
+  <div class="cd-key"><span><kbd>Ctrl</kbd><kbd>↓</kbd><kbd>${t('guide.swipe')}</kbd><kbd class="ic">▼</kbd></span><b>${t('guide.duck')}</b><em>${t('guide.duckHint')}</em></div>
+  <p>${t(final ? 'runner.finalRule' : 'runner.goalRule')}</p>
 </div>`;
-const WHACK_BOMB = ' Tránh bom: đập trúng −3.';
 /** Controls shown on Rat Smash's countdown screen. */
 const whackGuide = (goal: number, bombs: boolean) => `<div class="cd-guide">
-  <div class="cd-key"><span><kbd>chạm</kbd><kbd>click</kbd></span><b>Đập</b><em>trúng +1, trượt −1</em></div>
-  ${bombs ? '<div class="cd-key"><span><kbd>bom</kbd></span><b>Tránh</b><em>đập trúng −3</em></div>' : ''}
-  <p>Đủ ${goal} điểm là về đích.</p>
+  <div class="cd-key"><span><kbd>${t('guide.tap')}</kbd><kbd>click</kbd></span><b>${t('guide.smash')}</b><em>${t('guide.smashHint')}</em></div>
+  ${bombs ? `<div class="cd-key"><span><kbd>${t('guide.bomb')}</kbd></span><b>${t('guide.avoid')}</b><em>${t('guide.bombHint')}</em></div>` : ''}
+  <p>${t('guide.goal', { n: goal })}</p>
 </div>`;
 /** Timed round (Neon Runner, Rat Smash): the server replays an input log live instead of a move list. */
 const isTimed = (r: RoomView) => r.round >= 0 && GAMES[r.rounds[r.round].game].kind === 'survival';
 const isRunner = (r: RoomView) => r.round >= 0 && r.rounds[r.round].game === 'runner';
 /** One-life runner round (the final): ranked by who is still running. Earlier runner rounds race to a goal. */
 const isSurvival = (r: RoomView) => isRunner(r) && r.round === r.rounds.length - 1;
-// Xếp hình has one mode: no difficulty to show.
-const roundLabel = (s: RoundSpec) => (s.game === 'jigsaw' ? GAMES[s.game].label : `${GAMES[s.game].label} · ${DIFFS[s.diff].label}`);
+const diffLabel = (d: DiffKey) => t(`diff.${d}`);
+// Jigsaw has one mode: no difficulty to show.
+const roundLabel = (s: RoundSpec) => (s.game === 'jigsaw' ? GAMES[s.game].label : `${GAMES[s.game].label} · ${diffLabel(s.diff)}`);
 
 // ---------------------------------------------------------------- home
 // A fresh example name in the placeholder on every load (a hint only, never used as the name).
 const SUGGESTED_NAMES = ['Duke', 'DukeTheBot', 'Jvke', 'JuemiAnCut', 'Trốn Lì', 'Cho Hwang', 'Hồn Loàn', 'TungTungSahur'];
-el.nameInput.placeholder = `VD: ${SUGGESTED_NAMES[Math.floor(Math.random() * SUGGESTED_NAMES.length)]}`;
+const suggested = SUGGESTED_NAMES[Math.floor(Math.random() * SUGGESTED_NAMES.length)];
+const namePlaceholder = () => (el.nameInput.placeholder = t('home.namePh', { name: suggested }));
+namePlaceholder();
 
 function readName(): string | null {
   const name = el.nameInput.value.replace(/\s+/g, ' ').trim();
   if (name.length < 2) {
-    el.homeErr.textContent = 'Tên cần từ 2 đến 16 ký tự.';
+    el.homeErr.textContent = t('err.nameLen');
     el.nameInput.focus();
     return null;
   }
@@ -198,7 +183,7 @@ el.joinForm.addEventListener('submit', (e) => {
   if (!name) return;
   const code = el.codeInput.value.replace(/\D/g, '');
   if (code.length !== 6) {
-    el.homeErr.textContent = 'Mã phòng gồm đúng 6 chữ số.';
+    el.homeErr.textContent = t('err.codeLen');
     return;
   }
   room.join(store.playerId, store.secret, name, code).catch((err: Error) => (el.homeErr.textContent = tr(err.message)));
@@ -215,41 +200,41 @@ function renderLobby(r: RoomView): void {
   const row = (p: PlayerView) => {
     const h = p.id === r.hostId;
     return `<li class="${h ? 'host' : ''}${p.id === store.playerId ? ' me' : ''}${p.connected ? '' : ' off'}">
-        ${h ? CROWN : ''}<span class="nm">${escapeHtml(p.name)}</span>${h ? '<small>chủ phòng</small>' : p.id === store.playerId ? '<small class="you">bạn</small>' : ''}
+        ${h ? CROWN : ''}<span class="nm">${escapeHtml(p.name)}</span>${h ? `<small>${t('lobby.host')}</small>` : p.id === store.playerId ? `<small class="you">${t('you')}</small>` : ''}
       </li>`;
   };
   const owner = r.players.find((p) => p.id === r.hostId);
   const guests = r.players.filter((p) => p !== owner);
   el.hostRow.innerHTML = (owner ? row(owner) : '') +
-    (guests.length ? `<li class="sep" aria-hidden="true"><span>Người tham gia · ${guests.length}</span></li>` : '');
+    (guests.length ? `<li class="sep" aria-hidden="true"><span>${t('lobby.guests', { n: guests.length })}</span></li>` : '');
   el.players.innerHTML = guests.map(row).join('');
 
   if (!host) drafts = 0;
   const draftRow = (i: number) => `<li class="edit draft" data-i="${i}">
             <span class="no">${i + 1}</span>
-            <button type="button" class="pick empty" data-k="game" data-act="pick" aria-label="Màn ${i + 1}: chọn game"><span class="plus" aria-hidden="true">+</span><span class="pick-txt"><b>Chọn game</b><small>Bấm để chọn</small></span></button>
-            <span class="tools"><button type="button" data-act="drop" aria-label="Xoá">✕</button></span>
+            <button type="button" class="pick empty" data-k="game" data-act="pick" aria-label="${t('lobby.pickAria', { n: i + 1 })}"><span class="plus" aria-hidden="true">+</span><span class="pick-txt"><b>${t('lobby.pick')}</b><small>${t('lobby.pickHint')}</small></span></button>
+            <span class="tools"><button type="button" data-act="drop" aria-label="${t('lobby.remove')}">✕</button></span>
           </li>`;
   el.rounds.innerHTML = r.rounds
     .map((s, i) =>
       host
         ? `<li class="edit" data-i="${i}">
             <span class="no">${i + 1}</span>
-            <button type="button" class="pick" data-k="game" data-act="pick" data-g="${s.game}" aria-label="Game: ${GAMES[s.game].label}. Bấm để đổi">${thumb(s.game, 64)}<span class="pick-txt"><b>${GAMES[s.game].label}</b><small>${gameTag(s.game)}</small></span><span class="chev" aria-hidden="true">▾</span></button>
-            ${s.game === 'jigsaw' ? photoButton(r.code, s, i) : `<span class="seg" data-k="diff" role="group" aria-label="Độ khó">${(Object.keys(DIFFS) as DiffKey[])
-          .map((d) => `<button type="button" data-act="diff" data-v="${d}" aria-pressed="${d === s.diff}">${DIFFS[d].label}</button>`)
+            <button type="button" class="pick" data-k="game" data-act="pick" data-g="${s.game}" aria-label="${t('lobby.gameAria', { game: GAMES[s.game].label })}">${thumb(s.game, 64)}<span class="pick-txt"><b>${GAMES[s.game].label}</b><small>${gameTag(s.game)}</small></span><span class="chev" aria-hidden="true">▾</span></button>
+            ${s.game === 'jigsaw' ? photoButton(r.code, s, i) : `<span class="seg" data-k="diff" role="group" aria-label="${t('lobby.diffAria')}">${(Object.keys(DIFFS) as DiffKey[])
+          .map((d) => `<button type="button" data-act="diff" data-v="${d}" aria-pressed="${d === s.diff}">${diffLabel(d)}</button>`)
           .join('')}</span>`}
-            <label class="unit"><input data-k="limitSec" type="number" min="${LIMITS.minLimitSec}" max="${LIMITS.maxLimitSec}" step="10" value="${s.limitSec}" aria-label="Thời gian (giây)" /><span>giây</span></label>
+            <label class="unit"><input data-k="limitSec" type="number" min="${LIMITS.minLimitSec}" max="${LIMITS.maxLimitSec}" step="10" value="${s.limitSec}" aria-label="${t('lobby.timeAria')}" /><span>${t('lobby.sec')}</span></label>
             ${s.game === 'whack'
-          ? `<label class="unit"><input data-k="goal" type="number" min="1" max="${LIMITS.maxGoal}" step="10" value="${s.goal ?? ''}" placeholder="Tự động" aria-label="Điểm mục tiêu (để trống: tự động)" /><span>điểm</span></label>`
-          : '<span class="none" title="Game này không có điểm mục tiêu">—</span>'}
+          ? `<label class="unit"><input data-k="goal" type="number" min="1" max="${LIMITS.maxGoal}" step="10" value="${s.goal ?? ''}" placeholder="${t('lobby.auto')}" aria-label="${t('lobby.goalAria')}" /><span>${t('lobby.points')}</span></label>`
+          : `<span class="none" title="${t('lobby.noGoal')}">—</span>`}
             <span class="tools">
-              <button type="button" data-act="up" aria-label="Lên"${i === 0 ? ' disabled' : ''}>↑</button>
-              <button type="button" data-act="down" aria-label="Xuống"${i === r.rounds.length - 1 ? ' disabled' : ''}>↓</button>
-              <button type="button" data-act="del" aria-label="Xoá"${r.rounds.length === 1 ? ' disabled' : ''}>✕</button>
+              <button type="button" data-act="up" aria-label="${t('lobby.up')}"${i === 0 ? ' disabled' : ''}>↑</button>
+              <button type="button" data-act="down" aria-label="${t('lobby.down')}"${i === r.rounds.length - 1 ? ' disabled' : ''}>↓</button>
+              <button type="button" data-act="del" aria-label="${t('lobby.remove')}"${r.rounds.length === 1 ? ' disabled' : ''}>✕</button>
             </span>
           </li>`
-        : `<li class="view"><span class="no">${i + 1}</span>${thumb(s.game, 64)}<span>${roundLabel(s)}</span><span class="muted">${clock(s.limitSec * 1000)}${s.goal ? ` · ${s.goal} điểm` : ''}</span></li>`,
+        : `<li class="view"><span class="no">${i + 1}</span>${thumb(s.game, 64)}<span>${roundLabel(s)}</span><span class="muted">${clock(s.limitSec * 1000)}${s.goal ? ` · ${t('lobby.pointsN', { n: s.goal })}` : ''}</span></li>`,
     )
     .join('') + Array.from({ length: drafts }, (_, k) => draftRow(r.rounds.length + k)).join('');
 
@@ -263,14 +248,17 @@ function renderLobby(r: RoomView): void {
   el.btnStart.disabled = ready < LIMITS.minPlayers;
   el.lobbyHint.textContent = host
     ? ready < LIMITS.minPlayers
-      ? 'Cần ít nhất 2 người. Gửi mã phòng cho bạn bè.'
-      : `${ready} người sẵn sàng. ${r.finalists !== null ? `Top ${Math.min(r.finalists, ready)} vào chung kết và nhận giải.` : 'Sau mỗi màn, người chậm nhất bị loại.'}`
-    : 'Chờ chủ phòng chọn màn và bắt đầu.';
+      ? t('lobby.needTwo')
+      : `${t('lobby.ready', { n: ready })} ${r.finalists !== null ? t('lobby.topN', { n: Math.min(r.finalists, ready) }) : t('lobby.rule')}`
+    : t('lobby.wait');
 }
 
-el.finalists.innerHTML =
-  '<option value="auto">Mặc định (top 3)</option>' +
-  Array.from({ length: LIMITS.maxPlayers }, (_, i) => `<option value="${i + 1}">Top ${i + 1}</option>`).join('');
+const finalistOptions = () => {
+  el.finalists.innerHTML =
+    `<option value="auto">${t('lobby.autoTop')}</option>` +
+    Array.from({ length: LIMITS.maxPlayers }, (_, i) => `<option value="${i + 1}">Top ${i + 1}</option>`).join('');
+};
+finalistOptions();
 el.finalists.addEventListener('change', () =>
   room.send({ t: 'setFinalists', n: el.finalists.value === 'auto' ? null : Number(el.finalists.value) }),
 );
@@ -332,13 +320,13 @@ let pickFor = -1;
 function openPicker(i: number): void {
   const r = room.room;
   if (!r || i >= r.rounds.length + drafts) return;
-  const s = r.rounds[i] as RoundSpec | undefined; // undefined: an empty round added with "Thêm màn"
+  const s = r.rounds[i] as RoundSpec | undefined; // undefined: an empty round added with "+ Add round"
   pickFor = i;
-  $('pickerTitle').textContent = `Chọn game cho màn ${i + 1}`;
+  $('pickerTitle').textContent = t('picker.title', { n: i + 1 });
   $('pickerCards').innerHTML = (Object.keys(GAMES) as GameId[])
     .map((g) => `<button type="button" class="game-card${g === s?.game ? ' on' : ''}" data-g="${g}" aria-pressed="${g === s?.game}">
         ${thumb(g, 320)}<span class="tag ${GAMES[g].kind}">${gameTag(g)}</span><span class="ok" aria-hidden="true">✓</span>
-        <span class="txt"><b>${GAMES[g].label}</b><span>${BLURB[g]}</span></span></button>`)
+        <span class="txt"><b>${GAMES[g].label}</b><span>${t(`blurb.${g}`)}</span></span></button>`)
     .join('');
   picker.showModal();
   picker.querySelector<HTMLElement>('.game-card.on, .game-card')?.focus();
@@ -351,12 +339,12 @@ picker.addEventListener('click', (e) => {
   if (!g) return;
   const fresh = pickFor >= (room.room?.rounds.length ?? 0);
   editRounds((rs) => {
-    // Xếp hình has its own length; leaving it goes back to the difficulty's.
+    // Jigsaw has its own length; leaving it goes back to the difficulty's.
     const limit = (s: RoundSpec) => (s.game === 'jigsaw' ? LIMITS.jigsawLimitSec : LIMITS.defaultLimitSec[s.diff]);
     if (!fresh) {
       const s = rs[pickFor];
       if (!s || s.game === g) return;
-      // Keep the host's time unless the round moves into or out of Xếp hình's own length.
+      // Keep the host's time unless the round moves into or out of Jigsaw's own length.
       if (s.game === 'jigsaw' || g === 'jigsaw') s.limitSec = limit({ ...s, game: g });
       s.game = g;
       return;
@@ -369,7 +357,7 @@ picker.addEventListener('click', (e) => {
   picker.close();
 });
 
-// ---------------------------------------------------------------- Xếp hình photos
+// ---------------------------------------------------------------- Jigsaw photos
 /** Round index whose photo the file picker is choosing. */
 let photoFor = -1;
 /** Rounds whose photo is uploading, with the file name. */
@@ -381,16 +369,16 @@ const UPLOAD_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none"
 function photoButton(code: string, s: RoundSpec, i: number): string {
   const busy = uploading.get(i);
   if (busy !== undefined)
-    return `<button type="button" class="photo busy" data-k="photo" disabled aria-label="Đang tải ảnh lên"><span class="ico"><span class="bar"><i></i></span></span><span class="txt">Đang tải ảnh…<small>${escapeHtml(busy)}</small></span></button>`;
+    return `<button type="button" class="photo busy" data-k="photo" disabled aria-label="${t('photo.busyAria')}"><span class="ico"><span class="bar"><i></i></span></span><span class="txt">${t('photo.busy')}<small>${escapeHtml(busy)}</small></span></button>`;
   if (s.image)
-    return `<button type="button" class="photo" data-k="photo" data-act="photo" aria-label="Màn ${i + 1}: đổi ảnh"><img src="${photoUrl(code, s)}" alt="" /><span class="txt">Đổi ảnh<small>${escapeHtml(photoNames.get(s.image) ?? 'Ảnh đã tải lên')}</small></span></button>`;
-  return `<button type="button" class="photo empty" data-k="photo" data-act="photo" aria-label="Màn ${i + 1}: tải ảnh lên"><span class="ico">${UPLOAD_ICON}</span><span class="txt">Tải ảnh lên<small>Chưa chọn thì dùng ảnh mẫu</small></span></button>`;
+    return `<button type="button" class="photo" data-k="photo" data-act="photo" aria-label="${t('photo.changeAria', { n: i + 1 })}"><img src="${photoUrl(code, s)}" alt="" /><span class="txt">${t('photo.change')}<small>${escapeHtml(photoNames.get(s.image) ?? t('photo.uploaded'))}</small></span></button>`;
+  return `<button type="button" class="photo empty" data-k="photo" data-act="photo" aria-label="${t('photo.uploadAria', { n: i + 1 })}"><span class="ico">${UPLOAD_ICON}</span><span class="txt">${t('photo.upload')}<small>${t('photo.sample')}</small></span></button>`;
 }
 
 /** Centre-crops the photo to the puzzle's 5:4, shrinks it to 1000×800 JPEG and uploads it; returns its id. */
 async function uploadPhoto(code: string, file: File): Promise<string> {
   const bmp = await createImageBitmap(file).catch(() => {
-    throw new Error('Không đọc được ảnh này. Hãy chọn ảnh JPG hoặc PNG.');
+    throw new Error(t('err.readPhoto'));
   });
   const c = document.createElement('canvas');
   c.width = 1000;
@@ -399,7 +387,7 @@ async function uploadPhoto(code: string, file: File): Promise<string> {
   c.getContext('2d')!.drawImage(bmp, (c.width - bmp.width * k) / 2, (c.height - bmp.height * k) / 2, bmp.width * k, bmp.height * k);
   bmp.close();
   const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/jpeg', 0.85));
-  if (!blob) throw new Error('Không xử lý được ảnh này.');
+  if (!blob) throw new Error(t('err.processPhoto'));
   const res = await fetch(`/api/room/${code}/images`, {
     method: 'POST',
     headers: { 'content-type': 'image/jpeg', 'x-player-id': store.playerId, 'x-secret': store.secret },
@@ -431,7 +419,7 @@ el.photoInput.addEventListener('change', async () => {
   }
 });
 
-/** Rounds added with "Thêm màn" but no game yet: kept here (the server only takes valid rounds), listed last. */
+/** Rounds added with "+ Add round" but no game yet: kept here (the server only takes valid rounds), listed last. */
 let drafts = 0;
 el.btnAddRound.addEventListener('click', () => {
   const r = room.room;
@@ -442,7 +430,7 @@ el.btnAddRound.addEventListener('click', () => {
 });
 el.btnStart.addEventListener('click', () => {
   const n = room.room?.rounds.length ?? 0;
-  if (drafts) return toast(`Màn ${n + 1} chưa chọn game`);
+  if (drafts) return toast(t('lobby.noGame', { n: n + 1 }));
   room.send({ t: 'start' });
 });
 /** Leaving as the host closes the room for everyone, so ask first when others are in it. */
@@ -459,24 +447,24 @@ el.btnLeave.addEventListener('click', leaveRoom);
 el.btnLeaveArena.addEventListener('click', leaveRoom);
 el.roomCode.addEventListener('click', () => {
   const link = `${location.origin}/?room=${el.roomCode.textContent}`;
-  void navigator.clipboard?.writeText(link).then(() => toast('Đã sao chép link mời'));
+  void navigator.clipboard?.writeText(link).then(() => toast(t('lobby.copied')));
 });
 
 // ---------------------------------------------------------------- arena
 function statusOf(r: RoomView, p: PlayerView): string {
-  if (r.state === 'countdown') return 'Sẵn sàng';
+  if (r.state === 'countdown') return t('st.ready');
   if (isSurvival(r)) {
-    if (p.deadMs !== null) return `Ngã · ${formatTime(p.deadMs)}`;
-    return `${r.state === 'playing' ? 'Đang chạy' : 'Sống sót'} · ${p.score} ⚡`;
+    if (p.deadMs !== null) return t('st.fell', { t: formatTime(p.deadMs) });
+    return `${t(r.state === 'playing' ? 'st.running' : 'st.survived')} · ${p.score} ⚡`;
   }
   const pct = r.total ? Math.round((p.done / r.total) * 100) : 0;
   if (p.finishedMs !== null) return formatTime(p.finishedMs);
-  if (p.timedOut) return `Hết giờ · ${pct}%`;
-  return `Đang chơi · ${pct}%`;
+  if (p.timedOut) return t('st.timeout', { p: pct });
+  return t('st.playing', { p: pct });
 }
 
 function renderRanking(r: RoomView): void {
-  el.rankingTitle.textContent = `Bảng xếp hạng màn ${r.round + 1}`;
+  el.rankingTitle.textContent = t('rank.round', { n: r.round + 1 });
   el.rankList.innerHTML = r.ranking
     .map((id, i) => {
       const p = r.players.find((x) => x.id === id);
@@ -491,13 +479,13 @@ function renderRanking(r: RoomView): void {
       const done = survival ? p.deadMs === null && r.state === 'result' : p.finishedMs !== null;
       return `<li class="${id === store.playerId ? 'me' : ''}${out ? ' out' : ''}${done ? ' done' : ''}" style="--p:${pct}%">
         <span class="rk">${i < 3 && (done || (survival && r.state === 'result')) ? medal(i + 1) : i + 1}</span>
-        <span class="nm">${escapeHtml(p.name)}${id === store.playerId ? ' <small class="you">bạn</small>' : ''}${p.connected ? '' : ' <small>mất kết nối</small>'}</span>
-        <span class="st">${statusOf(r, p)}${out ? '<small class="bad">bị loại</small>' : ''}</span>
+        <span class="nm">${escapeHtml(p.name)}${id === store.playerId ? ` <small class="you">${t('you')}</small>` : ''}${p.connected ? '' : ` <small>${t('rank.offline')}</small>`}</span>
+        <span class="st">${statusOf(r, p)}${out ? `<small class="bad">${t('rank.out')}</small>` : ''}</span>
       </li>`;
     })
     .join('');
   el.rankingFoot.textContent =
-    r.state === 'playing' || r.state === 'countdown' ? 'Cập nhật trực tiếp.' : '';
+    r.state === 'playing' || r.state === 'countdown' ? t('rank.live') : '';
   // The phone strip shows only a few rows: keep the player's own row in view.
   el.rankList.querySelector('.me')?.scrollIntoView({ block: 'nearest' });
 }
@@ -512,7 +500,7 @@ const MEDAL = [
 /** Gold, silver or bronze medal on a ribbon, with the place number. */
 function medal(place: number): string {
   const c = MEDAL[place - 1];
-  return `<svg class="medal" viewBox="0 0 24 30" role="img" aria-label="Hạng ${place}">
+  return `<svg class="medal" viewBox="0 0 24 30" role="img" aria-label="${t('rank.place', { n: place })}">
     <path d="M5 0h6l3 10-5 3z" fill="#3de8ff"/><path d="M19 0h-6l-3 10 5 3z" fill="#ff4fd8"/>
     <circle cx="12" cy="20" r="9.5" fill="${c.rim}"/><circle cx="12" cy="20" r="7.5" fill="${c.face}"/>
     <path d="M7 17a6 6 0 0 1 6-4.4" fill="none" stroke="${c.shine}" stroke-width="1.6" stroke-linecap="round"/>
@@ -536,14 +524,14 @@ function avatar(name: string): string {
 
 /** Final-round result for finalists, elimination round for everyone else. */
 function finalLine(r: RoomView, p: PlayerView): { main: string; sub: string } {
-  if (p.out !== null) return { main: `Màn ${p.out + 1}`, sub: 'bị loại' };
+  if (p.out !== null) return { main: t('round', { n: p.out + 1 }), sub: t('rank.out') };
   if (isSurvival(r)) {
     return p.deadMs === null
-      ? { main: 'Trụ đến cuối', sub: `${p.score} năng lượng` }
-      : { main: formatTime(p.deadMs), sub: 'ngã ở chung kết' };
+      ? { main: t('final.lasted'), sub: t('final.orbs', { n: p.score }) }
+      : { main: formatTime(p.deadMs), sub: t('final.fell') };
   }
-  if (p.finishedMs !== null) return { main: formatTime(p.finishedMs), sub: 'chung kết' };
-  return { main: `${r.total ? Math.round((p.done / r.total) * 100) : 0}%`, sub: 'hết giờ ở chung kết' };
+  if (p.finishedMs !== null) return { main: formatTime(p.finishedMs), sub: t('final.final') };
+  return { main: `${r.total ? Math.round((p.done / r.total) * 100) : 0}%`, sub: t('final.timeout') };
 }
 
 /** Final screen: podium for the top three (2nd, 1st, 3rd on screen), the rest of the top N, then everyone else. */
@@ -556,7 +544,7 @@ function finalCard(r: RoomView): string {
     .map((i) => {
       if (i >= onPodium) return '<div class="pod-gap"></div>';
       const p = ps[i];
-      if (!p) return `<div class="pod pod-${i + 1} empty">${medal(i + 1)}<span class="pn">Trống</span></div>`;
+      if (!p) return `<div class="pod pod-${i + 1} empty">${medal(i + 1)}<span class="pn">${t('final.empty')}</span></div>`;
       const l = finalLine(r, p);
       return `<div class="pod pod-${i + 1}${p.id === store.playerId ? ' me' : ''}${p.out !== null ? ' out' : ''}">
         ${medal(i + 1)}${avatar(p.name)}
@@ -573,7 +561,7 @@ function finalCard(r: RoomView): string {
       const l = finalLine(r, p);
       const place = k + onPodium + 1;
       const out = p.out !== null || (r.finalists !== null && place > prizes);
-      const sep = out && !sepDone ? `<li class="final-sep">${r.finalists === null ? 'Bị loại trước chung kết' : `Ngoài top ${prizes}`}</li>` : '';
+      const sep = out && !sepDone ? `<li class="final-sep">${r.finalists === null ? t('final.outBefore') : t('final.outside', { n: prizes })}</li>` : '';
       if (out) sepDone = true;
       return `${sep}<li class="${p.id === store.playerId ? 'me' : ''}${out ? ' out' : ' prize'}">
         <span class="rk">#${place}</span>${avatar(p.name)}<span class="nm">${escapeHtml(p.name)}</span>
@@ -581,17 +569,17 @@ function finalCard(r: RoomView): string {
       </li>`;
     })
     .join('');
-  const champ = ps[0] ? `Vô địch: <b>${escapeHtml(ps[0].name)}</b>` : '';
+  const champ = ps[0] ? t('final.champ', { name: `<b>${escapeHtml(ps[0].name)}</b>` }) : '';
   const myPlace = ps.findIndex((p) => p.id === store.playerId) + 1;
   return `<div class="final-card">
     ${TROPHY}
-    <span class="pill">${r.finalists === null ? 'Giải đấu kết thúc' : `Top ${prizes} nhận giải`}</span>
-    <h2>Bảng xếp hạng chung cuộc</h2>
+    <span class="pill">${r.finalists === null ? t('final.over') : t('final.prizes', { n: prizes })}</span>
+    <h2>${t('final.title')}</h2>
     <p class="champ-line">${champ}</p>
-    ${myPlace ? `<p class="champ-line">Bạn đạt hạng <b>${myPlace}/${ps.length}</b></p>` : ''}
+    ${myPlace ? `<p class="champ-line">${t('final.mine', { place: `<b>${myPlace}/${ps.length}</b>` })}</p>` : ''}
     <div class="podium">${podium}</div>
     ${rest ? `<ol class="final-list">${rest}</ol>` : ''}
-    ${isHost(r) ? '<button class="btn primary" id="btnReset" type="button">Giải mới</button><button class="link" id="btnLeaveFinal" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>Rời phòng</button>' : '<p class="hint">Chờ chủ phòng mở giải mới.</p>'}
+    ${isHost(r) ? `<button class="btn primary" id="btnReset" type="button">${t('final.new')}</button><button class="link" id="btnLeaveFinal" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>${t('leave')}</button>` : `<p class="hint">${t('final.wait')}</p>`}
   </div>`;
 }
 
@@ -603,18 +591,18 @@ function renderArena(r: RoomView): void {
   // Played the round that just closed: the result card stays up on the stage until the next round.
   const raced = r.state === 'result' && !!self && (self.out === null || self.out === r.round);
 
-  el.roundTitle.textContent = r.state === 'final' ? 'Kết thúc giải' : `Màn ${r.round + 1}/${r.rounds.length}`;
+  el.roundTitle.textContent = r.state === 'final' ? t('arena.ended') : t('arena.roundOf', { n: r.round + 1, total: r.rounds.length });
   el.roundSub.textContent = r.state === 'final' ? '' : roundLabel(spec);
   el.roundDots.innerHTML = r.state === 'final' ? '' : r.rounds.map((_, i) => `<i class="${i < r.round ? 'past' : i === r.round ? 'now' : ''}"></i>`).join('');
   const racers = r.players.filter((p) => p.out === null || (r.state === 'result' && p.out === r.round));
   el.finishedCount.textContent = !live
     ? ''
     : isSurvival(r)
-      ? `${racers.filter((p) => p.deadMs === null).length}/${racers.length} còn chạy`
-      : `${racers.filter((p) => p.finishedMs !== null).length}/${racers.length} đã xong`;
+      ? t('arena.running', { n: racers.filter((p) => p.deadMs === null).length, total: racers.length })
+      : t('arena.finished', { n: racers.filter((p) => p.finishedMs !== null).length, total: racers.length });
   // The host can always get out; the final card has its own button.
   el.btnLeaveArena.hidden = !isHost(r) || r.state === 'final';
-  el.howto.textContent = r.state === 'final' || !spec ? '' : HOWTO[spec.game] + (spec.game === 'runner' ? (isSurvival(r) ? RUNNER_FINAL : RUNNER_GOAL) : spec.game === 'whack' && spec.diff === 'hard' ? WHACK_BOMB : '');
+  el.howto.textContent = r.state === 'final' || !spec ? '' : t(`howto.${spec.game}`) + (spec.game === 'runner' ? ' ' + t(isSurvival(r) ? 'runner.finalRule' : 'runner.goalRule') : spec.game === 'whack' && spec.diff === 'hard' ? t('whack.bombRule') : '');
   // One chip per colour of the puzzle, lit as this player completes them.
   const showColors = live && inRace && r.total > 0 && !isTimed(r) && spec.game !== 'jigsaw';
   el.colorsBox.hidden = !showColors;
@@ -668,15 +656,15 @@ function renderWinCard(r: RoomView, self: PlayerView | null, racers: PlayerView[
     el.winCard.innerHTML = `<div class="win-pop${fellDown || timedOut ? ' fell' : ''}">
       <div class="confetti" aria-hidden="true">${confetti}</div>
       <span class="win-rank" id="winRank"></span>
-      <h2>${timedOut ? 'Hết giờ!' : fellDown ? 'Bạn đã ngã!' : isRunner(r) ? 'Về đích!' : r.rounds[r.round].game === 'whack' ? 'Đủ điểm!' : 'Hoàn thành!'}</h2>
+      <h2>${t(timedOut ? 'win.timeout' : fellDown ? 'win.fell' : isRunner(r) ? 'win.goal' : r.rounds[r.round].game === 'whack' ? 'win.points' : 'win.done')}</h2>
       <p class="win-time">${timedOut ? `${r.total ? Math.round((self.done / r.total) * 100) : 0}%` : formatTime(fellDown ? self.deadMs! : self.finishedMs!)}</p>
       <p class="win-wait" id="winWait"></p>
     </div>`;
   }
   const survival = isSurvival(r);
   const left = racers.filter((p) => (survival ? p.deadMs === null : p.finishedMs === null && !p.timedOut)).length;
-  $('winRank').textContent = `Hạng ${r.ranking.indexOf(self.id) + 1}/${racers.length}`;
-  $('winWait').textContent = r.state === 'result' ? (self.out === r.round ? 'Bạn đã bị loại' : 'Bạn đi tiếp') : !left ? 'Đang tổng kết màn…' : survival ? `Còn ${left} người đang chạy…` : `Đang chờ ${left} người chơi khác…`;
+  $('winRank').textContent = t('win.place', { n: r.ranking.indexOf(self.id) + 1, total: racers.length });
+  $('winWait').textContent = r.state === 'result' ? t(self.out === r.round ? 'win.out' : 'win.through') : !left ? t('win.tally') : t(survival ? 'win.running' : 'win.waiting', { n: left });
 }
 
 /** Paper confetti falling over the whole screen; random per piece so it looks hand-thrown. */
@@ -705,13 +693,13 @@ function renderStageMsg(r: RoomView): void {
 
   // Short line about this player only: who else is out is already marked in the ranking below.
   const self = me(r);
-  const sub = r.state === 'result' ? '<span id="nextIn"></span>' : '<span>Bạn vẫn xem được đến khi có nhà vô địch</span>';
+  const sub = r.state === 'result' ? '<span id="nextIn"></span>' : `<span>${t('banner.watch')}</span>`;
   let tone = '';
   let msg = '';
   if (!final && self && self.out !== null) {
     tone = 'bad';
-    msg = `<b>${self.out === r.round ? 'Bạn đã bị loại' : `Bạn đã bị loại ở màn ${self.out + 1}`}</b>${sub}`;
-  } else if (r.state === 'result') msg = `<b>Bạn đi tiếp</b>${sub}`;
+    msg = `<b>${self.out === r.round ? t('win.out') : t('banner.outAt', { n: self.out + 1 })}</b>${sub}`;
+  } else if (r.state === 'result') msg = `<b>${t('win.through')}</b>${sub}`;
   el.banner.hidden = !msg;
   el.banner.className = `banner ${tone}`;
   el.banner.innerHTML = msg;
@@ -721,7 +709,7 @@ function renderStageMsg(r: RoomView): void {
 music(true);
 const soundIcon = (): void => {
   el.btnSound.classList.toggle('off', muted);
-  el.btnMute.textContent = muted ? 'Bật âm thanh' : 'Tắt hết âm thanh';
+  el.btnMute.textContent = t(muted ? 'sound.on' : 'sound.off');
 };
 soundIcon();
 el.btnMute.addEventListener('click', () => {
@@ -744,7 +732,6 @@ el.stageMsg.addEventListener('click', (e) => {
   if ((e.target as HTMLElement).closest('#btnLeaveFinal')) leaveRoom();
 });
 
-const GO = 'Bắt đầu!';
 /** Per-frame: countdown overlay, time left, start/stop signals to the game. */
 let lastCount = '';
 let lastSec = 0;
@@ -755,7 +742,7 @@ function tick(): void {
   if (r && (r.state === 'countdown' || r.state === 'playing') && r.startAt !== null && r.endAt !== null) {
     const toGo = r.startAt - now;
     if (toGo > 0) count = String(Math.ceil(toGo / 1000));
-    else if (toGo > -800) count = GO;
+    else if (toGo > -800) count = 'go';
     if (toGo <= 0 && frame.key) frame.start(-toGo);
     if (now >= r.endAt && frame.key) frame.stop();
     el.timeLeft.textContent = clock(r.endAt - Math.max(now, r.startAt));
@@ -766,17 +753,17 @@ function tick(): void {
   } else if (r?.state === 'result' && r.nextAt !== null) {
     el.timeLeft.textContent = '';
     const next = document.getElementById('nextIn');
-    if (next) next.textContent = `Màn ${r.round + 2} bắt đầu sau ${Math.max(0, Math.ceil((r.nextAt - now) / 1000))} giây`;
+    if (next) next.textContent = t('next', { n: r.round + 2, s: Math.max(0, Math.ceil((r.nextAt - now) / 1000)) });
   } else el.timeLeft.textContent = '';
   if (count !== lastCount) {
     lastCount = count;
-    if (count) beep(count === GO ? 'go' : 'count');
+    if (count) beep(count === 'go' ? 'go' : 'count');
     el.countdown.hidden = !count;
     const spec = r && r.round >= 0 ? r.rounds[r.round] : null;
     el.countdown.innerHTML = count && spec
-      ? count === GO
-        ? `<small>Màn ${r!.round + 1} · ${roundLabel(spec)}</small><span class="go">${count}</span>`
-        : `<small>Màn ${r!.round + 1} · ${roundLabel(spec)}</small><span>${count}</span>${spec.game === 'runner' ? runnerGuide(isSurvival(r!)) : spec.game === 'whack' ? whackGuide(r!.total, spec.diff === 'hard') : ''}`
+      ? count === 'go'
+        ? `<small>${t('round', { n: r!.round + 1 })} · ${roundLabel(spec)}</small><span class="go">${t('go')}</span>`
+        : `<small>${t('round', { n: r!.round + 1 })} · ${roundLabel(spec)}</small><span>${count}</span>${spec.game === 'runner' ? runnerGuide(isSurvival(r!)) : spec.game === 'whack' ? whackGuide(r!.total, spec.diff === 'hard') : ''}`
       : '';
   }
   requestAnimationFrame(tick);
@@ -796,7 +783,7 @@ function renderRain(r: RoomView | null): void {
 
 function render(r: RoomView | null): void {
   const soundAt = r?.state === 'lobby' ? el.lobbyActions : r && r.state !== 'final' ? el.arenaActions : document.body;
-  if (el.btnSound.parentElement !== soundAt) soundAt.append(el.btnSound);
+  if (el.btnSound.parentElement !== soundAt) soundAt.append(el.btnLang, el.btnSound);
   renderRain(r);
   el.home.hidden = !!r;
   el.lobby.hidden = r?.state !== 'lobby';
@@ -836,10 +823,31 @@ if (linked.length === 6) {
     .then((res) => res.json() as Promise<{ exists: boolean }>)
     .then(({ exists }) => {
       if (exists || room.room) return;
-      el.homeErr.textContent = `Phòng ${linked} không tồn tại hoặc đã đóng.`;
+      el.homeErr.textContent = t('err.roomGone', { code: linked });
       el.codeInput.value = '';
     })
     .catch(() => {}); // offline: the join attempt reports it
 }
+// ---------------------------------------------------------------- language
+/** Relabels everything in place: a reload would restart a player's board mid-round. */
+function relabel(): void {
+  el.btnLang.textContent = lang().toUpperCase();
+  namePlaceholder();
+  finalistOptions();
+  if (room.room) el.finalists.value = String(room.room.finalists ?? 'auto');
+  soundIcon();
+  lastCount = ''; // repaint the countdown overlay
+  el.winCard.dataset.k = ''; // rebuild the finished card's title
+  if (picker.open) {
+    picker.close();
+    openPicker(pickFor);
+  }
+  if (room.room) render(room.room);
+}
+el.btnLang.addEventListener('click', () => setLang(lang() === 'vi' ? 'en' : 'vi'));
+onLang(relabel);
+applyStatic(document);
+el.btnLang.textContent = lang().toUpperCase();
+
 render(null);
 tick();
