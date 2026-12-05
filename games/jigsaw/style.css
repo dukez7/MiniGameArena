@@ -34,7 +34,7 @@ html, body {
 }
 /* While a piece travels between the tray and the frame it must stay visible over both. */
 .dragging .frame { overflow: visible; }
-.hint { position: absolute; left: 12px; top: 10px; font-size: 12px; color: var(--muted); pointer-events: none; }
+.hint { position: absolute; left: 12px; right: 64px; top: 10px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; color: var(--muted); pointer-events: none; }
 .count { position: absolute; right: 12px; top: 8px; font-size: 13px; font-weight: 700; color: var(--cyan); font-variant-numeric: tabular-nums; pointer-events: none; }
 .overlay { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; background: rgba(7, 5, 23, 0.45); }
 .gate-wait { margin: 0; font-size: 18px; font-weight: 600; color: var(--muted); }

@@ -2,7 +2,7 @@
 
 Room-based elimination tournaments of browser mini games. The arena page runs each round's game in a same-origin iframe;
 a Fastify + WebSocket server owns rooms, seeds, clocks, ranking and elimination.
-UI text is Vietnamese; code comments and commit messages are English.
+UI text is Vietnamese or English (VI/EN button, default VI); code comments and commit messages are English.
 The games were copied from the CyberLiquidTubes and NutSort-ColorSorting repos; those repos are not kept in sync.
 
 ## Commands
@@ -27,6 +27,10 @@ The games were copied from the CyberLiquidTubes and NutSort-ColorSorting repos; 
 - `games/registry.ts`: server-safe game list; imports only each game's `core/`. Puzzles: `create`, `apply`, `doneCount`.
   Timed games: `createSession`, `advance`, `status`, `goal`, `maxAction` (the server reaches each sim only through these).
 - `games/shared/embed.ts`: `arena:*` postMessage protocol used by every game
+- `games/shared/i18n.ts`: every UI string, VI and EN (`en` is typed: a missing key fails tsc). Dynamic text uses
+  `t(key, params)`; static HTML uses `data-i18n` / `-aria` / `-title` / `-ph`. Choice in `localStorage['arena.lang']`;
+  switching relabels in place (no reload), game frames follow via the `storage` event (`followLang()`). The server
+  sends error keys (`{t:'error', key, params}`, HTTP `{error: key}`), never text. Game names stay English.
 - `games/liquid/`: Cyber Liquid Tubes (PixiJS), embed-only. `games/nut/`: Nut Sort (Three.js), embed-only.
 - `games/runner/`: Neon Runner (Canvas 2D endless runner), embed-only. `core/sim.ts` is a deterministic 60 Hz sim
   (`createRun`/`step`/`advance` for one run, `createSession`/`advanceSession` for a player's whole round with
@@ -37,7 +41,7 @@ The games were copied from the CyberLiquidTubes and NutSort-ColorSorting repos; 
   (`WINDMILL` from `WINDMILL_FROM` into a run, blades down = duck, flat = don't jump; angles via the polynomial `dsin`, never `Math.sin`, so replays
   match on every engine). The runner is drawn as Jet (jetpack pilot, `drawBot`/`poseOf` in `main.ts`). The autopilot's plans must land 30 ticks
   after their last input; its double tap-jump plans get it through tunnels.
-- `games/jigsaw/`: Xếp hình (plain DOM, one canvas per loose piece or glued group), embed-only. `core/puzzle.ts`: fixed
+- `games/jigsaw/`: Jigsaw (plain DOM, one canvas per loose piece or glued group), embed-only. `core/puzzle.ts`: fixed
   5×4 cut, `adjacent`, seeded `edges` (tab shapes) and `trayOrder`. Registry kind `puzzle`: state = groups of glued
   pieces, a move `[a, b]` glues the groups of two true neighbours, `total` = 19. On the page a group's origin is the
   picture's top-left cell, so two groups snap when their origins are within 0.25 cells. One mode (`diff` stored as
@@ -110,7 +114,7 @@ The games were copied from the CyberLiquidTubes and NutSort-ColorSorting repos; 
   `playRunner`); `__runner.session` / `.run` / `.press(4)` (RESTART).
   Rat Smash: `__whack.auto(ms, reactMs)` smashes every rat `reactMs` after it pops (e2e helper `playWhack`);
   `__whack.session`, `.visible()`, `.holeScreen(i)` (viewport point to click), `.smash(hole)`.
-  Xếp hình: `__jigsaw.started`, `.join(a, b)`, `.solveAll(msPerJoin)` (e2e helper `solveJigsaw`, 150 ms a join: the
+  Jigsaw: `__jigsaw.started`, `.join(a, b)`, `.solveAll(msPerJoin)` (e2e helper `solveJigsaw`, 150 ms a join: the
   server rejects solves faster than 120 ms a move), `.moves`, `.groups()`.
 - The last finisher closes the round and the iframe is removed at once; don't await anything inside the frame after that tap.
 - Always check a 390×844 viewport too.

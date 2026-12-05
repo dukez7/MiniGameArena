@@ -253,7 +253,7 @@ ol { margin: 0; padding: 0; list-style: none; }
 .round-info { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 10px; }
 #roundTitle { font-size: 22px; white-space: nowrap; }
 #roundSub { grid-column: 1 / -1; color: var(--muted); font-size: 14px; }
-.dots { display: flex; gap: 5px; }
+.dots { display: flex; flex-wrap: wrap; gap: 5px; }
 .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
 .dots i.past { background: var(--muted); }
 .dots i.now { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
