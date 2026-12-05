@@ -540,3 +540,46 @@ describe('arena', () => {
     expect(ps[1].view().players.find((p) => p.id === ps[1].id)!.connected).toBe(true);
   });
 });
+
+describe('jigsaw photos', () => {
+  const jpeg = (n = 64) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(n)]);
+  const jigsaw = (image?: string): RoundSpec => ({ game: 'jigsaw', diff: 'easy', limitSec: 180, ...(image ? { image } : {}) });
+  const upload = (r: ReturnType<typeof room>, who = r.host, body = jpeg()) => r.hub.addImage(r.code, who.id, who.secret, body);
+
+  it('stores a JPEG from the host and serves it back', () => {
+    const r = room(['Host', 'Bob'], [jigsaw()]);
+    const res = upload(r);
+    expect(res).toHaveProperty('id');
+    expect(r.hub.getImage(r.code, (res as { id: string }).id)).toEqual(jpeg());
+  });
+
+  it('refuses guests, wrong secrets, non-JPEGs, big files, unknown rooms and started rooms', () => {
+    const r = room(['Host', 'Bob'], [jigsaw()]);
+    const status = (x: ReturnType<typeof upload>) => ('status' in x ? x.status : 201);
+    expect(status(upload(r, r.ps[1]))).toBe(403);
+    expect(status(r.hub.addImage(r.code, r.host.id, 'secret-wrong', jpeg()))).toBe(403);
+    expect(status(upload(r, r.host, Buffer.from([0x89, 0x50, 0x4e, 0x47])))).toBe(400);
+    expect(status(upload(r, r.host, jpeg(LIMITS.maxImageBytes)))).toBe(413);
+    expect(status(r.hub.addImage('nope', r.host.id, r.host.secret, jpeg()))).toBe(404);
+    r.host.send({ t: 'start' });
+    expect(status(upload(r))).toBe(403);
+  });
+
+  it('keeps a round photo only for jigsaw rounds and only if it was uploaded to this room', () => {
+    const r = room(['Host', 'Bob'], [jigsaw()]);
+    const { id } = upload(r) as { id: string };
+    r.host.send({ t: 'setRounds', rounds: [jigsaw(id), jigsaw('made-up'), { ...easy('liquid'), image: id }] });
+    const v = r.host.view().rounds;
+    expect(v[0]).toEqual({ game: 'jigsaw', diff: 'medium', limitSec: 180, image: id });
+    expect(v[1].image).toBeUndefined();
+    expect(v[2].image).toBeUndefined();
+  });
+
+  it('evicts unused photos so a host can keep replacing them', () => {
+    const r = room(['Host', 'Bob'], [jigsaw()]);
+    const { id } = upload(r) as { id: string };
+    r.host.send({ t: 'setRounds', rounds: [jigsaw(id)] });
+    for (let i = 0; i < LIMITS.maxImages + 3; i++) expect(upload(r)).toHaveProperty('id');
+    expect(r.hub.getImage(r.code, id)).toEqual(jpeg());
+  });
+});

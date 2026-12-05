@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createArena } from './arena.ts';
+import { LIMITS } from '../src/net/protocol.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -23,6 +24,19 @@ await app.register(fastifyWebsocket, { options: { maxPayload: 256 * 1024 } });
 app.get('/api/ws', { websocket: true }, (socket) => arena.handle(socket));
 app.get('/api/health', async () => ({ ok: true, rooms: arena.roomCount() }));
 app.get<{ Params: { code: string } }>('/api/room/:code', async (req) => ({ exists: arena.hasRoom(req.params.code) }));
+
+// Xếp hình photos: the host's page posts a resized JPEG; the arena's checks (host, lobby, size, format) decide.
+app.addContentTypeParser('image/jpeg', { parseAs: 'buffer', bodyLimit: LIMITS.maxImageBytes }, (_req, body, done) => done(null, body));
+app.post<{ Params: { code: string }; Body: Buffer }>('/api/room/:code/images', async (req, reply) => {
+  if (!Buffer.isBuffer(req.body)) return reply.code(400).send({ error: 'Ảnh phải là JPEG.' });
+  const res = arena.addImage(req.params.code, String(req.headers['x-player-id'] ?? ''), String(req.headers['x-secret'] ?? ''), req.body);
+  return 'id' in res ? reply.code(201).send(res) : reply.code(res.status).send({ error: res.error });
+});
+app.get<{ Params: { code: string; id: string } }>('/api/room/:code/images/:id', async (req, reply) => {
+  const img = arena.getImage(req.params.code, req.params.id);
+  if (!img) return reply.code(404).send({ error: 'Không có ảnh.' });
+  return reply.header('Cache-Control', 'private, max-age=3600').type('image/jpeg').send(img);
+});
 
 const dist = path.join(root, 'dist');
 if (existsSync(dist)) {

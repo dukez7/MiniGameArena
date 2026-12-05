@@ -1,5 +1,5 @@
 // Room hub and tournament state machine. Adapted from Cyber Liquid Tubes' rooms.ts.
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import { GAMES, isDiffKey, isGameId, isMove, type Move, type Puzzle, type SurvivalDef } from '../games/registry.ts';
 import { TICK_MS } from '../games/runner/core/sim.ts';
@@ -62,6 +62,8 @@ interface Room {
   standings: string[] | null;
   players: Map<string, Player>;
   timers: NodeJS.Timeout[];
+  /** Xếp hình photos by id, oldest first; gone with the room. */
+  images: Map<string, Buffer>;
 }
 
 interface Conn {
@@ -88,7 +90,7 @@ const newPlayer = (id: string, secret: string, name: string, ws: WebSocket): Pla
 
 
 /** Validates a host's round list; null if unusable. */
-export function cleanRounds(raw: unknown): RoundSpec[] | null {
+export function cleanRounds(raw: unknown, imageIds: ReadonlySet<string> = new Set()): RoundSpec[] | null {
   if (!Array.isArray(raw) || raw.length < 1 || raw.length > LIMITS.maxRounds) return null;
   const out: RoundSpec[] = [];
   for (const r of raw as Record<string, unknown>[]) {
@@ -98,6 +100,11 @@ export function cleanRounds(raw: unknown): RoundSpec[] | null {
     // Only Rat Smash has a points goal to set.
     const goal = Number.isFinite(r.goal) ? Math.round(r.goal as number) : 0;
     if (r.game === 'whack' && goal >= 1) spec.goal = Math.min(LIMITS.maxGoal, goal);
+    // Xếp hình has one mode; its photo must be one uploaded to this room.
+    if (r.game === 'jigsaw') {
+      spec.diff = 'medium';
+      if (typeof r.image === 'string' && imageIds.has(r.image)) spec.image = r.image;
+    }
     out.push(spec);
   }
   return out;
@@ -405,6 +412,7 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
         standings: null,
         players: new Map(),
         timers: [],
+        images: new Map(),
       };
       room.players.set(msg.playerId, newPlayer(msg.playerId, msg.secret, name, conn.ws));
       rooms.set(room.code, room);
@@ -446,7 +454,7 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
 
     setRounds(conn, msg) {
       const room = hostRoom(conn);
-      const rounds = cleanRounds(msg.rounds);
+      const rounds = cleanRounds(msg.rounds, new Set(room?.images.keys()));
       if (!room || room.state !== 'lobby') return;
       if (!rounds) return send(conn.ws, { t: 'error', msg: `Giải cần từ 1 đến ${LIMITS.maxRounds} màn hợp lệ.` });
       room.rounds = rounds;
@@ -553,5 +561,27 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
     roomCount: () => rooms.size,
     /** Whether a room with this code is open (an invite link checks before anyone types a name). */
     hasRoom: (code: string) => rooms.has(code),
+
+    /** Host-only photo upload in the lobby; `status` is the HTTP code for a refusal. */
+    addImage(code: string, playerId: string, secret: string, body: Buffer): { id: string } | { error: string; status: number } {
+      const room = rooms.get(code);
+      if (!room) return { error: 'Phòng không tồn tại.', status: 404 };
+      const p = room.players.get(playerId);
+      if (!p || p.secret !== secret || room.hostId !== playerId) return { error: 'Chỉ chủ phòng được tải ảnh.', status: 403 };
+      if (room.state !== 'lobby') return { error: 'Giải đã bắt đầu.', status: 403 };
+      if (body.length > LIMITS.maxImageBytes) return { error: 'Ảnh quá lớn.', status: 413 };
+      if (body.length < 4 || body[0] !== 0xff || body[1] !== 0xd8 || body[2] !== 0xff) return { error: 'Ảnh phải là JPEG.', status: 400 };
+      const used = new Set(room.rounds.map((r) => r.image));
+      for (const old of room.images.keys()) {
+        if (room.images.size < LIMITS.maxImages) break;
+        if (!used.has(old)) room.images.delete(old);
+      }
+      if (room.images.size >= LIMITS.maxImages) return { error: 'Phòng đã đủ ảnh.', status: 413 };
+      const id = randomUUID();
+      room.images.set(id, body);
+      return { id };
+    },
+
+    getImage: (code: string, id: string) => rooms.get(code)?.images.get(id) ?? null,
   };
 }

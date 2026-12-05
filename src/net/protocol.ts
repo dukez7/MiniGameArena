@@ -7,6 +7,8 @@ export interface RoundSpec {
   limitSec: number;
   /** Points to reach, set by the host (Rat Smash only); missing: computed from the seed. */
   goal?: number;
+  /** Xếp hình only: id of a photo uploaded to this room; missing: the sample picture. */
+  image?: string;
 }
 
 export type RoomState = 'lobby' | 'countdown' | 'playing' | 'result' | 'final';
@@ -85,6 +87,9 @@ export const LIMITS = {
   minPlayers: 2,
   maxRounds: 10,
   maxGoal: 9999,
+  /** Xếp hình photos: the page sends ~150 KB JPEGs; a room keeps at most this many. */
+  maxImageBytes: 512 * 1024,
+  maxImages: 10,
   /** Xếp hình has one mode and its own default length. */
   jigsawLimitSec: 180,
   defaultLimitSec: { easy: 90, medium: 150, hard: 210 } as Record<DiffKey, number>,
