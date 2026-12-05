@@ -6,9 +6,10 @@ import { generateLevel as nutLevel } from './nut/core/generator.ts';
 import { applyMove, canMove, isBoltDone } from './nut/core/rules.ts';
 import * as runner from './runner/core/sim.ts';
 import * as whack from './whack/core/sim.ts';
+import { adjacent, COLS, PIECES } from './jigsaw/core/puzzle.ts';
 
 export { DIFFS, isDiffKey, type DiffKey };
-export type GameId = 'liquid' | 'nut' | 'runner' | 'whack';
+export type GameId = 'liquid' | 'nut' | 'runner' | 'whack' | 'jigsaw';
 export type Move = [number, number];
 
 export interface Puzzle {
@@ -65,7 +66,7 @@ export type GameDef = PuzzleDef | SurvivalDef;
 
 const inRange = (state: number[][], [a, b]: Move) => a < state.length && b < state.length;
 
-export const GAMES: { liquid: PuzzleDef; nut: PuzzleDef; runner: SurvivalDef; whack: SurvivalDef } = {
+export const GAMES: { liquid: PuzzleDef; nut: PuzzleDef; runner: SurvivalDef; whack: SurvivalDef; jigsaw: PuzzleDef } = {
   liquid: {
     kind: 'puzzle',
     id: 'liquid',
@@ -126,10 +127,28 @@ export const GAMES: { liquid: PuzzleDef; nut: PuzzleDef; runner: SurvivalDef; wh
     goal: (diff, seed, limitSec) => whack.goalFor(diff, seed, limitSec),
     maxAction: (diff) => whack.holeCount(diff) - 1,
   },
+  // state: groups of glued pieces; a move [a, b] glues the groups holding two true neighbours.
+  jigsaw: {
+    kind: 'puzzle',
+    id: 'jigsaw',
+    label: 'Xếp hình',
+    path: '/games/jigsaw/',
+    create: () => ({ state: Array.from({ length: PIECES }, (_, i) => [i]), cap: COLS, total: PIECES - 1 }),
+    apply(state, [a, b]) {
+      if (!adjacent(a, b)) return false;
+      const ga = state.findIndex((g) => g.includes(a));
+      const gb = state.findIndex((g) => g.includes(b));
+      if (ga === gb) return false;
+      state[ga].push(...state[gb]);
+      state.splice(gb, 1);
+      return true;
+    },
+    doneCount: (state) => PIECES - state.length,
+  },
 };
 
 export function isGameId(x: unknown): x is GameId {
-  return x === 'liquid' || x === 'nut' || x === 'runner' || x === 'whack';
+  return x === 'liquid' || x === 'nut' || x === 'runner' || x === 'whack' || x === 'jigsaw';
 }
 
 export function isMove(x: unknown): x is Move {

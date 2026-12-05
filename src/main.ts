@@ -131,6 +131,7 @@ const HOWTO: Record<GameId, string> = {
   nut: 'Chạm một bu lông, rồi chạm bu lông khác để chuyển đai ốc trên cùng. Chỉ thả vào bu lông trống hoặc lên đai ốc cùng màu. Gom mỗi màu vào một bu lông.',
   runner: 'Nhảy: chạm màn hình, Space hoặc ↑ (giữ để nhảy cao). Cúi để né drone: Ctrl, ↓ hoặc vuốt xuống.',
   whack: 'Đập chuột khi nó ngóc đầu lên: trúng +1, trượt −1 (điểm không xuống dưới 0). Đủ điểm mục tiêu là xong màn.',
+  jigsaw: 'Kéo mảnh từ khay lên khung. Đặt hai mảnh cạnh nhau đúng chỗ thì chúng dính lại và sáng xanh. Ghép đủ cả bức ảnh là xong.',
 };
 /** One line under each game's thumbnail in the lobby picker. */
 const BLURB: Record<GameId, string> = {
@@ -138,6 +139,7 @@ const BLURB: Record<GameId, string> = {
   nut: 'Chuyển đai ốc, gom mỗi màu vào một bu lông.',
   runner: 'Chạy không ngừng: nhảy và cúi để né chướng ngại.',
   whack: 'Đập chuột thật nhanh, né bom, săn chuột vàng.',
+  jigsaw: 'Ghép lại bức ảnh chủ phòng tải lên.',
 };
 const gameTag = (g: GameId) => (GAMES[g].kind === 'puzzle' ? 'Giải đố' : 'Phản xạ');
 const thumb = (g: GameId, w: number) => `<img src="/thumbs/${g}.jpg" alt="" width="${w}" height="${(w * 5) / 8}" />`;

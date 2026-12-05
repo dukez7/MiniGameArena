@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { solve as solveLiquid } from './liquid/core/solver.ts';
 import { solve as solveNut } from './nut/core/solver.ts';
 import { GAMES, isMove } from './registry.ts';
+import { COLS, edges, PIECES, ROWS, trayOrder } from './jigsaw/core/puzzle.ts';
 
 const solvers = { liquid: solveLiquid, nut: solveNut };
 
@@ -38,5 +39,38 @@ describe('isMove', () => {
     expect(isMove([-1, 2])).toBe(false);
     expect(isMove(['1', 2])).toBe(false);
     expect(isMove([1.5, 2])).toBe(false);
+  });
+});
+
+describe('jigsaw', () => {
+  const g = GAMES.jigsaw;
+
+  it('starts as 20 loose pieces, 19 joins to finish', () => {
+    const p = g.create('medium', 1);
+    expect(p.total).toBe(19);
+    expect(p.state).toHaveLength(20);
+    expect(g.doneCount(p.state, p.cap)).toBe(0);
+  });
+
+  it('joins only true neighbours in different groups', () => {
+    const p = g.create('medium', 1);
+    expect(g.apply(p.state, [0, 1], p.cap)).toBe(true);
+    const before = structuredClone(p.state);
+    for (const m of [[1, 0], [0, 2], [4, 5], [0, 20], [3, 3]] as const) expect(g.apply(p.state, [m[0], m[1]], p.cap)).toBe(false);
+    expect(p.state).toEqual(before);
+    expect(g.doneCount(p.state, p.cap)).toBe(1);
+  });
+
+  it('finishes after joining every row, then the rows', () => {
+    const p = g.create('medium', 1);
+    for (let r = 0; r < ROWS; r++) for (let c = 1; c < COLS; c++) expect(g.apply(p.state, [r * COLS + c - 1, r * COLS + c], p.cap)).toBe(true);
+    for (let r = 1; r < ROWS; r++) expect(g.apply(p.state, [(r - 1) * COLS, r * COLS], p.cap)).toBe(true);
+    expect(g.doneCount(p.state, p.cap)).toBe(p.total);
+  });
+
+  it('derives edges and tray order from the seed', () => {
+    expect(edges(7)).toEqual(edges(7));
+    expect([...trayOrder(7)].sort((a, b) => a - b)).toEqual(Array.from({ length: PIECES }, (_, i) => i));
+    expect(trayOrder(7)).not.toEqual(trayOrder(8));
   });
 });

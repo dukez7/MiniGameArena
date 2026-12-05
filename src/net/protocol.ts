@@ -85,5 +85,7 @@ export const LIMITS = {
   minPlayers: 2,
   maxRounds: 10,
   maxGoal: 9999,
+  /** Xếp hình has one mode and its own default length. */
+  jigsawLimitSec: 180,
   defaultLimitSec: { easy: 90, medium: 150, hard: 210 } as Record<DiffKey, number>,
 };
