@@ -59,6 +59,10 @@ function start(): void {
 
 function stop(): void {
   playing = false;
+  press = null;
+  drag?.g.el.classList.remove('drag');
+  drag = null;
+  document.body.classList.remove('dragging');
 }
 
 // ---------------------------------------------------------------- drawing
@@ -159,7 +163,8 @@ function merge(g: Group, o: Group, pair: Move): void {
 }
 
 function afterDrop(g: Group): void {
-  if (!snap(g)) return;
+  // The round is over (stop or time up): nothing glues any more.
+  if (!playing || !snap(g)) return;
   sfx.snap();
   ui.count.textContent = `${moves.length} / ${PIECES - 1}`;
   if (groups.length === 1 && groups[0].pieces.length === PIECES) {

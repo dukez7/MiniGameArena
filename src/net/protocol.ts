@@ -90,6 +90,8 @@ export const LIMITS = {
   /** Xếp hình photos: the page sends ~150 KB JPEGs; a room keeps at most this many. */
   maxImageBytes: 512 * 1024,
   maxImages: 10,
+  /** All rooms together. */
+  imageBudget: 200 * 1024 * 1024,
   /** Xếp hình has one mode and its own default length. */
   jigsawLimitSec: 180,
   defaultLimitSec: { easy: 90, medium: 150, hard: 210 } as Record<DiffKey, number>,

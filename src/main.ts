@@ -354,7 +354,10 @@ picker.addEventListener('click', (e) => {
     const limit = (s: RoundSpec) => (s.game === 'jigsaw' ? LIMITS.jigsawLimitSec : LIMITS.defaultLimitSec[s.diff]);
     if (!fresh) {
       const s = rs[pickFor];
-      if (s && s.game !== g) Object.assign(s, { game: g, limitSec: limit({ ...s, game: g }) });
+      if (!s || s.game === g) return;
+      // Keep the host's time unless the round moves into or out of Xếp hình's own length.
+      if (s.game === 'jigsaw' || g === 'jigsaw') s.limitSec = limit({ ...s, game: g });
+      s.game = g;
       return;
     }
     // An empty round becomes a real one, appended after the rounds the server has.

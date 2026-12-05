@@ -583,3 +583,26 @@ describe('jigsaw photos', () => {
     expect(r.hub.getImage(r.code, id)).toEqual(jpeg());
   });
 });
+
+describe('jigsaw photos: server-wide budget', () => {
+  it('refuses uploads once all rooms together hold the budget, and frees it when a room goes', () => {
+    const hub = createArena(cleanName, { imageBudget: 250 });
+    const s = fakeSocket();
+    hub.handle(s.ws as never);
+    const send = (m: object) => s.handlers.message!(JSON.stringify(m));
+    const id = '00000000-0000-4000-8000-000000000999', secret = 'secret-budget-1';
+    send({ t: 'create', playerId: id, secret, name: 'Host' });
+    const code = (s.sent.find((m) => m.t === 'room') as { room: RoomView }).room.code;
+    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(96)]);
+    expect(hub.addImage(code, id, secret, jpeg)).toHaveProperty('id');
+    expect(hub.addImage(code, id, secret, jpeg)).toHaveProperty('id');
+    expect(hub.addImage(code, id, secret, jpeg)).toMatchObject({ status: 503 });
+    s.ws.close();
+    vi.advanceTimersByTime(24 * 3600_000);
+    const s2 = fakeSocket();
+    hub.handle(s2.ws as never);
+    s2.handlers.message!(JSON.stringify({ t: 'create', playerId: id, secret, name: 'Host' }));
+    const code2 = (s2.sent.find((m) => m.t === 'room') as { room: RoomView }).room.code;
+    expect(hub.addImage(code2, id, secret, jpeg)).toHaveProperty('id');
+  });
+});

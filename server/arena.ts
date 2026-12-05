@@ -114,8 +114,19 @@ const validIds = (msg: Record<string, unknown>): msg is { playerId: string; secr
   typeof msg.playerId === 'string' && msg.playerId.length >= 8 && msg.playerId.length <= 64 &&
   typeof msg.secret === 'string' && msg.secret.length >= 8 && msg.secret.length <= 128;
 
-export function createArena(cleanName: (raw: unknown) => string | null) {
+/** `imageBudget`: bytes of Xếp hình photos all rooms may hold together. */
+export function createArena(cleanName: (raw: unknown) => string | null, { imageBudget = LIMITS.imageBudget } = {}) {
   const rooms = new Map<string, Room>();
+  let imageBytes = 0;
+  const dropImage = (room: Room, id: string) => {
+    imageBytes -= room.images.get(id)?.length ?? 0;
+    room.images.delete(id);
+  };
+  const dropRoom = (room: Room) => {
+    clearTimers(room);
+    for (const id of [...room.images.keys()]) dropImage(room, id);
+    rooms.delete(room.code);
+  };
 
   const send = (ws: WebSocket | null, msg: ServerMsg) => {
     if (ws && ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
@@ -191,8 +202,7 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
   /** Hands the host role on if needed and drops the room once nobody is left. */
   const tidy = (room: Room) => {
     if (room.players.size === 0) {
-      clearTimers(room);
-      rooms.delete(room.code);
+      dropRoom(room);
       return;
     }
     const host = room.players.get(room.hostId);
@@ -203,8 +213,7 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
     if (connected(room).length === 0) {
       setTimeout(() => {
         if (rooms.get(room.code) === room && connected(room).length === 0) {
-          clearTimers(room);
-          rooms.delete(room.code);
+          dropRoom(room);
         }
       }, EMPTY_ROOM_TTL_MS).unref?.();
     }
@@ -329,8 +338,7 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
     const p = room && conn.playerId ? room.players.get(conn.playerId) : undefined;
     if (room && p && room.hostId === p.id) {
       // The host leaving closes the room for everyone, in any state.
-      clearTimers(room);
-      rooms.delete(room.code);
+      dropRoom(room);
       for (const other of room.players.values()) if (other !== p) send(other.ws, { t: 'closed', msg: 'Chủ phòng đã rời đi, phòng đã đóng.' });
     } else if (room && p) {
       // Mid-tournament the seat stays (they time out and keep a place in the standings).
@@ -574,11 +582,14 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
       const used = new Set(room.rounds.map((r) => r.image));
       for (const old of room.images.keys()) {
         if (room.images.size < LIMITS.maxImages) break;
-        if (!used.has(old)) room.images.delete(old);
+        if (!used.has(old)) dropImage(room, old);
       }
       if (room.images.size >= LIMITS.maxImages) return { error: `Phòng đã đủ ${LIMITS.maxImages} ảnh. Bỏ bớt màn xếp hình rồi thử lại.`, status: 413 };
+      // Every room together: a script opening many rooms must not fill the server's memory.
+      if (imageBytes + body.length > imageBudget) return { error: 'Máy chủ đang hết chỗ lưu ảnh. Thử lại sau.', status: 503 };
       const id = randomUUID();
       room.images.set(id, body);
+      imageBytes += body.length;
       return { id };
     },
 
