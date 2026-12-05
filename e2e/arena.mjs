@@ -44,7 +44,7 @@ export async function withTournament(port, body, rounds = [{ game: 'liquid', lim
     await host.waitForFunction(() => document.querySelectorAll('#lobby .players li:not(.sep)').length === 3);
 
     // Round setup through the UI, the way a host does it.
-    for (const [i, { game, limit, diff, goal }] of rounds.entries()) {
+    for (const [i, { game, limit, diff, goal, photo }] of rounds.entries()) {
       const li = `#rounds li[data-i="${i}"]`;
       if (i > 0) {
         await host.click('#btnAddRound');
@@ -57,6 +57,12 @@ export async function withTournament(port, body, rounds = [{ game: 'liquid', lim
         const d = `${li} [data-act=diff][data-v=${diff}]`;
         await host.click(d);
         await host.waitForSelector(`${d}[aria-pressed=true]`);
+      }
+      if (photo) {
+        // Xếp hình: the host picks a file; the page uploads it and the row shows it.
+        const [chooser] = await Promise.all([host.waitForEvent('filechooser'), host.click(`${li} [data-act=photo]`)]);
+        await chooser.setFiles(photo);
+        await host.waitForSelector(`${li} .photo:not(.empty):not(.busy) img`);
       }
       const input = `${li} input[data-k=limitSec]`;
       await host.fill(input, String(limit));
@@ -164,4 +170,13 @@ export const solveNut = (frame, delay = 0) =>
       await wait();
     }
     return n;
+  }, delay);
+
+/** Xếp hình: waits `delay` ms after the round starts, then joins every piece through the page's debug hook. */
+export const solveJigsaw = (frame, delay = 0) =>
+  frame.evaluate(async (delay) => {
+    while (!window.__jigsaw?.started) await new Promise((r) => setTimeout(r, 50));
+    await new Promise((r) => setTimeout(r, delay));
+    // The server rejects a solve faster than 120 ms a move.
+    return window.__jigsaw.solveAll(150);
   }, delay);

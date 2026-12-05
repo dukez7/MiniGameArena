@@ -6,7 +6,7 @@ import { chromium } from 'playwright-core';
 import { readFileSync } from 'node:fs';
 // Re-read every round, so how long bots last can change while they sit in a running tournament.
 const tune = () => JSON.parse(readFileSync(new URL('./bots-tune.json', import.meta.url), 'utf8'));
-import { playRunner, playWhack, solveLiquid, solveNut } from './arena.mjs';
+import { playRunner, playWhack, solveJigsaw, solveLiquid, solveNut } from './arena.mjs';
 
 const args = process.argv.slice(2);
 // An invite link carries the room code itself.
@@ -78,7 +78,7 @@ async function bot(name, i) {
       continue;
     }
     try {
-      const n = await (src.includes('/nut') ? solveNut(frame, delay) : solveLiquid(frame, delay));
+      const n = await (src.includes('/nut') ? solveNut(frame, delay) : src.includes('/jigsaw') ? solveJigsaw(frame, delay) : solveLiquid(frame, delay));
       log(name, 'solved in', n, 'moves');
     } catch (e) {
       log(name, 'round ended before solving:', e.message.split('\n')[0]);

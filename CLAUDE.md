@@ -12,8 +12,9 @@ The games were copied from the CyberLiquidTubes and NutSort-ColorSorting repos; 
   real clicks, board fills the page), `e2e/tournament.mjs` (3 players, one eliminated, podium) and `e2e/host-out.mjs`
   (host eliminated, tournament continues, host resets), `e2e/runner.mjs` (goal round with a restart, one-life
   final ends at last one standing), `e2e/whack-page.mjs` (Rat Smash at 390×844: holes above the dock, real clicks
-  score and cost) and `e2e/whack.mjs` (goal round, idle player out, final is a goal race). Shared setup, solvers and
-  autopilots: `e2e/arena.mjs` (rounds take `{ game, limit, diff? }`). Run only for big changes or new features (once, when done, only the scripts they touch); small fixes and tweaks need just `tsc`, `npm test` and a screenshot.
+  score and cost), `e2e/whack.mjs` (goal round, idle player out, final is a goal race) and `e2e/jigsaw.mjs` (host
+  uploads a photo, first finisher cuts the clock to 10 s, idle player out). Shared setup, solvers and
+  autopilots: `e2e/arena.mjs` (rounds take `{ game, limit, diff?, goal?, photo? }`). Run only for big changes or new features (once, when done, only the scripts they touch); small fixes and tweaks need just `tsc`, `npm test` and a screenshot.
 - `npx tsc --noEmit`: typecheck (TypeScript 7; `erasableSyntaxOnly`, so no enums or parameter properties; imports end in `.ts`)
 - `npm run build && npm start`: production; Fastify serves `dist/` and the API on `PORT`.
 - Node 26 runs the server's `.ts` files directly (type stripping).
@@ -36,6 +37,15 @@ The games were copied from the CyberLiquidTubes and NutSort-ColorSorting repos; 
   (`WINDMILL` from `WINDMILL_FROM` into a run, blades down = duck, flat = don't jump; angles via the polynomial `dsin`, never `Math.sin`, so replays
   match on every engine). The runner is drawn as Jet (jetpack pilot, `drawBot`/`poseOf` in `main.ts`). The autopilot's plans must land 30 ticks
   after their last input; its double tap-jump plans get it through tunnels.
+- `games/jigsaw/`: Xếp hình (plain DOM, one canvas per loose piece or glued group), embed-only. `core/puzzle.ts`: fixed
+  5×4 cut, `adjacent`, seeded `edges` (tab shapes) and `trayOrder`. Registry kind `puzzle`: state = groups of glued
+  pieces, a move `[a, b]` glues the groups of two true neighbours, `total` = 19. On the page a group's origin is the
+  picture's top-left cell, so two groups snap when their origins are within 0.25 cells. One mode (`diff` stored as
+  `medium`), default 180 s. Photos: the host's page centre-crops to 5:4, 1000×800 JPEG, `POST /api/room/:code/images`
+  (headers `x-player-id`/`x-secret`; host, lobby, JPEG, ≤ 512 KB), kept in memory per room (`Room.images`, at most
+  `LIMITS.maxImages`, unreferenced ones evicted); `RoundSpec.image` holds the id, `cleanRounds` keeps it only for jigsaw
+  rounds and ids of this room; `arena:load.image` carries the URL (same-origin paths only); no photo: `/thumbs/liquid.jpg`.
+  Guests don't see the photo before the round.
 - `games/whack/`: Rat Smash (PixiJS + GSAP whack-a-rat), embed-only. `core/sim.ts`: where rats and bombs pop depends
   only on (diff, seed, tick); taps `[tick, hole]` score +1 / +3 golden rat (Juejue, `GOLD`: medium and hard, up half as
   long) / −1 miss / −3 bomb, never below 0; `goalFor` = 60% of the plain rats before the limit (min 5), unless the host
@@ -100,5 +110,7 @@ The games were copied from the CyberLiquidTubes and NutSort-ColorSorting repos; 
   `playRunner`); `__runner.session` / `.run` / `.press(4)` (RESTART).
   Rat Smash: `__whack.auto(ms, reactMs)` smashes every rat `reactMs` after it pops (e2e helper `playWhack`);
   `__whack.session`, `.visible()`, `.holeScreen(i)` (viewport point to click), `.smash(hole)`.
+  Xếp hình: `__jigsaw.started`, `.join(a, b)`, `.solveAll(msPerJoin)` (e2e helper `solveJigsaw`, 150 ms a join: the
+  server rejects solves faster than 120 ms a move), `.moves`, `.groups()`.
 - The last finisher closes the round and the iframe is removed at once; don't await anything inside the frame after that tap.
 - Always check a 390×844 viewport too.

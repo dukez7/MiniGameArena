@@ -303,6 +303,7 @@ if (debug) {
     join,
     groups: () => groups.length + groupOf.filter((g) => !g).length,
     get moves() { return moves; },
+    get started() { return playing && !!img; },
     /** Joins every row, then the rows, waiting `delay` ms between joins. */
     async solveAll(delay = 0) {
       await ready();
