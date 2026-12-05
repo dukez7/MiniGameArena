@@ -6,6 +6,7 @@ import { sfx } from '../audio/sfx.ts';
 import { BOMB, GOLD, popsAt, type Session, type TapResult } from '../core/sim.ts';
 import { dizzyStars, drawBeam, drawBomb, drawClosedEyes, drawDizzyEyes, drawGolden, drawHole, drawRat, GOLD_SKIN, NEON } from './art.ts';
 import type { Fx } from './Fx.ts';
+import { t } from '../../shared/i18n.ts';
 
 /** Ticks a pop takes to rise out of (or sink into) its hole. */
 const RISE = 8;
@@ -273,7 +274,7 @@ export class Board {
       const n = blasts.length;
       // Kept clear of the board edges so the label is never cut off.
       const lx = Math.min(Math.max(c.x, this.cell * 0.9), this.app.screen.width - this.cell * 0.9);
-      if (n > 1) fx?.popText(lx, c.y + this.cell * 0.45, `Nổ ×${n}`, 0xff8a1f, true);
+      if (n > 1) fx?.popText(lx, c.y + this.cell * 0.45, t('whack.chain', { n }), 0xff8a1f, true);
       if (r.delta < 0) fx?.popText(c.x, c.y - this.cell * 0.2, `−${-r.delta}`, NEON.red, true);
     }
   }

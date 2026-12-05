@@ -16,18 +16,18 @@
   <main class="board">
     <canvas id="stage"></canvas>
     <div class="overlay" id="gate">
-      <p class="gate-wait" id="gate-wait">Chuẩn bị…</p>
+      <p class="gate-wait" id="gate-wait" data-i18n="g.ready">Chuẩn bị…</p>
     </div>
   </main>
 
   <footer class="dock">
     <div class="hud">
       <span class="timer" id="timer" aria-live="off">00:00.0</span>
-      <span class="hud-fact"><b id="progress">0/0</b> vít</span>
+      <span class="hud-fact"><b id="progress">0/0</b> <span data-i18n="nut.bolts">vít</span></span>
     </div>
     <div class="actions">
-      <button class="btn icon" id="btn-undo" type="button" title="Hoàn tác" aria-label="Hoàn tác"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
-      <button class="btn icon" id="btn-restart" type="button" title="Chơi lại từ đầu. Đồng hồ không dừng." aria-label="Chơi lại"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg></button>
+      <button class="btn icon" id="btn-undo" type="button" title="Hoàn tác" aria-label="Hoàn tác" data-i18n-title="g.undo" data-i18n-aria="g.undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+      <button class="btn icon" id="btn-restart" type="button" title="Chơi lại từ đầu. Đồng hồ không dừng." aria-label="Chơi lại" data-i18n-title="g.restartTitle" data-i18n-aria="g.restart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg></button>
     </div>
   </footer>
 

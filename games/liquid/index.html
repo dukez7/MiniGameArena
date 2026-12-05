@@ -16,19 +16,19 @@
     <main class="bay">
       <div class="board" id="board"></div>
       <div class="gate" id="gate">
-        <div class="gate-card"><h2 class="gate-title" id="gateTitle">Chuẩn bị…</h2></div>
+        <div class="gate-card"><h2 class="gate-title" id="gateTitle" data-i18n="g.ready">Chuẩn bị…</h2></div>
       </div>
     </main>
     <footer class="dock">
       <div class="hud">
         <span class="clock-num" id="timer">00:00.0</span>
-        <span class="hud-fact moves"><b id="moves">0</b> nước</span>
-        <span class="hud-fact"><b id="progress">0/0</b> ống</span>
+        <span class="hud-fact moves"><b id="moves">0</b> <span data-i18n="liquid.moves">nước</span></span>
+        <span class="hud-fact"><b id="progress">0/0</b> <span data-i18n="liquid.tubes">ống</span></span>
       </div>
       <div class="controls">
-        <button class="btn icon" id="btnUndo" type="button" title="Hoàn tác (Z)" aria-label="Hoàn tác"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
-        <button class="btn icon" id="btnRestart" type="button" title="Chơi lại từ đầu (R). Đồng hồ không dừng." aria-label="Chơi lại"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg></button>
-        <button class="btn icon" id="btnSound" type="button" title="Âm thanh (M)" aria-label="Bật/tắt âm thanh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"/><path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7"/><path class="wave" d="M19 5a10 10 0 0 1 0 14"/></svg></button>
+        <button class="btn icon" id="btnUndo" type="button" title="Hoàn tác (Z)" aria-label="Hoàn tác" data-i18n-title="g.undoKey" data-i18n-aria="g.undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+        <button class="btn icon" id="btnRestart" type="button" title="Chơi lại từ đầu (R). Đồng hồ không dừng." aria-label="Chơi lại" data-i18n-title="g.restartKey" data-i18n-aria="g.restart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg></button>
+        <button class="btn icon" id="btnSound" type="button" title="Âm thanh (M)" aria-label="Bật/tắt âm thanh" data-i18n-title="g.soundKey" data-i18n-aria="g.soundToggle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"/><path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7"/><path class="wave" d="M19 5a10 10 0 0 1 0 14"/></svg></button>
       </div>
     </footer>
   </div>

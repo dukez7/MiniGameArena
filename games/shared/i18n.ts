@@ -444,6 +444,12 @@ function fire(): void {
   for (const cb of listeners) cb();
 }
 
+/** For a game page: labels its static HTML now and again whenever the language changes. */
+export function followLang(cb: () => void = () => {}): void {
+  applyStatic(document);
+  onLang(cb);
+}
+
 export function setLang(l: Lang): void {
   mem = l;
   try {

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Xếp hình</title>
+  <title>Jigsaw</title>
   <link rel="icon" href="/icons/jigsaw.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -13,11 +13,11 @@
 <body>
   <main class="game">
     <div class="frame" id="frame">
-      <span class="hint">Kéo mảnh vào đây, mảnh khớp sẽ dính lại</span>
+      <span class="hint" data-i18n="jigsaw.hint">Kéo mảnh vào đây, mảnh khớp sẽ dính lại</span>
       <span class="count" id="count" aria-live="polite">0 / 19</span>
-      <div class="overlay" id="gate"><p class="gate-wait">Chuẩn bị…</p></div>
+      <div class="overlay" id="gate"><p class="gate-wait" data-i18n="g.ready">Chuẩn bị…</p></div>
     </div>
-    <div class="tray" id="tray" aria-label="Các mảnh chưa ghép"></div>
+    <div class="tray" id="tray" aria-label="Các mảnh chưa ghép" data-i18n-aria="jigsaw.tray"></div>
   </main>
   <script type="module" src="/games/jigsaw/main.ts"></script>
 </body>

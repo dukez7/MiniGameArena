@@ -1,6 +1,7 @@
 // Neon Runner page: embed-only controller and Canvas 2D renderer around the shared simulation.
 import type { DiffKey } from '../liquid/core/types.ts';
 import { onHostMessage, sendToHost } from '../shared/embed.ts';
+import { followLang } from '../shared/i18n.ts';
 import {
   applySession, autopilot, BLADE, bladeDir, CEILING, createSession, HUB_Y, WINDMILL, ORB_BONUS, runProgress, DRONE, DUCK, LASER, LASER_HIGH_Y, LASER_LOW_H, LASER_PERIOD, JUMP, PLAYER_W, PLAYER_X, playerH, RELEASE, RESTART, sessionOver, STAND,
   stepSession, TICK_MS, VIEW_H, VIEW_W, type Input, type Run, type Session,
@@ -996,6 +997,7 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
 }
 
+followLang();
 onHostMessage((m) => {
   if (m.type === 'arena:load') load(m.diff, m.seed, m.goal, m.limit);
   else if (m.type === 'arena:start') start(m.elapsed);

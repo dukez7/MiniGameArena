@@ -14,22 +14,22 @@
   <main class="board">
     <canvas id="stage"></canvas>
     <div class="overlay" id="gate">
-      <p class="gate-wait">Chuẩn bị…</p>
+      <p class="gate-wait" data-i18n="g.ready">Chuẩn bị…</p>
     </div>
     <div class="overlay" id="restartBox" hidden>
-      <button class="btn restart" id="btnRestart" type="button">Chạy lại <small>R / Enter</small></button>
+      <button class="btn restart" id="btnRestart" type="button"><span data-i18n="runner.again">Chạy lại</span> <small>R / Enter</small></button>
     </div>
   </main>
 
   <footer class="dock">
     <div class="hud">
       <span class="timer" id="timer" aria-live="off">00:00.0</span>
-      <span class="hud-fact" id="goalFact" hidden><b id="goal">0%</b> tới đích</span>
-      <span class="hud-fact" id="scoreFact"><b id="score">0</b> năng lượng</span>
+      <span class="hud-fact" id="goalFact" hidden><b id="goal">0%</b> <span data-i18n="runner.toGoal">tới đích</span></span>
+      <span class="hud-fact" id="scoreFact"><b id="score">0</b> <span data-i18n="runner.orbs">năng lượng</span></span>
     </div>
     <div class="actions">
-      <button class="btn icon" id="btnDuck" type="button" title="Cúi (Ctrl / ↓)" aria-label="Cúi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-      <button class="btn icon jump" id="btnJump" type="button" title="Nhảy (Space / ↑), giữ để nhảy cao hơn" aria-label="Nhảy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>
+      <button class="btn icon" id="btnDuck" type="button" title="Cúi (Ctrl / ↓)" aria-label="Cúi" data-i18n-title="runner.duckKey" data-i18n-aria="guide.duck"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+      <button class="btn icon jump" id="btnJump" type="button" title="Nhảy (Space / ↑), giữ để nhảy cao hơn" aria-label="Nhảy" data-i18n-title="runner.jumpKey" data-i18n-aria="guide.jump"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>
     </div>
   </footer>
 

@@ -3,6 +3,7 @@ import { isBoltDone, topRun } from './core/rules.ts';
 import { solve } from './core/solver.ts';
 import { DIFFS, type DiffKey } from './core/types.ts';
 import { onHostMessage, sendToHost } from '../shared/embed.ts';
+import { followLang } from '../shared/i18n.ts';
 import { Game, type TapResult } from './game.ts';
 import { Animator } from './render/animate.ts';
 import { Board } from './render/Board.ts';
@@ -162,6 +163,7 @@ stage.renderer.domElement.addEventListener('pointerdown', (e) => {
 ui.undo.addEventListener('click', undo);
 ui.restart.addEventListener('click', restart);
 
+followLang();
 onHostMessage((m) => {
   if (m.type === 'arena:load') load(m.diff, m.seed);
   else if (m.type === 'arena:start') start();

@@ -13,17 +13,17 @@
 <body>
   <main class="board" id="board">
     <div class="overlay" id="gate">
-      <p class="gate-wait">Chuẩn bị…</p>
+      <p class="gate-wait" data-i18n="g.ready">Chuẩn bị…</p>
     </div>
   </main>
 
   <footer class="dock">
     <div class="hud">
       <span class="timer" id="timer" aria-live="off">00:00.0</span>
-      <span class="hud-fact"><b id="score">0/0</b> điểm</span>
+      <span class="hud-fact"><b id="score">0/0</b> <span data-i18n="whack.points">điểm</span></span>
     </div>
     <div class="actions">
-      <button class="btn icon" id="btnSound" type="button" title="Âm thanh (M)" aria-label="Bật/tắt âm thanh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"/><path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7"/><path class="wave" d="M19 5a10 10 0 0 1 0 14"/></svg></button>
+      <button class="btn icon" id="btnSound" type="button" title="Âm thanh (M)" aria-label="Bật/tắt âm thanh" data-i18n-title="g.soundKey" data-i18n-aria="g.soundToggle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"/><path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7"/><path class="wave" d="M19 5a10 10 0 0 1 0 14"/></svg></button>
     </div>
   </footer>
 

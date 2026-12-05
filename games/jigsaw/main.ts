@@ -3,6 +3,7 @@ import type { Move } from '../registry.ts';
 import { adjacent, COLS, edges, PIECES, ROWS, trayOrder } from './core/puzzle.ts';
 import { drawPieces, hits, PAD, type Edges, type PieceCanvas } from './render/piece.ts';
 import { onHostMessage, sendToHost } from '../shared/embed.ts';
+import { followLang } from '../shared/i18n.ts';
 import { sfx } from './sfx.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -286,6 +287,7 @@ window.addEventListener('pointercancel', (e) => release(e, true));
 
 new ResizeObserver(() => layout()).observe(ui.frame);
 
+followLang();
 onHostMessage((m) => {
   if (m.type === 'arena:load') load(m.seed, m.image);
   else if (m.type === 'arena:start') start();

@@ -1,10 +1,13 @@
 import './style.css';
 import { onHostMessage, sendToHost } from '../shared/embed.ts';
+import { followLang } from '../shared/i18n.ts';
 import { sfx } from './audio/sfx.ts';
 import { generateLevel } from './core/generator.ts';
 import { applyPour, cloneState, isSolved, isTubeDone, pourAmount, undoPour } from './core/rules.ts';
 import { DIFFS, type DiffKey, type Move, type State } from './core/types.ts';
 import { Scene } from './render/Scene.ts';
+
+followLang();
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const el = {

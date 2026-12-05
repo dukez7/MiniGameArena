@@ -4,6 +4,7 @@ import { Application, Container, Graphics } from 'pixi.js';
 import gsap from 'gsap';
 import type { DiffKey } from '../liquid/core/types.ts';
 import { onHostMessage, sendToHost } from '../shared/embed.ts';
+import { followLang } from '../shared/i18n.ts';
 import { advanceSession, BOMB, createSession, gridCols, holeCount, popsAt, sessionOver, tap, TICK_MS, type Session, type TapResult } from './core/sim.ts';
 import { sfx } from './audio/sfx.ts';
 import { drawWeapon } from './render/art.ts';
@@ -273,6 +274,7 @@ app.ticker.add((t) => {
   board.sync(ses, frac);
 });
 
+followLang();
 onHostMessage((m) => {
   if (m.type === 'arena:load') load(m.diff, m.seed, m.goal);
   else if (m.type === 'arena:start') start(m.elapsed);
