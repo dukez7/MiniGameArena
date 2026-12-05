@@ -102,6 +102,9 @@ The games were copied from the CyberLiquidTubes and NutSort-ColorSorting repos; 
   `total` = goal) under Rule B. A runner final is one life (`room.goal` 0, `rankSurvival`: alive by score, then
   fallen by survival time); it ends as soon as one runner is left, orb score breaks ties at the time limit.
 - `[hidden] { display: none !important; }` is required in every stylesheet because `.btn` sets `display`.
+- Deploy (Render, auto from `main`) builds `Dockerfile`, whose runtime image copies only the folders the server imports
+  (`games/registry.ts`, each `games/<game>/core`, `games/shared`, `src/net/protocol.ts`). A new game or any new server
+  import needs its `COPY` line in the same change; local tests run from the full repo and won't catch it.
 
 ## Testing in this environment
 - No Python; the Playwright MCP does not work (no Chrome). Use `playwright-core` with `channel: 'msedge'` from the session
