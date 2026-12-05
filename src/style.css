@@ -169,6 +169,21 @@ ol { margin: 0; padding: 0; list-style: none; }
 .seg button { flex: 1 1 auto; min-width: 0; padding: 0 6px; white-space: nowrap; border: 0; border-radius: 7px; background: none; color: var(--muted); font-size: 13px; font-weight: 600; }
 .seg button:hover { color: var(--text); }
 .seg button[aria-pressed=true] { background: linear-gradient(135deg, #7b5cff, var(--magenta)); color: #fff; }
+/* Xếp hình rounds: the photo button takes the difficulty's place. */
+.photo { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 44px; padding: 3px 12px 3px 3px; background: var(--void-deep); border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--text); font-size: 13px; font-weight: 600; text-align: left; }
+.photo:hover:not(:disabled) { border-color: var(--cyan); }
+.photo img { height: 36px; width: auto; aspect-ratio: 5 / 4; object-fit: cover; border-radius: 6px; flex: none; }
+.photo .txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.photo small { color: var(--muted); font-size: 12px; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.photo.empty { border-style: dashed; border-color: rgba(61, 232, 255, 0.6); color: var(--cyan); }
+.photo.empty:hover { background: rgba(61, 232, 255, 0.08); }
+.photo .ico { width: 45px; height: 36px; display: grid; place-items: center; flex: none; border-radius: 6px; background: rgba(61, 232, 255, 0.1); }
+.photo.busy { color: var(--muted); cursor: progress; }
+.photo.busy .ico { background: none; }
+.photo .bar { width: 45px; height: 4px; border-radius: 2px; background: var(--panel-2); overflow: hidden; }
+.photo .bar i { display: block; width: 40%; height: 100%; background: var(--cyan); animation: photo-bar 1s ease-in-out infinite alternate; }
+@keyframes photo-bar { to { transform: translateX(150%); } }
+@media (prefers-reduced-motion: reduce) { .photo .bar i { animation: none; width: 100%; } }
 .rounds .none { text-align: center; color: var(--muted); opacity: 0.5; }
 /* Phones: each round on two lines, number | game | tools, then difficulty (under the number too) | time | goal. */
 @media (max-width: 620px) {
@@ -178,7 +193,7 @@ ol { margin: 0; padding: 0; list-style: none; }
   .rounds .unit input { padding-left: 8px; }
   .rounds li.edit .no { grid-area: no; }
   .rounds li.edit [data-k=game] { grid-area: game; }
-  .rounds li.edit [data-k=diff] { grid-area: diff; }
+  .rounds li.edit [data-k=diff], .rounds li.edit [data-k=photo] { grid-area: diff; }
   .rounds li.edit .unit:has([data-k=limitSec]) { grid-area: time; }
   .rounds li.edit .unit:has([data-k=goal]), .rounds li.edit .none { grid-area: goal; }
   .rounds li.edit .tools { grid-area: tools; }

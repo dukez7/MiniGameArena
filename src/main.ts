@@ -16,6 +16,7 @@ const el = {
   homeErr: $('homeErr'),
   lobby: $('lobby'),
   roomCode: $<HTMLButtonElement>('roomCode'),
+  photoInput: $<HTMLInputElement>('photoInput'),
   btnLeave: $<HTMLButtonElement>('btnLeave'),
   btnLeaveArena: $<HTMLButtonElement>('btnLeaveArena'),
   playerCount: $('playerCount'),
@@ -166,7 +167,8 @@ const isTimed = (r: RoomView) => r.round >= 0 && GAMES[r.rounds[r.round].game].k
 const isRunner = (r: RoomView) => r.round >= 0 && r.rounds[r.round].game === 'runner';
 /** One-life runner round (the final): ranked by who is still running. Earlier runner rounds race to a goal. */
 const isSurvival = (r: RoomView) => isRunner(r) && r.round === r.rounds.length - 1;
-const roundLabel = (s: RoundSpec) => `${GAMES[s.game].label} · ${DIFFS[s.diff].label}`;
+// Xếp hình has one mode: no difficulty to show.
+const roundLabel = (s: RoundSpec) => (s.game === 'jigsaw' ? GAMES[s.game].label : `${GAMES[s.game].label} · ${DIFFS[s.diff].label}`);
 
 // ---------------------------------------------------------------- home
 // A fresh example name in the placeholder on every load (a hint only, never used as the name).
@@ -233,9 +235,9 @@ function renderLobby(r: RoomView): void {
         ? `<li class="edit" data-i="${i}">
             <span class="no">${i + 1}</span>
             <button type="button" class="pick" data-k="game" data-act="pick" data-g="${s.game}" aria-label="Game: ${GAMES[s.game].label}. Bấm để đổi">${thumb(s.game, 64)}<span class="pick-txt"><b>${GAMES[s.game].label}</b><small>${gameTag(s.game)}</small></span><span class="chev" aria-hidden="true">▾</span></button>
-            <span class="seg" data-k="diff" role="group" aria-label="Độ khó">${(Object.keys(DIFFS) as DiffKey[])
+            ${s.game === 'jigsaw' ? photoButton(r.code, s, i) : `<span class="seg" data-k="diff" role="group" aria-label="Độ khó">${(Object.keys(DIFFS) as DiffKey[])
           .map((d) => `<button type="button" data-act="diff" data-v="${d}" aria-pressed="${d === s.diff}">${DIFFS[d].label}</button>`)
-          .join('')}</span>
+          .join('')}</span>`}
             <label class="unit"><input data-k="limitSec" type="number" min="${LIMITS.minLimitSec}" max="${LIMITS.maxLimitSec}" step="10" value="${s.limitSec}" aria-label="Thời gian (giây)" /><span>giây</span></label>
             ${s.game === 'whack'
           ? `<label class="unit"><input data-k="goal" type="number" min="1" max="${LIMITS.maxGoal}" step="10" value="${s.goal ?? ''}" placeholder="Tự động" aria-label="Điểm mục tiêu (để trống: tự động)" /><span>điểm</span></label>`
@@ -302,6 +304,11 @@ el.rounds.addEventListener('click', (e) => {
   if (!b) return;
   const i = Number(b.closest('li')?.dataset.i);
   if (b.dataset.act === 'pick') return openPicker(i);
+  if (b.dataset.act === 'photo') {
+    photoFor = i;
+    el.photoInput.value = '';
+    return el.photoInput.click();
+  }
   if (b.dataset.act === 'drop') {
     drafts = Math.max(0, drafts - 1);
     return room.room && renderLobby(room.room);
@@ -343,16 +350,81 @@ picker.addEventListener('click', (e) => {
   if (!g) return;
   const fresh = pickFor >= (room.room?.rounds.length ?? 0);
   editRounds((rs) => {
+    // Xếp hình has its own length; leaving it goes back to the difficulty's.
+    const limit = (s: RoundSpec) => (s.game === 'jigsaw' ? LIMITS.jigsawLimitSec : LIMITS.defaultLimitSec[s.diff]);
     if (!fresh) {
-      if (rs[pickFor]) rs[pickFor].game = g;
+      const s = rs[pickFor];
+      if (s && s.game !== g) Object.assign(s, { game: g, limitSec: limit({ ...s, game: g }) });
       return;
     }
     // An empty round becomes a real one, appended after the rounds the server has.
     const diff = rs[rs.length - 1]?.diff ?? 'easy';
-    rs.push({ game: g, diff, limitSec: LIMITS.defaultLimitSec[diff] });
+    rs.push({ game: g, diff, limitSec: limit({ game: g, diff, limitSec: 0 }) });
   });
   if (fresh) drafts = Math.max(0, drafts - 1);
   picker.close();
+});
+
+// ---------------------------------------------------------------- Xếp hình photos
+/** Round index whose photo the file picker is choosing. */
+let photoFor = -1;
+/** Rounds whose photo is uploading, with the file name. */
+const uploading = new Map<number, string>();
+/** File names of uploaded photos by id, for the round row (the server keeps only the bytes). */
+const photoNames = new Map<string, string>();
+const UPLOAD_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>';
+
+function photoButton(code: string, s: RoundSpec, i: number): string {
+  const busy = uploading.get(i);
+  if (busy !== undefined)
+    return `<button type="button" class="photo busy" data-k="photo" disabled aria-label="Đang tải ảnh lên"><span class="ico"><span class="bar"><i></i></span></span><span class="txt">Đang tải ảnh…<small>${escapeHtml(busy)}</small></span></button>`;
+  if (s.image)
+    return `<button type="button" class="photo" data-k="photo" data-act="photo" aria-label="Màn ${i + 1}: đổi ảnh"><img src="${photoUrl(code, s)}" alt="" /><span class="txt">Đổi ảnh<small>${escapeHtml(photoNames.get(s.image) ?? 'Ảnh đã tải lên')}</small></span></button>`;
+  return `<button type="button" class="photo empty" data-k="photo" data-act="photo" aria-label="Màn ${i + 1}: tải ảnh lên"><span class="ico">${UPLOAD_ICON}</span><span class="txt">Tải ảnh lên<small>Chưa chọn thì dùng ảnh mẫu</small></span></button>`;
+}
+
+/** Centre-crops the photo to the puzzle's 5:4, shrinks it to 1000×800 JPEG and uploads it; returns its id. */
+async function uploadPhoto(code: string, file: File): Promise<string> {
+  const bmp = await createImageBitmap(file).catch(() => {
+    throw new Error('Không đọc được ảnh này. Hãy chọn ảnh JPG hoặc PNG.');
+  });
+  const c = document.createElement('canvas');
+  c.width = 1000;
+  c.height = 800;
+  const k = Math.max(c.width / bmp.width, c.height / bmp.height);
+  c.getContext('2d')!.drawImage(bmp, (c.width - bmp.width * k) / 2, (c.height - bmp.height * k) / 2, bmp.width * k, bmp.height * k);
+  bmp.close();
+  const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/jpeg', 0.85));
+  if (!blob) throw new Error('Không xử lý được ảnh này.');
+  const res = await fetch(`/api/room/${code}/images`, {
+    method: 'POST',
+    headers: { 'content-type': 'image/jpeg', 'x-player-id': store.playerId, 'x-secret': store.secret },
+    body: blob,
+  });
+  const body = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
+  if (!res.ok || !body.id) throw new Error(body.error ?? 'Không tải được ảnh lên. Thử lại nhé.');
+  return body.id;
+}
+
+el.photoInput.addEventListener('change', async () => {
+  const file = el.photoInput.files?.[0];
+  const r = room.room;
+  const i = photoFor;
+  if (!file || !r || i < 0) return;
+  uploading.set(i, file.name);
+  renderLobby(r);
+  try {
+    const id = await uploadPhoto(r.code, file);
+    photoNames.set(id, file.name);
+    editRounds((rs) => {
+      if (rs[i]?.game === 'jigsaw') rs[i].image = id;
+    });
+  } catch (e) {
+    toast((e as Error).message);
+  } finally {
+    uploading.delete(i);
+    if (room.room) renderLobby(room.room);
+  }
 });
 
 /** Rounds added with "Thêm màn" but no game yet: kept here (the server only takes valid rounds), listed last. */

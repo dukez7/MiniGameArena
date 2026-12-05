@@ -568,15 +568,15 @@ export function createArena(cleanName: (raw: unknown) => string | null) {
       if (!room) return { error: 'Phòng không tồn tại.', status: 404 };
       const p = room.players.get(playerId);
       if (!p || p.secret !== secret || room.hostId !== playerId) return { error: 'Chỉ chủ phòng được tải ảnh.', status: 403 };
-      if (room.state !== 'lobby') return { error: 'Giải đã bắt đầu.', status: 403 };
-      if (body.length > LIMITS.maxImageBytes) return { error: 'Ảnh quá lớn.', status: 413 };
+      if (room.state !== 'lobby') return { error: 'Giải đã bắt đầu, không đổi ảnh được nữa.', status: 403 };
+      if (body.length > LIMITS.maxImageBytes) return { error: 'Ảnh quá lớn (tối đa 512 KB).', status: 413 };
       if (body.length < 4 || body[0] !== 0xff || body[1] !== 0xd8 || body[2] !== 0xff) return { error: 'Ảnh phải là JPEG.', status: 400 };
       const used = new Set(room.rounds.map((r) => r.image));
       for (const old of room.images.keys()) {
         if (room.images.size < LIMITS.maxImages) break;
         if (!used.has(old)) room.images.delete(old);
       }
-      if (room.images.size >= LIMITS.maxImages) return { error: 'Phòng đã đủ ảnh.', status: 413 };
+      if (room.images.size >= LIMITS.maxImages) return { error: `Phòng đã đủ ${LIMITS.maxImages} ảnh. Bỏ bớt màn xếp hình rồi thử lại.`, status: 413 };
       const id = randomUUID();
       room.images.set(id, body);
       return { id };
