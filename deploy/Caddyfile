@@ -1,0 +1,5 @@
+# Caddy gets the Let's Encrypt certificate itself and passes WebSockets (/api/ws) through as is.
+minigame-arena.dukethebot.xyz {
+	encode gzip
+	reverse_proxy 127.0.0.1:4100
+}

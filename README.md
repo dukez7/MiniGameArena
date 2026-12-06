@@ -9,8 +9,11 @@ màn (game, độ khó, thời gian) rồi bắt đầu. Cả phòng chơi cùng
 - Nut Sort: xếp đai ốc 3D, gom mỗi màu vào một bu lông.
 - Neon Runner: chạy vô tận, nhảy và cúi để né chướng ngại vật.
 - Rat Smash: đập chuột khi chúng ngóc đầu lên khỏi lỗ.
+- Jigsaw: ghép lại bức ảnh chủ phòng tải lên, cắt thành 20 mảnh.
 
-Mỗi game có ba độ khó: Dễ, Trung bình, Khó.
+Bốn game đầu có ba độ khó: Dễ, Trung bình, Khó. Jigsaw chỉ có một mức.
+
+Giao diện có tiếng Việt và tiếng Anh, đổi bằng nút VI/EN cạnh nút âm thanh. Tên game giữ tiếng Anh ở cả hai ngôn ngữ.
 
 ## Luật chơi
 
@@ -24,6 +27,8 @@ Mỗi game có ba độ khó: Dễ, Trung bình, Khó.
   ở chung kết. Chủ phòng đặt điểm mục tiêu cho từng màn ở cột "Mục tiêu"; để trống thì game lấy 60% số chuột thường
   xuất hiện trong màn. Từ độ Trung bình có chuột vàng Juejue: +3 điểm, nhưng thụt xuống nhanh gấp đôi. Độ Khó có thêm
   bom: đập trúng −3 điểm.
+- Jigsaw: chủ phòng tải ảnh lên cho từng màn (không tải thì dùng ảnh mẫu). Kéo mảnh từ khay lên khung; hai mảnh
+  cạnh nhau đặt đúng chỗ sẽ dính lại và sáng xanh. Không xoay mảnh.
 - Người bị loại vẫn xem được bảng xếp hạng trực tiếp đến hết giải.
 - Nếu chủ phòng rời phòng, phòng đóng và mọi người quay về màn hình chính.
 
@@ -48,7 +53,7 @@ Công nghệ: TypeScript, Vite, PixiJS, Three.js, GSAP, Fastify và WebSocket.
 
 ## Bot thử nghiệm
 
-Bot là các trình duyệt Edge ẩn vào phòng như người chơi thật và tự chơi cả bốn game. Chạy trong thư mục dự án:
+Bot là các trình duyệt Edge ẩn vào phòng như người chơi thật và tự chơi cả năm game. Chạy trong thư mục dự án:
 
 ```bash
 node e2e/bots.mjs <link server> <mã phòng> [số bot] [tiền tố tên]
@@ -59,6 +64,29 @@ node e2e/bots.mjs "https://minigame-arena.onrender.com/?room=123456" 15 Bot   # 
 Bot chạy đến khi tắt lệnh (Ctrl+C). Độ mạnh của bot chỉnh trong `e2e/bots-tune.json`, bot đọc lại file này mỗi màn.
 
 ## Triển khai
+
+### Trên VPS (Ubuntu, systemd + Caddy)
+
+Bản đang chạy ở https://minigame-arena.dukethebot.xyz. Thư mục `deploy/` có sẵn file cấu hình:
+
+- `minigame-arena.service`: chạy server bằng Node 26 dưới user `arena`, chỉ nghe ở `127.0.0.1:4100`, tự khởi động lại khi lỗi hoặc khi máy reboot.
+- `Caddyfile`: Caddy đứng trước, tự lấy chứng chỉ HTTPS và chuyển tiếp cả WebSocket.
+- `update.sh`: kéo code mới, build, khởi động lại rồi kiểm tra `/api/health`.
+
+Cài lần đầu (bằng root, sau khi trỏ bản ghi A `minigame-arena` về IP của VPS):
+
+```bash
+useradd -r -m -d /opt/minigame-arena -s /bin/bash arena
+rm -rf /opt/minigame-arena && mkdir /opt/minigame-arena && chown arena:arena /opt/minigame-arena
+sudo -u arena git clone https://github.com/derekz7/MiniGameArena.git /opt/minigame-arena
+cd /opt/minigame-arena && sudo -u arena npm ci && sudo -u arena npm run build
+cp deploy/minigame-arena.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now minigame-arena
+apt install -y caddy && cp deploy/Caddyfile /etc/caddy/Caddyfile && systemctl reload caddy
+```
+
+Mỗi lần có code mới trên `main`: `bash /opt/minigame-arena/deploy/update.sh` (bằng root). Giải đang chơi sẽ mất khi server khởi động lại.
+
+### Trên Render
 
 Dùng `Dockerfile` và `render.yaml` (Render Blueprint, một instance, vùng Singapore):
 

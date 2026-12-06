@@ -1,0 +1,18 @@
+# systemd unit for a VPS: copy to /etc/systemd/system/, then `systemctl enable --now minigame-arena`.
+[Unit]
+Description=MiniGame Arena
+After=network.target
+
+[Service]
+Type=simple
+User=arena
+WorkingDirectory=/opt/minigame-arena
+# Local only: Caddy (or nginx) in front serves HTTPS. 4100 keeps clear of other apps on the box.
+Environment=NODE_ENV=production PORT=4100 HOST=127.0.0.1 LOG_LEVEL=info
+# Must be an absolute path to Node 26 (`which node`); with nvm it lives under ~/.nvm.
+ExecStart=/usr/bin/node server/index.ts
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
