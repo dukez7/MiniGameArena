@@ -78,7 +78,7 @@ Cài lần đầu (bằng root, sau khi trỏ bản ghi A `minigame-arena` về 
 ```bash
 useradd -r -m -d /opt/minigame-arena -s /bin/bash arena
 rm -rf /opt/minigame-arena && mkdir /opt/minigame-arena && chown arena:arena /opt/minigame-arena
-sudo -u arena git clone https://github.com/derekz7/MiniGameArena.git /opt/minigame-arena
+sudo -u arena git clone https://github.com/dukez7/MiniGameArena.git /opt/minigame-arena
 cd /opt/minigame-arena && sudo -u arena npm ci && sudo -u arena npm run build
 cp deploy/minigame-arena.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now minigame-arena
 apt install -y caddy && cp deploy/Caddyfile /etc/caddy/Caddyfile && systemctl reload caddy
