@@ -527,6 +527,9 @@ function render(now: number): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   // World units → pixels: the whole 900-unit view stays visible; the ground sits low, under the jump arc.
   const s = Math.min(cw / VIEW_W, ch / VIEW_H);
+  // A collapsed canvas (Discord's PiP squeezes the stage to 0 px) gives s = 0, and the ridge loop below
+  // would step by 0 forever and hang the page.
+  if (!(s > 0)) return;
   const ox = (cw - VIEW_W * s) / 2;
   const groundY = Math.round(Math.min(ch - 40 * s, Math.max(260 * s, ch * 0.68)));
   const dist = r?.dist ?? 0;
