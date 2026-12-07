@@ -11,6 +11,7 @@
     "e2e": "vite build && node e2e/liquid-controls.mjs && node e2e/tournament.mjs && node e2e/host-out.mjs && node e2e/runner.mjs && node e2e/whack-page.mjs && node e2e/whack.mjs && node e2e/jigsaw.mjs"
   },
   "dependencies": {
+    "@discord/embedded-app-sdk": "^2.5.0",
     "@fastify/static": "^11.0.0",
     "@fastify/websocket": "^11.3.8",
     "fastify": "^5.12.8",

@@ -1,0 +1,60 @@
+/** Discord launches an Activity with ?frame_id=…&instance_id=…; plain web visits never have frame_id. */
+export const inDiscord = new URLSearchParams(globalThis.location?.search).has('frame_id');
+
+export interface DiscordLaunch {
+  /** Same for everyone in one Activity launch: the key of their shared room. */
+  instanceId: string;
+  /** Discord display name, or null when OAuth is off, declined or failed. */
+  name: string | null;
+  openLink(url: string): void;
+}
+
+export function discordName(user: { global_name?: string | null; username: string }): string | null {
+  const name = (user.global_name || user.username).trim().slice(0, 16).trim();
+  return name.length >= 2 ? name : null;
+}
+
+const within = <T>(ms: number, p: Promise<T>) =>
+  Promise.race([p, new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))]);
+
+/** Handshake with the Discord client, then (if the server has the secret) fetch the player's Discord name. */
+export async function startDiscord(): Promise<DiscordLaunch> {
+  const queryInstance = new URLSearchParams(location.search).get('instance_id') ?? '';
+  const plain: DiscordLaunch = { instanceId: queryInstance, name: null, openLink: (url) => window.open(url, '_blank') };
+  const config = await fetch('/api/discord/config')
+    .then((res) => (res.ok ? (res.json() as Promise<{ clientId: string; oauth: boolean }>) : null))
+    .catch(() => null);
+  if (!config) return plain; // the SDK cannot start without a client id
+
+  const { DiscordSDK } = await import('@discord/embedded-app-sdk');
+  const sdk = new DiscordSDK(config.clientId);
+  const launch: DiscordLaunch = {
+    instanceId: sdk.instanceId || queryInstance,
+    name: null,
+    openLink: (url) => void sdk.commands.openExternalLink({ url }).catch(() => {}),
+  };
+  try {
+    // Outside the real Discord client ready() never settles.
+    await within(3000, sdk.ready());
+    if (!config.oauth) return launch;
+    const { code } = await sdk.commands.authorize({
+      client_id: config.clientId,
+      response_type: 'code',
+      state: '',
+      prompt: 'none',
+      scope: ['identify'],
+    });
+    const res = await fetch('/api/discord/token', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code }),
+    });
+    if (!res.ok) return launch;
+    const { access_token } = (await res.json()) as { access_token: string };
+    const { user } = await sdk.commands.authenticate({ access_token });
+    launch.name = discordName(user);
+  } catch {
+    // Declined or failed: the player types a name, the room still comes from the instance.
+  }
+  return launch;
+}

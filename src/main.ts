@@ -5,6 +5,7 @@ import { beep, music, musicVol, muted, setMusicVolume, toggleMute } from './audi
 import { GameFrame } from './frame.ts';
 import { LIMITS, type Params, type PlayerView, type RoomView, type RoundSpec } from './net/protocol.ts';
 import { RoomClient } from './net/room.ts';
+import { inDiscord, startDiscord, type DiscordLaunch } from './discord.ts';
 import { applyStatic, lang, onLang, setLang, t, tr, type Key } from '../games/shared/i18n.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -181,9 +182,11 @@ function readName(): string | null {
   return name;
 }
 
+/** Set once the Discord handshake is done; its instance picks the room everyone in the launch shares. */
+let discord: DiscordLaunch | null = null;
 el.btnCreate.addEventListener('click', () => {
   const name = readName();
-  if (name) room.create(store.playerId, store.secret, name).catch((e: Error) => homeErr(e.message));
+  if (name) room.create(store.playerId, store.secret, name, discord?.instanceId).catch((e: Error) => homeErr(e.message));
 });
 
 el.joinForm.addEventListener('submit', (e) => {
@@ -455,6 +458,7 @@ function leaveRoom(): void {
 el.btnLeave.addEventListener('click', leaveRoom);
 el.btnLeaveArena.addEventListener('click', leaveRoom);
 el.roomCode.addEventListener('click', () => {
+  if (inDiscord) return; // invite links don't open inside Discord; everyone in the launch is already in
   const link = `${location.origin}/?room=${el.roomCode.textContent}`;
   void navigator.clipboard?.writeText(link).then(() => toast('lobby.copied'));
 });
@@ -862,6 +866,31 @@ el.btnLang.addEventListener('click', () => setLang(lang() === 'vi' ? 'en' : 'vi'
 onLang(relabel);
 applyStatic(document);
 el.btnLang.textContent = lang().toUpperCase();
+
+// ---------------------------------------------------------------- discord
+if (inDiscord) {
+  const label = (key: Key) => {
+    el.btnCreate.dataset.i18n = key;
+    el.btnCreate.textContent = t(key);
+  };
+  for (const e of [document.querySelector('.or'), el.joinForm]) e?.setAttribute('hidden', '');
+  label('home.discordWait');
+  el.btnCreate.disabled = true;
+  // Outside links can't open in the Activity frame; Discord opens them after asking.
+  document.querySelector<HTMLAnchorElement>('footer.credit a')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    discord?.openLink((e.currentTarget as HTMLAnchorElement).href);
+  });
+  void startDiscord().then((d) => {
+    discord = d;
+    label('home.join');
+    el.btnCreate.disabled = false;
+    if (!d.name || room.room) return;
+    // Enter once with the Discord name; after an error or a leave the player presses the button.
+    el.nameInput.value = d.name;
+    el.btnCreate.click();
+  });
+}
 
 render(null);
 tick();

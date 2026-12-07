@@ -107,10 +107,10 @@ export class RoomClient {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
   }
 
-  async create(playerId: string, secret: string, name: string): Promise<void> {
+  async create(playerId: string, secret: string, name: string, instance?: string): Promise<void> {
     await this.open();
     this.rejoin = { playerId, secret, name, code: '' };
-    this.send({ t: 'create', playerId, secret, name });
+    this.send({ t: 'create', playerId, secret, name, instance });
   }
 
   async join(playerId: string, secret: string, name: string, code: string): Promise<void> {

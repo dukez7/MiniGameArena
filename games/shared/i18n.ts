@@ -12,6 +12,7 @@ const vi = {
   'home.or': 'hoặc nhập mã phòng',
   'home.codeAria': 'Mã phòng 6 số',
   'home.join': 'Vào phòng',
+  'home.discordWait': 'Đang kết nối Discord…',
   // errors (local and from the server)
   'err.nameLen': 'Tên cần từ 2 đến 16 ký tự.',
   'err.codeLen': 'Mã phòng gồm đúng 6 chữ số.',
@@ -212,6 +213,7 @@ const en: Record<Key, string> = {
   'home.or': 'or enter a room code',
   'home.codeAria': '6-digit room code',
   'home.join': 'Join',
+  'home.discordWait': 'Connecting to Discord…',
   'err.nameLen': 'Names need 2 to 16 characters.',
   'err.codeLen': 'Room codes are exactly 6 digits.',
   'err.roomGone': 'Room {code} does not exist or has closed.',
