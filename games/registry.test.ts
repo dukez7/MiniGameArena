@@ -45,10 +45,10 @@ describe('isMove', () => {
 describe('jigsaw', () => {
   const g = GAMES.jigsaw;
 
-  it('starts as 20 loose pieces, 19 joins to finish', () => {
+  it('starts as 25 loose pieces, 24 joins to finish', () => {
     const p = g.create('medium', 1);
-    expect(p.total).toBe(19);
-    expect(p.state).toHaveLength(20);
+    expect(p.total).toBe(24);
+    expect(p.state).toHaveLength(25);
     expect(g.doneCount(p.state, p.cap)).toBe(0);
   });
 
@@ -56,7 +56,7 @@ describe('jigsaw', () => {
     const p = g.create('medium', 1);
     expect(g.apply(p.state, [0, 1], p.cap)).toBe(true);
     const before = structuredClone(p.state);
-    for (const m of [[1, 0], [0, 2], [4, 5], [0, 20], [3, 3]] as const) expect(g.apply(p.state, [m[0], m[1]], p.cap)).toBe(false);
+    for (const m of [[1, 0], [0, 2], [4, 5], [0, 25], [3, 3]] as const) expect(g.apply(p.state, [m[0], m[1]], p.cap)).toBe(false);
     expect(p.state).toEqual(before);
     expect(g.doneCount(p.state, p.cap)).toBe(1);
   });

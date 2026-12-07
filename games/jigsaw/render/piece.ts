@@ -37,7 +37,7 @@ export function piecePath(i: number, s: number, pad: number, e: Edges): Path2D {
 }
 
 /**
- * Pieces cut from `img` (centre-cropped to the grid's 5:4) with side `s` CSS px, on one canvas: a glued group is
+ * Pieces cut from `img` (centre-cropped to the grid's shape) with side `s` CSS px, on one canvas: a glued group is
  * clipped to the union of its outlines, so no seams show between its pieces.
  */
 export function drawPieces(img: CanvasImageSource & { width: number; height: number }, pieces: number[], s: number, e: Edges): PieceCanvas {

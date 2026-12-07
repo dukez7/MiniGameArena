@@ -4,7 +4,9 @@ import { isDiffKey, isMove, type DiffKey, type Move } from '../registry.ts';
 /** Puzzle moves or runner inputs (a long survival round logs several thousand). */
 export const MAX_MOVES = 8000;
 
-export type HostMsg = { type: 'arena:load'; diff: DiffKey; seed: number; goal: number; limit: number; image: string } | { type: 'arena:start'; elapsed: number } | { type: 'arena:stop' };
+export type HostMsg = { type: 'arena:load'; diff: DiffKey; seed: number; goal: number; limit: number; image: string } | { type: 'arena:start'; elapsed: number } | { type: 'arena:stop' } | ({ type: 'arena:tray' } & Rect);
+/** Where, in the game page, the arena wants Jigsaw's tray (CSS px); w = 0: the game lays itself out. */
+export type Rect = { x: number; y: number; w: number; h: number };
 export type GameMsg = { type: 'arena:ready' } | { type: 'arena:progress'; moves: Move[] } | { type: 'arena:finish'; moves: Move[] };
 
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
@@ -18,6 +20,10 @@ export function parseHostMsg(data: unknown): HostMsg | null {
   // elapsed: ms since the round started (a page loaded late, or reloaded, joins the round's clock).
   if (data.type === 'arena:start') return { type: 'arena:start', elapsed: typeof data.elapsed === 'number' && data.elapsed > 0 ? data.elapsed : 0 };
   if (data.type === 'arena:stop') return { type: data.type };
+  if (data.type === 'arena:tray') {
+    const [x, y, w, h] = [data.x, data.y, data.w, data.h].map((v) => (typeof v === 'number' && v > 0 && v < 1e5 ? v : 0));
+    return { type: 'arena:tray', x, y, w: h ? w : 0, h };
+  }
   if (data.type === 'arena:load' && isDiffKey(data.diff) && isSeed(data.seed)) {
     // goal: runner ticks or whack points to reach (0 = one life); limit: the round's seconds. The puzzles ignore both.
     return { type: 'arena:load', diff: data.diff, seed: data.seed, goal: isSeed(data.goal) ? data.goal : 0, limit: isSeed(data.limit) ? data.limit : 0, image: isPath(data.image) ? data.image : '' };

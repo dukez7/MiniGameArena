@@ -1,11 +1,13 @@
 // Hosts one game iframe and speaks the arena:* postMessage protocol with it.
 import { GAMES, type DiffKey, type GameId } from '../games/registry.ts';
-import { parseGameMsg, type GameMsg, type HostMsg } from '../games/shared/embed.ts';
+import { parseGameMsg, type GameMsg, type HostMsg, type Rect } from '../games/shared/embed.ts';
 
 export class GameFrame {
   private frame: HTMLIFrameElement | null = null;
   private puzzle: { diff: DiffKey; seed: number; goal: number; limit: number; image: string } | null = null;
   private wantStart = false;
+  /** Jigsaw's tray spot, kept across rounds and sent to every new frame. */
+  private trayAt: Rect = { x: 0, y: 0, w: 0, h: 0 };
   /** performance.now() at the round's start, for the elapsed time sent with arena:start. */
   private startedAt = 0;
   private ready = false;
@@ -27,6 +29,7 @@ export class GameFrame {
       if (m.type === 'arena:ready') {
         // The game listens from now on: hand it the puzzle (and the go signal if already due).
         this.ready = true;
+        this.post({ type: 'arena:tray', ...this.trayAt });
         if (this.puzzle) this.post({ type: 'arena:load', ...this.puzzle });
         if (this.wantStart) this.postStart();
       } else this.onMsg(m);
@@ -66,6 +69,13 @@ export class GameFrame {
 
   private postStart(): void {
     this.post({ type: 'arena:start', elapsed: performance.now() - this.startedAt });
+  }
+
+  tray(r: Rect): void {
+    const a = this.trayAt;
+    if (a.x === r.x && a.y === r.y && a.w === r.w && a.h === r.h) return;
+    this.trayAt = r;
+    if (this.ready) this.post({ type: 'arena:tray', ...r });
   }
 
   stop(): void {

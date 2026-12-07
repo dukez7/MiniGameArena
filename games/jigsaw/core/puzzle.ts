@@ -1,8 +1,8 @@
-// Jigsaw rules shared by the server and the page: a fixed 5×4 cut, seeded tab shapes and tray order.
+// Jigsaw rules shared by the server and the page: a fixed 5×5 cut of a square photo, seeded tab shapes and tray order.
 import { hashString, mulberry32 } from '../../nut/core/generator.ts';
 
 export const COLS = 5;
-export const ROWS = 4;
+export const ROWS = 5;
 export const PIECES = COLS * ROWS;
 
 /** True when pieces a and b touch in the original picture (no row wrap). */

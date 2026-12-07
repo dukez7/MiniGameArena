@@ -138,6 +138,19 @@ const frame = new GameFrame(el.stage, (m) => {
   else if (m.type === 'arena:finish') room.send({ t: 'finish', moves: m.moves });
 });
 
+// Jigsaw on a landscape screen: the game's tray fills the right column between the round info and the ranking.
+const arenaBar = el.arena.querySelector<HTMLElement>('.bar')!;
+const landscape = matchMedia('(orientation: landscape)');
+const JIG_GAP = 14; // .arena.jig .arena-grid gap
+function placeTray(): void {
+  if (!el.arena.classList.contains('jig') || !landscape.matches) return frame.tray({ x: 0, y: 0, w: 0, h: 0 });
+  const s = el.stage.getBoundingClientRect(), b = arenaBar.getBoundingClientRect(), k = el.ranking.getBoundingClientRect();
+  const y = b.bottom - s.top + JIG_GAP;
+  frame.tray({ x: Math.round(b.left - s.left), y: Math.round(y), w: Math.round(b.width), h: Math.round(k.top - s.top - JIG_GAP - y) });
+}
+const trayWatch = new ResizeObserver(placeTray);
+for (const n of [el.stage, arenaBar, el.ranking]) trayWatch.observe(n);
+
 /** The level's colour ids (palette indexes, not 0..n-1), each flagged once this player has completed it from the
  *  replayed moves. The level is cached: generating it runs a solver. */
 let level: { key: string; state: number[][]; cap: number } = { key: '', state: [], cap: 0 };
@@ -399,14 +412,14 @@ function photoButton(code: string, s: RoundSpec, i: number): string {
   return `<button type="button" class="photo empty" data-k="photo" data-act="photo" aria-label="${t('photo.uploadAria', { n: i + 1 })}"><span class="ico">${UPLOAD_ICON}</span><span class="txt">${t('photo.upload')}<small>${t('photo.sample')}</small></span></button>`;
 }
 
-/** Centre-crops the photo to the puzzle's 5:4, shrinks it to 1000×800 JPEG and uploads it; returns its id. */
+/** Centre-crops the photo to the puzzle's square, shrinks it to 900×900 JPEG and uploads it; returns its id. */
 async function uploadPhoto(code: string, file: File): Promise<string> {
   const bmp = await createImageBitmap(file).catch(() => {
     throw new Error('err.readPhoto');
   });
   const c = document.createElement('canvas');
-  c.width = 1000;
-  c.height = 800;
+  c.width = 900;
+  c.height = 900;
   const k = Math.max(c.width / bmp.width, c.height / bmp.height);
   c.getContext('2d')!.drawImage(bmp, (c.width - bmp.width * k) / 2, (c.height - bmp.height * k) / 2, bmp.width * k, bmp.height * k);
   bmp.close();
@@ -653,6 +666,8 @@ function renderArena(r: RoomView): void {
   el.arena.classList.toggle('watching', r.state !== 'final' && (!live || !inRace) && !raced);
   el.arena.classList.toggle('racing', live && inRace);
   el.arena.classList.toggle('final', r.state === 'final');
+  el.arena.classList.toggle('jig', live && inRace && spec.game === 'jigsaw');
+  placeTray();
   if (showRank) renderRanking(r);
   renderStageMsg(r);
   renderWinCard(r, raced || (live && inRace && (self!.finishedMs !== null || self!.deadMs !== null)) ? self! : null, racers);

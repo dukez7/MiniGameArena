@@ -18,24 +18,31 @@ html, body {
   overflow: hidden;
   color: var(--text);
   font-family: var(--font);
-  background: var(--void-deep);
+  background: transparent; /* the arena's backdrop shows around the board */
   -webkit-tap-highlight-color: transparent;
   user-select: none;
 }
 [hidden] { display: none !important; }
 
-.game { height: 100%; display: flex; flex-direction: column; gap: 10px; padding: 10px; }
+/* Board and tray are placed by layout() in main.ts: side by side on wide screens, tray under the board on phones. */
+.game { position: relative; height: 100%; }
 
 .frame {
-  position: relative; z-index: 2; flex: 1 1 58%; min-height: 0; overflow: hidden; touch-action: none;
-  border-radius: 14px; border: 1px solid var(--line);
-  background: radial-gradient(ellipse at 50% 40%, rgba(61, 232, 255, 0.07), transparent 70%), var(--void);
-  box-shadow: inset 0 0 40px rgba(61, 232, 255, 0.06);
+  position: absolute; z-index: 2; overflow: hidden; touch-action: none;
+  border-radius: 16px; border: 1px solid rgba(61, 232, 255, 0.35);
+  background: radial-gradient(ellipse at 50% 40%, rgba(61, 232, 255, 0.08), transparent 70%), var(--void);
+  box-shadow: 0 0 24px rgba(61, 232, 255, 0.14), inset 0 0 50px rgba(61, 232, 255, 0.05);
 }
 /* While a piece travels between the tray and the frame it must stay visible over both. */
 .dragging .frame { overflow: visible; }
 .hint { position: absolute; left: 12px; right: 64px; top: 10px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; color: var(--muted); pointer-events: none; }
 .count { position: absolute; right: 12px; top: 8px; font-size: 13px; font-weight: 700; color: var(--cyan); font-variant-numeric: tabular-nums; pointer-events: none; }
+/* Where the finished picture goes: a group dropped near its spot locks onto it. */
+.target {
+  position: absolute; pointer-events: none; border-radius: 4px;
+  outline: 1px solid rgba(61, 232, 255, 0.4); box-shadow: 0 0 14px rgba(61, 232, 255, 0.18);
+  background-image: linear-gradient(to right, rgba(157, 146, 255, 0.13) 1px, transparent 1px), linear-gradient(to bottom, rgba(157, 146, 255, 0.13) 1px, transparent 1px);
+}
 .overlay { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; background: rgba(7, 5, 23, 0.45); }
 .gate-wait { margin: 0; font-size: 18px; font-weight: 600; color: var(--muted); }
 
@@ -48,8 +55,8 @@ html, body {
 
 /* The felt mat: a mid-tone surface so dark and bright pieces both stand out from it. */
 .tray {
-  position: relative; z-index: 1; flex: 1 1 42%; min-height: 0; overflow-y: auto;
-  display: grid; gap: 8px; padding: 10px; align-content: center; justify-content: center; justify-items: center;
+  position: absolute; z-index: 1; overflow-y: auto;
+  display: grid; gap: 8px; padding: 10px; align-content: start; justify-content: center; justify-items: center;
   border-radius: 14px; border: 1px solid var(--felt-edge);
   background:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
@@ -57,11 +64,11 @@ html, body {
   box-shadow: inset 0 6px 14px rgba(20, 17, 48, 0.75), inset 0 -2px 6px rgba(20, 17, 48, 0.4);
 }
 .tray .piece { display: block; touch-action: pan-y; cursor: grab; filter: drop-shadow(0 3px 3px rgba(7, 5, 23, 0.55)) drop-shadow(0 1px 1px rgba(7, 5, 23, 0.5)); }
-.tray::-webkit-scrollbar { width: 6px; }
+/* Phones: two rows under the board that scroll sideways. */
+.tray.row { overflow: auto hidden; grid-auto-flow: column; justify-content: start; align-content: center; }
+.tray.row .piece { touch-action: pan-x; }
+.tray::-webkit-scrollbar { width: 6px; height: 6px; }
 .tray::-webkit-scrollbar-thumb { background: var(--felt-edge); border-radius: 3px; }
 .frame .piece { cursor: grab; }
 .dragging, .dragging * { cursor: grabbing !important; }
 
-@media (max-width: 599px) {
-  .tray { align-content: start; }
-}

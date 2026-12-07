@@ -98,6 +98,6 @@ export const LIMITS = {
   /** All rooms together. */
   imageBudget: 200 * 1024 * 1024,
   /** Jigsaw has one mode and its own default length. */
-  jigsawLimitSec: 180,
+  jigsawLimitSec: 240,
   defaultLimitSec: { easy: 90, medium: 150, hard: 210 } as Record<DiffKey, number>,
 };

@@ -2,12 +2,12 @@
 import type { Move } from '../registry.ts';
 import { adjacent, COLS, edges, PIECES, ROWS, trayOrder } from './core/puzzle.ts';
 import { drawPieces, hits, PAD, type Edges, type PieceCanvas } from './render/piece.ts';
-import { onHostMessage, sendToHost } from '../shared/embed.ts';
+import { onHostMessage, sendToHost, type Rect } from '../shared/embed.ts';
 import { followLang } from '../shared/i18n.ts';
 import { sfx } from './sfx.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const ui = { frame: $('frame'), tray: $('tray'), count: $('count'), gate: $('gate') };
+const ui = { frame: $('frame'), tray: $('tray'), count: $('count'), gate: $('gate'), target: $('target') };
 const debug = new URLSearchParams(location.search).has('debug');
 const FALLBACK = '/thumbs/liquid.jpg';
 /** Drop within this share of a side from the true spot and the groups snap. */
@@ -30,6 +30,15 @@ let moves: Move[] = [];
 let playing = false;
 /** Side of a piece on the frame, CSS px. */
 let S = 0;
+/** Origin (cell units) of the target grid where the finished picture goes. */
+let gx = 0, gy = 0;
+/** The arena's spot for the tray (w = 0: none, so the tray goes under the board). */
+let trayAt: Rect = { x: 0, y: 0, w: 0, h: 0 };
+/** Phone layout: the tray is two rows under the board that scroll sideways. */
+let row = false;
+const GAP = 14;
+/** Room at the top of the board for the hint line. */
+const HEAD = 34;
 
 function load(newSeed: number, url: string): void {
   seed = newSeed;
@@ -71,10 +80,40 @@ function stop(): void {
 /** Frame size in cell units. */
 const span = () => ({ w: ui.frame.clientWidth / S, h: ui.frame.clientHeight / S });
 
+const px = (n: HTMLElement, r: Rect) => Object.assign(n.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
+
+/** Places the square board and the tray in the page. */
+function arrange(): void {
+  const W = innerWidth, H = innerHeight;
+  row = !trayAt.w;
+  if (!row) {
+    // Board right next to the arena's side column, as tall as the page allows.
+    const B = Math.max(120, Math.min(H - 8, trayAt.x - GAP - 4));
+    px(ui.frame, { x: trayAt.x - GAP - B, y: (H - B) / 2, w: B, h: B });
+    px(ui.tray, trayAt);
+  } else {
+    // The tray takes whatever height the square leaves, at least two rows of pieces.
+    const B = Math.max(120, Math.min(W - 8, H - 150 - 18));
+    const th = Math.max(150, H - B - 18);
+    px(ui.frame, { x: (W - B) / 2, y: 4, w: B, h: B });
+    px(ui.tray, { x: 4, y: B + 14, w: W - 8, h: th });
+  }
+  ui.tray.classList.toggle('row', row);
+}
+
 function layout(): void {
+  arrange();
   if (!img) return;
-  S = Math.max(24, Math.floor(Math.min(ui.frame.clientWidth / (COLS * 1.3), ui.frame.clientHeight / (ROWS * 1.3))));
+  const B = ui.frame.clientWidth;
+  const [ox, oy] = [gx, gy];
+  S = Math.max(24, Math.floor(Math.min(B / (COLS + 0.9), (B - HEAD) / (ROWS + 0.6))));
+  gx = (B / S - COLS) / 2;
+  gy = (B + HEAD - ROWS * S) / 2 / S;
+  px(ui.target, { x: gx * S, y: gy * S, w: COLS * S, h: ROWS * S });
+  ui.target.style.backgroundSize = `${S}px ${S}px`;
   for (const g of groups) {
+    // Groups locked on the target stay on it.
+    if (g.x === ox && g.y === oy) [g.x, g.y] = [gx, gy];
     clamp(g);
     paintGroup(g);
   }
@@ -94,13 +133,23 @@ function paintGroup(g: Group): void {
 const place = (g: Group) => (g.el.style.transform = `translate(${g.x * S}px, ${g.y * S}px)`);
 
 function paintTray(): void {
-  const phone = innerWidth < 600;
-  const cols = phone ? 5 : 10;
   const gap = 8, padding = 20;
-  const width = (ui.tray.clientWidth - padding - gap * (cols - 1)) / cols;
-  // Desktop: every piece fits in two rows; phones scroll.
-  const cell = Math.floor(phone ? width : Math.min(width, (ui.tray.clientHeight - padding - gap) / 2));
-  ui.tray.style.gridTemplateColumns = `repeat(${cols}, ${cell}px)`;
+  const W = ui.tray.clientWidth - padding, H = ui.tray.clientHeight - padding;
+  let cell = 0, cols = 1;
+  if (row) cell = Math.floor(Math.min(96, (H - gap) / 2));
+  else {
+    // The column count with the biggest cells that still fit every piece; below 64 px cells the tray scrolls instead.
+    for (let c = 2; c <= 8; c++) {
+      const rows = Math.ceil(PIECES / c);
+      const s = Math.min((W - gap * (c - 1)) / c, (H - gap * (rows - 1)) / rows);
+      if (s > cell) [cell, cols] = [s, c];
+    }
+    cell = Math.floor(Math.min(cell, 96));
+    if (cell < 64) [cell, cols] = [64, Math.max(1, Math.floor((W + gap) / (64 + gap)))];
+  }
+  Object.assign(ui.tray.style, row
+    ? { gridTemplateColumns: '', gridTemplateRows: `repeat(2, ${cell}px)`, gridAutoColumns: `${cell}px` }
+    : { gridTemplateColumns: `repeat(${cols}, ${cell}px)`, gridTemplateRows: '', gridAutoColumns: '' });
   const side = cell / (1 + 2 * PAD);
   ui.tray.replaceChildren(
     ...order.filter((i) => !groupOf[i]).map((i) => {
@@ -165,8 +214,15 @@ function merge(g: Group, o: Group, pair: Move): void {
 
 function afterDrop(g: Group): void {
   // The round is over (stop or time up): nothing glues any more.
-  if (!playing || !snap(g)) return;
-  sfx.snap();
+  if (!playing) return;
+  const locked = Math.abs(g.x - gx) < SNAP && Math.abs(g.y - gy) < SNAP;
+  if (locked) {
+    [g.x, g.y] = [gx, gy];
+    place(g);
+  }
+  const joined = snap(g);
+  if (locked || joined) sfx.snap();
+  if (!joined) return;
   ui.count.textContent = `${moves.length} / ${PIECES - 1}`;
   if (groups.length === 1 && groups[0].pieces.length === PIECES) {
     playing = false;
@@ -248,8 +304,8 @@ window.addEventListener('pointermove', (e) => {
   if (press && e.pointerId === press.id) {
     const dx = e.clientX - press.x, dy = e.clientY - press.y;
     if (Math.hypot(dx, dy) < 8) return;
-    // Touch: a vertical swipe scrolls the tray; a sideways one picks the piece up.
-    if (press.mouse || Math.abs(dx) > Math.abs(dy)) {
+    // Touch: a swipe along the tray scrolls it; one across picks the piece up.
+    if (press.mouse || (row ? Math.abs(dy) > Math.abs(dx) : Math.abs(dx) > Math.abs(dy))) {
       const i = press.i;
       press = null;
       const [x, y] = frameXY(e);
@@ -285,13 +341,18 @@ function release(e: PointerEvent, cancel: boolean): void {
 window.addEventListener('pointerup', (e) => release(e, false));
 window.addEventListener('pointercancel', (e) => release(e, true));
 
-new ResizeObserver(() => layout()).observe(ui.frame);
+addEventListener('resize', layout);
+layout();
 
 followLang();
 onHostMessage((m) => {
   if (m.type === 'arena:load') load(m.seed, m.image);
   else if (m.type === 'arena:start') start();
   else if (m.type === 'arena:stop') stop();
+  else if (m.type === 'arena:tray') {
+    trayAt = m;
+    layout();
+  }
 });
 sendToHost({ type: 'arena:ready' });
 
