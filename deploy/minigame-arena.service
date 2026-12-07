@@ -9,6 +9,8 @@ User=arena
 WorkingDirectory=/opt/minigame-arena
 # Local only: Caddy (or nginx) in front serves HTTPS. 4100 keeps clear of other apps on the box.
 Environment=NODE_ENV=production PORT=4100 HOST=127.0.0.1 LOG_LEVEL=info
+# Optional Discord Activity credentials (DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET); root-only file, kept out of the repo.
+EnvironmentFile=-/etc/minigame-arena.env
 # Must be an absolute path to Node 26 (`which node`); with nvm it lives under ~/.nvm.
 ExecStart=/usr/bin/node server/index.ts
 Restart=always

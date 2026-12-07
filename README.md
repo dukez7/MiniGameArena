@@ -98,6 +98,30 @@ Phòng chỉ lưu trong RAM, nên mỗi lần server khởi động lại thì m
 vào, lần mở tiếp theo mất chừng 30 đến 60 giây để server dậy. Khi thêm game mới, nhớ thêm thư mục `games/<game>/core` vào
 `Dockerfile`, vì server cần logic của từng game để chấm điểm.
 
+## Discord Activity
+
+Arena chạy được như một Activity trong kênh voice Discord. Mọi người mở Activity trong cùng một lần khởi chạy sẽ vào chung một phòng, ai bấm "Vào phòng" trước làm chủ phòng. Nếu server có client secret, mỗi người bấm Authorize một lần là tên Discord tự điền vào.
+
+Cài đặt trên Discord Developer Portal (app đã tạo sẵn):
+
+1. Activities → Settings: bật Activities.
+2. Activities → URL Mappings: Prefix `/`, Target `minigame-arena.dukethebot.xyz`.
+3. OAuth2 → Redirects: thêm `https://127.0.0.1`. Discord bắt buộc có ít nhất một redirect, Activity không dùng đến nó.
+4. Lấy Client ID và Client Secret ở mục OAuth2, ghi vào `/etc/minigame-arena.env` trên VPS:
+
+   ```bash
+   printf 'DISCORD_CLIENT_ID=...\nDISCORD_CLIENT_SECRET=...\n' > /etc/minigame-arena.env && chmod 600 /etc/minigame-arena.env
+   cp /opt/minigame-arena/deploy/minigame-arena.service /etc/systemd/system/
+   systemctl daemon-reload && systemctl restart minigame-arena
+   ```
+
+   Thiếu secret thì vẫn chơi được, người chơi tự gõ tên. Thiếu Client ID thì Activity đứng mãi ở màn hình chờ.
+5. Thêm app vào server Discord, vào kênh voice, bấm nút Activities và chọn app.
+
+Muốn thử trước khi lên production thì tạm đổi URL mapping sang host của devtunnel và chạy server ở máy mình với hai biến môi trường trên.
+
+Discord chặn mọi request ra ngoài domain đã map, vì vậy font Be Vietnam Pro nằm sẵn trong `public/fonts/`.
+
 ## Âm thanh
 
 CC0, không cần ghi công. Nhạc nền `public/bgm.mp3`: "Chill lofi inspired" của omfgdude (https://opengameart.org/content/chill-lofi-inspired). Hiệu ứng trong `public/sfx/`: gói Digital Audio và Impact Sounds của Kenney (https://kenney.nl).
