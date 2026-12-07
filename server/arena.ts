@@ -46,6 +46,8 @@ interface Player {
 interface Room {
   code: string;
   hostId: string;
+  /** Discord Activity launch this room belongs to; everyone in that launch shares the room. */
+  instance?: string;
   rounds: RoundSpec[];
   /** Finalists the host asked for; null = automatic (3, or 2 if fewer than 4 start). */
   finalists: number | null;
@@ -118,6 +120,7 @@ const validIds = (msg: Record<string, unknown>): msg is { playerId: string; secr
 /** `imageBudget`: bytes of Xếp hình photos all rooms may hold together. */
 export function createArena(cleanName: (raw: unknown) => string | null, { imageBudget = LIMITS.imageBudget } = {}) {
   const rooms = new Map<string, Room>();
+  const instances = new Map<string, string>(); // Discord instance id → room code
   let imageBytes = 0;
   const dropImage = (room: Room, id: string) => {
     imageBytes -= room.images.get(id)?.length ?? 0;
@@ -127,6 +130,7 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
     clearTimers(room);
     for (const id of [...room.images.keys()]) dropImage(room, id);
     rooms.delete(room.code);
+    if (room.instance) instances.delete(room.instance);
   };
 
   const send = (ws: WebSocket | null, msg: ServerMsg) => {
@@ -401,7 +405,10 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
 
     create(conn, msg) {
       const name = cleanName(msg.name);
+      const instance = typeof msg.instance === 'string' && msg.instance.length <= 64 ? msg.instance : '';
       if (!name || !validIds(msg)) return send(conn.ws, { t: 'error', key: 'err.badName' });
+      const shared = instance && instances.get(instance);
+      if (shared && rooms.has(shared)) return handlers.join(conn, { ...msg, code: shared });
       leave(conn);
       const room: Room = {
         code: newCode(),
@@ -425,6 +432,10 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
       };
       room.players.set(msg.playerId, newPlayer(msg.playerId, msg.secret, name, conn.ws));
       rooms.set(room.code, room);
+      if (instance) {
+        room.instance = instance;
+        instances.set(instance, room.code);
+      }
       conn.playerId = msg.playerId;
       conn.code = room.code;
       broadcast(room);

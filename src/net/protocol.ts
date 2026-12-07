@@ -59,7 +59,8 @@ export interface RoomView {
 
 export type ClientMsg =
   | { t: 'ping'; c: number }
-  | { t: 'create'; playerId: string; secret: string; name: string }
+  /** `instance`: Discord Activity launch id; a create for a launch that already has a room joins it. */
+  | { t: 'create'; playerId: string; secret: string; name: string; instance?: string }
   | { t: 'join'; playerId: string; secret: string; name: string; code: string }
   | { t: 'leave' }
   | { t: 'setRounds'; rounds: RoundSpec[] }

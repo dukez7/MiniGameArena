@@ -608,3 +608,63 @@ describe('jigsaw photos: server-wide budget', () => {
     expect(hub.addImage(code2, id, secret, jpeg)).toHaveProperty('id');
   });
 });
+
+describe('discord instance', () => {
+  const make = (inst: unknown) => {
+    const { hub, connect } = setup();
+    const create = (p: ReturnType<typeof connect>, instance = inst) =>
+      p.send({ t: 'create', playerId: p.id, secret: p.secret, name: p.name, instance });
+    return { hub, connect, create };
+  };
+
+  it('first create with an instance makes a room, second joins it', () => {
+    const { connect, create } = make('i1');
+    const a = connect('Anna'), b = connect('Binh');
+    create(a);
+    create(b);
+    expect(b.view().code).toBe(a.view().code);
+    expect(b.view().players).toHaveLength(2);
+    expect(b.view().hostId).toBe(a.id);
+  });
+
+  it('different instances get different rooms', () => {
+    const { hub, connect, create } = make('i1');
+    const a = connect('Anna'), b = connect('Binh');
+    create(a);
+    create(b, 'i2');
+    expect(b.view().code).not.toBe(a.view().code);
+    expect(hub.roomCount()).toBe(2);
+  });
+
+  it('instance room past the lobby refuses a newcomer', () => {
+    const { hub, connect, create } = make('i1');
+    const a = connect('Anna'), b = connect('Binh'), c = connect('Chi');
+    create(a);
+    create(b);
+    a.send({ t: 'start' });
+    create(c);
+    expect(c.lastError()).toMatchObject({ key: 'err.inProgress' });
+    expect(hub.roomCount()).toBe(1);
+  });
+
+  it('host leaving frees the instance', () => {
+    const { connect, create } = make('i1');
+    const a = connect('Anna'), b = connect('Binh'), c = connect('Chi');
+    create(a);
+    create(b);
+    const old = a.view().code;
+    a.send({ t: 'leave' });
+    create(c);
+    expect(c.view().code).not.toBe(old);
+    expect(c.view().hostId).toBe(c.id);
+  });
+
+  it('junk instance is a plain create', () => {
+    for (const junk of [5, '', 'x'.repeat(65)]) {
+      const { hub, connect, create } = make(junk);
+      create(connect('Anna'));
+      create(connect('Binh'));
+      expect(hub.roomCount()).toBe(2);
+    }
+  });
+});
