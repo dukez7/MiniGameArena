@@ -816,8 +816,10 @@ function render(r: RoomView | null): void {
 }
 
 room.onRoom = (r) => {
-  if (r) sessionStorage.setItem('arena.room', r.code);
-  else sessionStorage.removeItem('arena.room');
+  if (r) {
+    sessionStorage.setItem('arena.room', r.code);
+    homeErr(undefined); // in a room now: an old home error must not greet the player when they leave
+  } else sessionStorage.removeItem('arena.room');
   render(r);
 };
 room.onError = (key, params) => {
