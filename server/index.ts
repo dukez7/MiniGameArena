@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createArena } from './arena.ts';
+import { registerDiscord } from './discord.ts';
 import { LIMITS } from '../src/net/protocol.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -37,6 +38,8 @@ app.get<{ Params: { code: string; id: string } }>('/api/room/:code/images/:id', 
   if (!img) return reply.code(404).send({ error: 'err.noImage' });
   return reply.header('Cache-Control', 'private, max-age=3600').type('image/jpeg').send(img);
 });
+
+registerDiscord(app);
 
 const dist = path.join(root, 'dist');
 if (existsSync(dist)) {

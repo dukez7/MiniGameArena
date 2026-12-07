@@ -1,0 +1,60 @@
+import Fastify from 'fastify';
+import { describe, expect, it, vi } from 'vitest';
+import { exchangeCode, registerDiscord } from './discord.ts';
+
+const env = { id: 'cid', secret: 'shh' };
+const answer = (ok: boolean, body: object) => vi.fn(async () => ({ ok, json: async () => body }) as Response);
+
+describe('exchangeCode', () => {
+  it('rejects a missing, non-string or > 128-char code without calling Discord', async () => {
+    const f = answer(true, { access_token: 'tok' });
+    for (const code of [undefined, 5, '', 'x'.repeat(129)]) expect(await exchangeCode(code, env, f)).toBeNull();
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it('returns null when env is unset', async () => {
+    const f = answer(true, { access_token: 'tok' });
+    expect(await exchangeCode('abc', { id: 'cid' }, f)).toBeNull();
+    expect(await exchangeCode('abc', {}, f)).toBeNull();
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it('posts form data to https://discord.com/api/oauth2/token', async () => {
+    const f = answer(true, { access_token: 'tok' });
+    expect(await exchangeCode('abc', env, f)).toBe('tok');
+    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://discord.com/api/oauth2/token');
+    expect(Object.fromEntries(new URLSearchParams(String(init.body)))).toEqual({
+      client_id: 'cid',
+      client_secret: 'shh',
+      grant_type: 'authorization_code',
+      code: 'abc',
+    });
+  });
+
+  it('returns null when Discord answers non-ok or without access_token', async () => {
+    expect(await exchangeCode('abc', env, answer(false, { access_token: 'tok' }))).toBeNull();
+    expect(await exchangeCode('abc', env, answer(true, {}))).toBeNull();
+    expect(await exchangeCode('abc', env, vi.fn(async () => Promise.reject(new Error('offline'))))).toBeNull();
+  });
+});
+
+describe('routes', () => {
+  const app = (e: { id?: string; secret?: string }) => {
+    const a = Fastify();
+    registerDiscord(a, e);
+    return a;
+  };
+
+  it('config is 404 without an id, and says whether OAuth is on', async () => {
+    expect((await app({}).inject('/api/discord/config')).statusCode).toBe(404);
+    expect((await app({ id: 'cid' }).inject('/api/discord/config')).json()).toEqual({ clientId: 'cid', oauth: false });
+    expect((await app(env).inject('/api/discord/config')).json()).toEqual({ clientId: 'cid', oauth: true });
+  });
+
+  it('token refuses a bad code with 400', async () => {
+    const res = await app(env).inject({ method: 'POST', url: '/api/discord/token', payload: { code: 5 } });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toEqual({ error: 'err.discord' });
+  });
+});

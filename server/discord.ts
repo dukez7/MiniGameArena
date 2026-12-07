@@ -1,0 +1,41 @@
+import type { FastifyInstance } from 'fastify';
+
+/** Discord app credentials; the secret never leaves the server. */
+export interface DiscordEnv {
+  id?: string;
+  secret?: string;
+}
+
+const validCode = (code: unknown): code is string => typeof code === 'string' && code.length > 0 && code.length <= 128;
+
+/** Trades an Activity OAuth code for an access token; null on any failure. */
+export async function exchangeCode(code: unknown, env: DiscordEnv, fetchFn: typeof fetch = fetch): Promise<string | null> {
+  if (!validCode(code) || !env.id || !env.secret) return null;
+  try {
+    const res = await fetchFn('https://discord.com/api/oauth2/token', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ client_id: env.id, client_secret: env.secret, grant_type: 'authorization_code', code }),
+    });
+    if (!res.ok) return null;
+    const { access_token } = (await res.json()) as { access_token?: unknown };
+    return typeof access_token === 'string' ? access_token : null;
+  } catch {
+    return null;
+  }
+}
+
+export function registerDiscord(
+  app: FastifyInstance,
+  env: DiscordEnv = { id: process.env.DISCORD_CLIENT_ID, secret: process.env.DISCORD_CLIENT_SECRET },
+): void {
+  app.get('/api/discord/config', async (_req, reply) =>
+    env.id ? { clientId: env.id, oauth: Boolean(env.secret) } : reply.code(404).send({ error: 'err.discord' }),
+  );
+  app.post('/api/discord/token', async (req, reply) => {
+    const code = (req.body as { code?: unknown } | null)?.code;
+    if (!validCode(code)) return reply.code(400).send({ error: 'err.discord' });
+    const token = await exchangeCode(code, env);
+    return token ? { access_token: token } : reply.code(502).send({ error: 'err.discord' });
+  });
+}
