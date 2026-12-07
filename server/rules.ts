@@ -35,10 +35,10 @@ export function rankSurvival(entries: SurvivalEntry[]): string[] {
   return [...entries].sort((a, b) => lasted(b) - lasted(a) || b.score - a.score).map((e) => e.id);
 }
 
-/** Finalists to aim for: the host's choice (at most everyone who started), or 3 (2 if fewer than 4 started). */
+/** Finalists to aim for: the host's choice or 3 ("Default (top 3)"), at most everyone who started. */
 export function finalTarget(startCount: number, wanted: number | null = null): number {
   if (wanted !== null) return Math.min(wanted, startCount);
-  return startCount >= 4 ? 3 : 2;
+  return Math.min(3, startCount);
 }
 
 /** Players to eliminate after `round` (0-based) so the final has about `finalTarget` players. */

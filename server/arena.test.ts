@@ -111,7 +111,7 @@ describe('arena', () => {
     expect(n.players.filter((p) => p.out === null)).toHaveLength(4);
   });
 
-  it('eliminates everyone who runs out of time, even past the quota', () => {
+  it('eliminates players who run out of time, past the quota but never below the final target', () => {
     const { ps, host } = room(['A1', 'B2', 'C3', 'D4', 'E5'], [easy('liquid'), easy('liquid'), easy('liquid')]);
     host.send({ t: 'start' });
     const v = host.view();
@@ -123,7 +123,9 @@ describe('arena', () => {
     at(v, 40_000); // 10 s after the first finish
     const r = host.view();
     expect(r.state).toBe('result');
-    expect(new Set(r.eliminated)).toEqual(new Set([ps[2].id, ps[3].id, ps[4].id]));
+    // Quota is 1, three timed out, but 5 starters aim for 3 finalists: only 2 of the timeouts go.
+    expect(r.eliminated).toHaveLength(2);
+    for (const id of r.eliminated) expect([ps[2].id, ps[3].id, ps[4].id]).toContain(id);
     expect(r.players.find((p) => p.id === ps[2].id)!.timedOut).toBe(true);
   });
 
@@ -298,6 +300,7 @@ describe('arena', () => {
 
     it('finishes players who reach the goal and eliminates the one who timed out', () => {
       const { ps, host: h } = room(['A1', 'B2', 'C3'], [whack(), whack()]);
+      h.send({ t: 'setFinalists', n: 2 }); // default top 3 would keep all three
       h.send({ t: 'start' });
       const v = h.view();
       // B2 reacts a little slower, so it still reaches the goal within 10 s of A1. drive stops when the round closes.
@@ -348,6 +351,7 @@ describe('arena', () => {
 
   it('ranks by progress when nobody finishes and only applies the quota', () => {
     const { ps, host } = room(['Ann', 'Bob', 'Cat'], [easy('liquid'), easy('liquid')]);
+    host.send({ t: 'setFinalists', n: 2 }); // default top 3 would keep all three
     host.send({ t: 'start' });
     const v = host.view();
     const moves = solution(v);
@@ -667,4 +671,21 @@ describe('discord instance', () => {
       expect(hub.roomCount()).toBe(2);
     }
   });
+});
+
+describe('top N is decided in the last round', () => {
+  for (const finalists of [3, null]) {
+    it(`3 players, 3 rounds, finalists ${finalists ?? 'auto'}: two time out in round 1, the tournament goes on`, () => {
+      const { ps, host } = room(['A1', 'B2', 'C3'], [easy('liquid'), easy('nut'), easy('liquid')]);
+      if (finalists) host.send({ t: 'setFinalists', n: finalists });
+      host.send({ t: 'start' });
+      const v = host.view();
+      at(v, 30_000);
+      ps[0].send({ t: 'finish', moves: solution(v) });
+      at(v, 40_000); // B2 and C3 time out
+      const r = host.view();
+      expect(r.state).toBe('result');
+      expect(r.players.filter((p) => p.out === null).length).toBeGreaterThanOrEqual(finalists ?? 2);
+    });
+  }
 });

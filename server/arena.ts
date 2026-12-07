@@ -308,7 +308,8 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
     const players = alive(room);
     const isFinal = room.round === room.rounds.length - 1;
     const q = quota(players.length, room.startCount, room.round, room.rounds.length, room.finalists);
-    const keep = room.finalists === null ? 1 : finalTarget(room.startCount, room.finalists);
+    // Never thin the field below the final's size, even with timeouts: the top is always decided in the last round.
+    const keep = finalTarget(room.startCount, room.finalists);
     let ranked: string[];
     if (players.some((p) => p.run)) for (const p of players) stepRunner(room, p, Date.now() - room.startAt!);
     if (survival(room)) {

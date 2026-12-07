@@ -31,6 +31,6 @@ await withTournament(process.env.E2E_PORT ?? '3463', async ({ host, bob, cat }) 
   const [fh2, fb2] = [await gameFrame(host), await gameFrame(bob)];
   log('final moves', await Promise.all([solveJigsaw(fh2), solveJigsaw(fb2, 2000)]).catch(() => 'frame closed'));
   await host.waitForFunction(() => document.querySelector('#stageMsg')?.textContent.includes('Vô địch'), null, { timeout: 30000 });
-  assert.deepEqual(await podium(host), ['Host', 'Bob', 'Cat']);
+  assert.deepEqual(await podium(host), ['Host', 'Bob']); // top 2 on the podium
 }, rounds);
 console.log('e2e jigsaw: PASS');

@@ -16,7 +16,7 @@ await withTournament(process.env.E2E_PORT ?? '3459', async ({ host, bob, cat }) 
   await host.waitForFunction(() => document.querySelector('#rankingTitle')?.textContent.includes('màn 2'), null, { timeout: 10000 });
   log('round 2 moves', await Promise.all([solveNut(fc2), solveNut(fb2, 1500)]));
   await host.waitForFunction(() => document.querySelector('#stageMsg')?.textContent.includes('Vô địch'), null, { timeout: 20000 });
-  assert.deepEqual(await podium(host), ['Cat', 'Bob', 'Host']);
+  assert.deepEqual(await podium(host), ['Cat', 'Bob']); // top 2 on the podium
 
   await host.click('#btnReset');
   await host.waitForSelector('#lobby:not([hidden])');

@@ -36,7 +36,7 @@ await withTournament(process.env.E2E_PORT ?? '3462', async ({ host, bob, cat }) 
   assert.ok(await fh2.evaluate(() => window.__whack.session.goal > 8), 'the final computes its own goal');
   await Promise.all([playWhack(fh2, 450), playWhack(fb2, 200)]);
   await host.waitForFunction(() => document.querySelector('#stageMsg')?.textContent.includes('Vô địch'), null, { timeout: 60000 });
-  assert.deepEqual(await podium(host), ['Bob', 'Host', 'Cat']);
+  assert.deepEqual(await podium(host), ['Bob', 'Host']); // top 2 on the podium
 
   // The host leaves (confirming in the dialog): everyone is sent home, and the invite link then says the room is gone.
   const code = (await host.textContent('#roomCode')).trim();

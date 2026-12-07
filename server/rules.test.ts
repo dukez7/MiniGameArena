@@ -31,20 +31,21 @@ describe('rankSurvival', () => {
 describe('quota', () => {
   it('spreads eliminations so the final has about three players', () => {
     expect(finalTarget(5)).toBe(3);
-    expect(finalTarget(3)).toBe(2);
+    expect(finalTarget(3)).toBe(3);
+    expect(finalTarget(2)).toBe(2);
     expect(quota(5, 5, 0, 3)).toBe(1);
     expect(quota(4, 5, 1, 3)).toBe(1);
     expect(quota(12, 12, 0, 3)).toBe(5);
     expect(quota(7, 12, 1, 3)).toBe(4);
     expect(quota(2, 2, 0, 3)).toBe(0);
-    expect(quota(3, 3, 0, 2)).toBe(1);
+    expect(quota(3, 3, 0, 2)).toBe(0); // default top 3 keeps all three
     expect(quota(2, 12, 1, 3)).toBe(0);
   });
   it('aims for the host-chosen number of finalists, capped by who started', () => {
     expect(finalTarget(8, 5)).toBe(5);
     expect(finalTarget(4, 1)).toBe(1);
     expect(finalTarget(3, 6)).toBe(3);
-    expect(finalTarget(3, null)).toBe(2);
+    expect(finalTarget(3, null)).toBe(3);
     expect(quota(8, 5, 0, 2, 5)).toBe(3);
     expect(quota(10, 10, 0, 3, 1)).toBe(5);
     expect(quota(3, 3, 0, 2, 6)).toBe(0);

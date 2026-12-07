@@ -21,7 +21,7 @@ await withTournament(process.env.E2E_PORT ?? '3458', async ({ host, bob, cat }) 
   assert.equal(await cat.$('iframe.game-frame'), null, 'eliminated player still has a game frame');
   log('round 2 moves', await Promise.all([solveNut(fb2), solveNut(fh2, 1500)]));
   await host.waitForFunction(() => document.querySelector('#stageMsg')?.textContent.includes('Vô địch'), null, { timeout: 20000 });
-  assert.deepEqual(await podium(host), ['Bob', 'Host', 'Cat']);
-  assert.deepEqual(await podium(cat), ['Bob', 'Host', 'Cat']);
+  assert.deepEqual(await podium(host), ['Bob', 'Host']); // top 2 on the podium
+  assert.deepEqual(await podium(cat), ['Bob', 'Host']); // top 2 on the podium
 });
 console.log('e2e tournament: PASS');

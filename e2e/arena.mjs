@@ -76,6 +76,9 @@ export async function withTournament(port, body, rounds = [{ game: 'liquid', lim
       }
     }
     await bob.waitForFunction((n) => document.querySelectorAll('#rounds li').length === n, rounds.length);
+    // Three players with the default top 3 would never eliminate anyone; these scripts test eliminations.
+    await host.selectOption('#finalists', '2');
+    await bob.waitForFunction(() => document.getElementById('finalists').value === '2');
 
     await host.click('#btnStart');
     await host.waitForSelector('#countdown:not([hidden])');

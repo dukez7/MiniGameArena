@@ -28,7 +28,7 @@ await withTournament(process.env.E2E_PORT ?? '3460', async ({ host, bob, cat }) 
   const tookMs = Date.now() - t0;
   log('final decided after', Math.round(tookMs / 1000), 's');
   assert.ok(tookMs < 40000, `final should end when Bob falls, took ${tookMs} ms`);
-  assert.deepEqual(await podium(host), ['Host', 'Bob', 'Cat']);
+  assert.deepEqual(await podium(host), ['Host', 'Bob']); // top 2 on the podium
   assert.match(await host.textContent('.pod-1'), /Trụ đến cuối/);
   assert.match(await bob.textContent('#stageMsg'), /Bạn đạt hạng 2\/3/);
   await sleep(200);
