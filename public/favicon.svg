@@ -1,1 +1,112 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3de8ff"/><stop offset="1" stop-color="#ff4fd8"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="#0d0a24"/><path d="M18 12h28v12a14 14 0 0 1-28 0z" fill="url(#g)"/><path d="M18 16h-5a2 2 0 0 0-2 2v2a9 9 0 0 0 8 9M46 16h5a2 2 0 0 1 2 2v2a9 9 0 0 1-8 9" fill="none" stroke="url(#g)" stroke-width="3.5" stroke-linecap="round"/><path d="M29 37h6v8h-6z" fill="#b48cff"/><rect x="20" y="45" width="24" height="7" rx="2.5" fill="url(#g)"/><path d="m32 15 2.3 4.7 5.2.7-3.8 3.6.9 5.1-4.6-2.4-4.6 2.4.9-5.1-3.8-3.6 5.2-.7z" fill="#fff" fill-opacity=".92"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <radialGradient id="bg2" cx="50%" cy="48%" r="64%">
+      <stop offset="0%" stop-color="#271d66"/>
+      <stop offset="55%" stop-color="#120d33"/>
+      <stop offset="100%" stop-color="#070517"/>
+    </radialGradient>
+    <linearGradient id="shieldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#241c5e"/>
+      <stop offset="100%" stop-color="#120e36"/>
+    </linearGradient>
+    <linearGradient id="neonBorder" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3de8ff"/>
+      <stop offset="50%" stop-color="#7b5cff"/>
+      <stop offset="100%" stop-color="#ff4fd8"/>
+    </linearGradient>
+    <linearGradient id="gold2" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff099"/>
+      <stop offset="55%" stop-color="#ffc23d"/>
+      <stop offset="100%" stop-color="#ff7a3d"/>
+    </linearGradient>
+    <linearGradient id="boltGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#8a90b0"/>
+      <stop offset="50%" stop-color="#eef1ff"/>
+      <stop offset="100%" stop-color="#8a90b0"/>
+    </linearGradient>
+    <filter id="glow2" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="14" result="b"/>
+      <feMerge>
+        <feMergeNode in="b"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="glowSm2" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="6" result="b"/>
+      <feMerge>
+        <feMergeNode in="b"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <rect width="1024" height="1024" fill="url(#bg2)"/>
+
+  <!-- Ambient corner glows -->
+  <circle cx="280" cy="280" r="210" fill="#3de8ff" opacity="0.11"/>
+  <circle cx="744" cy="744" r="210" fill="#ff4fd8" opacity="0.11"/>
+  <circle cx="744" cy="280" r="180" fill="#ffc23d" opacity="0.08"/>
+
+  <!-- Outer neon arena octagon/circle ring -->
+  <circle cx="512" cy="512" r="392" fill="none" stroke="url(#neonBorder)" stroke-width="10" filter="url(#glowSm2)" opacity="0.9"/>
+
+  <!-- 4 Mini-Game Corner Tiles (inside circular safe zone) -->
+  <!-- Top-Left: Cyber Liquid Tube -->
+  <g transform="translate(292, 300) rotate(-14)">
+    <rect x="-72" y="-72" width="144" height="144" rx="34" fill="#161236" stroke="#3de8ff" stroke-width="6" filter="url(#glowSm2)"/>
+    <path d="M-24 -44 H24 V24 A24 24 0 0 1 -24 24 Z" fill="#070517" stroke="#3de8ff" stroke-width="6"/>
+    <path d="M-19 2 H19 V24 A19 19 0 0 1 -19 24 Z" fill="#ff4fd8"/>
+    <rect x="-19" y="-18" width="38" height="20" fill="#ffc23d"/>
+    <rect x="-32" y="-48" width="64" height="10" rx="5" fill="#7beeff"/>
+  </g>
+
+  <!-- Top-Right: Nut Sort -->
+  <g transform="translate(732, 300) rotate(14)">
+    <rect x="-72" y="-72" width="144" height="144" rx="34" fill="#161236" stroke="#ffc23d" stroke-width="6" filter="url(#glowSm2)"/>
+    <rect x="-10" y="-48" width="20" height="90" rx="7" fill="url(#boltGrad)"/>
+    <rect x="-38" y="34" width="76" height="14" rx="7" fill="#5e579c"/>
+    <rect x="-34" y="10" width="68" height="20" rx="5" fill="#ff4fd8" stroke="#0d0a24" stroke-width="3"/>
+    <rect x="-34" y="-12" width="68" height="20" rx="5" fill="#ffc23d" stroke="#0d0a24" stroke-width="3"/>
+    <rect x="-34" y="-34" width="68" height="20" rx="5" fill="#3de8ff" stroke="#0d0a24" stroke-width="3"/>
+  </g>
+
+  <!-- Bottom-Left: Rat Smash + Neon Runner bolt accent -->
+  <g transform="translate(292, 720) rotate(12)">
+    <rect x="-72" y="-72" width="144" height="144" rx="34" fill="#161236" stroke="#ff4fd8" stroke-width="6" filter="url(#glowSm2)"/>
+    <ellipse cx="0" cy="36" rx="46" ry="13" fill="#070517" stroke="#3de8ff" stroke-width="5"/>
+    <circle cx="-22" cy="-16" r="14" fill="#9a8ad6"/>
+    <circle cx="22" cy="-16" r="14" fill="#9a8ad6"/>
+    <circle cx="-22" cy="-16" r="7" fill="#ff4fd8"/>
+    <circle cx="22" cy="-16" r="7" fill="#ff4fd8"/>
+    <rect x="-30" y="-20" width="60" height="56" rx="28" fill="#9a8ad6"/>
+    <circle cx="-11" cy="2" r="7" fill="#ffffff"/>
+    <circle cx="11" cy="2" r="7" fill="#ffffff"/>
+    <circle cx="-11" cy="3" r="3.5" fill="#0d0a24"/>
+    <circle cx="11" cy="3" r="3.5" fill="#0d0a24"/>
+    <ellipse cx="0" cy="15" rx="7" ry="5" fill="#ff4fd8"/>
+  </g>
+
+  <!-- Bottom-Right: Jigsaw Piece -->
+  <g transform="translate(732, 720) rotate(-12)">
+    <rect x="-72" y="-72" width="144" height="144" rx="34" fill="#161236" stroke="#3dff9a" stroke-width="6" filter="url(#glowSm2)"/>
+    <path d="M-34 -34 H-10 A12 12 0 1 1 10 -34 H34 V-10 A12 12 0 1 0 34 10 V34 H10 A12 12 0 1 0 -10 34 H-34 V10 A12 12 0 1 1 -34 -10 Z"
+          fill="#3de8ff" stroke="#3dff9a" stroke-width="5" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Center Arena Championship Shield -->
+  <path d="M512 246 L688 312 V486 C688 620 604 720 512 764 C420 720 336 620 336 486 V312 Z"
+        fill="url(#shieldGrad)" stroke="url(#neonBorder)" stroke-width="14" stroke-linejoin="round" filter="url(#glow2)"/>
+  <path d="M512 272 L662 328 V484 C662 598 590 688 512 728 C434 688 362 598 362 484 V328 Z"
+        fill="none" stroke="#ffffff" stroke-opacity="0.16" stroke-width="4" stroke-linejoin="round"/>
+
+  <!-- Center Trophy inside the Shield -->
+  <g transform="translate(512, 504)">
+    <path d="M-92 -106 H-126 C-138 -106 -144 -100 -144 -88 V-74 C-144 -42 -118 -18 -86 -16 M92 -106 H126 C138 -106 144 -100 144 -88 V-74 C144 -42 118 -18 86 -16"
+          fill="none" stroke="url(#gold2)" stroke-width="18" stroke-linecap="round"/>
+    <path d="M-94 -132 H94 V-54 C94 -2 52 40 0 40 C-52 40 -94 -2 -94 -54 Z" fill="url(#gold2)" filter="url(#glowSm2)"/>
+    <rect x="-102" y="-142" width="204" height="22" rx="11" fill="#fff3aa"/>
+    <rect x="-22" y="34" width="44" height="56" rx="8" fill="#ffc23d"/>
+    <rect x="-74" y="88" width="148" height="34" rx="14" fill="url(#neonBorder)"/>
+    <path d="M0 -98 L15 -66 L50 -61 L25 -36 L31 -1 L0 -18 L-31 -1 L-25 -36 L-50 -61 L-15 -66 Z" fill="#0d0a24" opacity="0.88"/>
+  </g>
+</svg>
