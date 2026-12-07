@@ -112,8 +112,9 @@ function layout(): void {
   px(ui.target, { x: gx * S, y: gy * S, w: COLS * S, h: ROWS * S });
   ui.target.style.backgroundSize = `${S}px ${S}px`;
   for (const g of groups) {
-    // Groups locked on the target stay on it.
-    if (g.x === ox && g.y === oy) [g.x, g.y] = [gx, gy];
+    // Groups keep their cell on the target grid when it moves.
+    g.x += gx - ox;
+    g.y += gy - oy;
     clamp(g);
     paintGroup(g);
   }
@@ -215,14 +216,20 @@ function merge(g: Group, o: Group, pair: Move): void {
 function afterDrop(g: Group): void {
   // The round is over (stop or time up): nothing glues any more.
   if (!playing) return;
-  const locked = Math.abs(g.x - gx) < SNAP && Math.abs(g.y - gy) < SNAP;
-  if (locked) {
-    [g.x, g.y] = [gx, gy];
-    place(g);
+  let joined = snap(g);
+  if (!joined) {
+    // Settle on the nearest cell of the target grid, right or wrong: the move alone must not tell a piece is in its spot.
+    const [sx, sy] = [gx + Math.round(g.x - gx), gy + Math.round(g.y - gy)];
+    if (Math.abs(g.x - sx) < SNAP && Math.abs(g.y - sy) < SNAP) {
+      [g.x, g.y] = [sx, sy];
+      clamp(g);
+      place(g);
+      joined = snap(g);
+    }
   }
-  const joined = snap(g);
-  if (locked || joined) sfx.snap();
+  // Only a real join (a true neighbour) makes the snap sound.
   if (!joined) return;
+  sfx.snap();
   ui.count.textContent = `${moves.length} / ${PIECES - 1}`;
   if (groups.length === 1 && groups[0].pieces.length === PIECES) {
     playing = false;
