@@ -58,3 +58,9 @@ describe('routes', () => {
     expect(res.json()).toEqual({ error: 'err.discord' });
   });
 });
+
+it('gives up on a Discord call that hangs', async () => {
+  const hang = vi.fn((_u: string, init: RequestInit) => new Promise<Response>((_, reject) => init.signal?.addEventListener('abort', () => reject(new Error('aborted')))));
+  const p = exchangeCode('abc', env, hang as unknown as typeof fetch, 50);
+  expect(await p).toBeNull();
+});

@@ -26,8 +26,13 @@ export async function startDiscord(): Promise<DiscordLaunch> {
     .catch(() => null);
   if (!config) return plain; // the SDK cannot start without a client id
 
-  const { DiscordSDK } = await import('@discord/embedded-app-sdk');
-  const sdk = new DiscordSDK(config.clientId);
+  let sdk: import('@discord/embedded-app-sdk').DiscordSDK;
+  try {
+    const { DiscordSDK } = await import('@discord/embedded-app-sdk');
+    sdk = new DiscordSDK(config.clientId); // throws when a launch param is missing
+  } catch {
+    return plain; // chunk failed to load or bad launch: the button must still work
+  }
   const launch: DiscordLaunch = {
     instanceId: sdk.instanceId || queryInstance,
     name: null,

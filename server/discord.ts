@@ -9,13 +9,15 @@ export interface DiscordEnv {
 const validCode = (code: unknown): code is string => typeof code === 'string' && code.length > 0 && code.length <= 128;
 
 /** Trades an Activity OAuth code for an access token; null on any failure. */
-export async function exchangeCode(code: unknown, env: DiscordEnv, fetchFn: typeof fetch = fetch): Promise<string | null> {
+export async function exchangeCode(code: unknown, env: DiscordEnv, fetchFn: typeof fetch = fetch, timeoutMs = 5000): Promise<string | null> {
   if (!validCode(code) || !env.id || !env.secret) return null;
   try {
     const res = await fetchFn('https://discord.com/api/oauth2/token', {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ client_id: env.id, client_secret: env.secret, grant_type: 'authorization_code', code }),
+      // The player waits on this; a hung Discord must not hold the button for minutes.
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) return null;
     const { access_token } = (await res.json()) as { access_token?: unknown };
