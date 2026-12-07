@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <clipPath id="discClip4">
+      <circle cx="512" cy="512" r="446"/>
+    </clipPath>
+    <radialGradient id="discBg4" cx="50%" cy="40%" r="65%">
+      <stop offset="0%" stop-color="#35227c"/>
+      <stop offset="55%" stop-color="#140e38"/>
+      <stop offset="100%" stop-color="#070517"/>
+    </radialGradient>
+    <linearGradient id="ring4" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3de8ff"/>
+      <stop offset="52%" stop-color="#8b5cff"/>
+      <stop offset="100%" stop-color="#ff4fd8"/>
+    </linearGradient>
+    <linearGradient id="sun4" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffe76b"/>
+      <stop offset="55%" stop-color="#ff7a3d"/>
+      <stop offset="100%" stop-color="#ff3d9a"/>
+    </linearGradient>
+    <linearGradient id="pad4" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2c246e"/>
+      <stop offset="100%" stop-color="#120e36"/>
+    </linearGradient>
+    <linearGradient id="gold4" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff8bf"/>
+      <stop offset="50%" stop-color="#ffc23d"/>
+      <stop offset="100%" stop-color="#ff7738"/>
+    </linearGradient>
+    <filter id="shadow4" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#04020e" flood-opacity="0.78"/>
+    </filter>
+    <filter id="glow4" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="8" result="b"/>
+      <feMerge>
+        <feMergeNode in="b"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Subtle outer aura -->
+  <circle cx="512" cy="512" r="450" fill="none" stroke="url(#ring4)" stroke-width="14" opacity="0.32" filter="url(#glow4)"/>
+
+  <!-- Main Circular Coin -->
+  <circle cx="512" cy="512" r="446" fill="url(#discBg4)"/>
+
+  <g clip-path="url(#discClip4)">
+    <!-- Retro Synthwave Sun behind gamepad -->
+    <circle cx="512" cy="442" r="245" fill="url(#sun4)" opacity="0.88"/>
+    <!-- Synthwave slice bars -->
+    <g fill="#120d34">
+      <rect x="240" y="458" width="544" height="12"/>
+      <rect x="240" y="494" width="544" height="16"/>
+      <rect x="240" y="534" width="544" height="22"/>
+      <rect x="240" y="582" width="544" height="28"/>
+    </g>
+
+    <!-- Bottom Neon Perspective Grid -->
+    <g stroke="#3de8ff" stroke-opacity="0.28" stroke-width="3">
+      <line x1="40" y1="676" x2="984" y2="676"/>
+      <line x1="40" y1="734" x2="984" y2="734"/>
+      <line x1="40" y1="806" x2="984" y2="806"/>
+      <line x1="512" y1="640" x2="512" y2="960"/>
+      <line x1="420" y1="640" x2="220" y2="960"/>
+      <line x1="604" y1="640" x2="804" y2="960"/>
+      <line x1="330" y1="640" x2="-40" y2="960"/>
+      <line x1="694" y1="640" x2="1064" y2="960"/>
+    </g>
+
+    <!-- Top glass sheen -->
+    <ellipse cx="512" cy="180" rx="360" ry="150" fill="#ffffff" opacity="0.06"/>
+  </g>
+
+  <!-- Inner coin rim -->
+  <circle cx="512" cy="512" r="404" fill="none" stroke="#ffffff" stroke-opacity="0.14" stroke-width="3"/>
+
+  <!-- Outer Neon Coin Bezel -->
+  <circle cx="512" cy="512" r="442" fill="none" stroke="url(#ring4)" stroke-width="20"/>
+  <circle cx="512" cy="512" r="432" fill="none" stroke="#ffffff" stroke-opacity="0.28" stroke-width="3"/>
+
+  <!-- Crowned Arcade Controller -->
+  <g filter="url(#shadow4)">
+    <!-- Floating Golden Crown -->
+    <g transform="translate(512, 266)">
+      <path d="M-112 46 L-136 -42 L-58 8 L0 -68 L58 8 L136 -42 L112 46 Z"
+            fill="url(#gold4)" stroke="#fff7cf" stroke-width="6" stroke-linejoin="round"/>
+      <rect x="-112" y="52" width="224" height="24" rx="12" fill="url(#gold4)"/>
+      <circle cx="-136" cy="-50" r="13" fill="#3de8ff"/>
+      <circle cx="0" cy="-78" r="16" fill="#ff4fd8"/>
+      <circle cx="136" cy="-50" r="13" fill="#3de8ff"/>
+    </g>
+
+    <!-- Sleek Gamepad Body -->
+    <path d="M352 406
+             H672
+             C742 406 792 454 806 522
+             L826 626
+             C838 692 792 746 730 746
+             C690 746 660 722 636 686
+             L610 644
+             H414
+             L388 686
+             C364 722 334 746 294 746
+             C232 746 186 692 198 626
+             L218 522
+             C232 454 282 406 352 406 Z"
+          fill="url(#pad4)" stroke="url(#ring4)" stroke-width="15" stroke-linejoin="round"/>
+
+    <!-- Specular rim on top edge of controller -->
+    <path d="M356 422 H668 C724 422 764 460 778 516"
+          fill="none" stroke="#ffffff" stroke-opacity="0.28" stroke-width="6" stroke-linecap="round"/>
+
+    <!-- Left D-Pad -->
+    <g transform="translate(342, 526)" filter="url(#glow4)">
+      <rect x="-60" y="-21" width="120" height="42" rx="14" fill="#3de8ff"/>
+      <rect x="-21" y="-60" width="42" height="120" rx="14" fill="#3de8ff"/>
+      <circle cx="0" cy="0" r="13" fill="#120e36"/>
+    </g>
+
+    <!-- Right 4 Arcade Buttons -->
+    <g transform="translate(682, 526)" filter="url(#glow4)">
+      <circle cx="0" cy="-46" r="23" fill="#ffc23d"/>
+      <circle cx="46" cy="0" r="23" fill="#ff4fd8"/>
+      <circle cx="0" cy="46" r="23" fill="#3dff9a"/>
+      <circle cx="-46" cy="0" r="23" fill="#3de8ff"/>
+    </g>
+
+    <!-- Center Lightning Arena Emblem -->
+    <rect x="466" y="492" width="92" height="54" rx="27" fill="#0b0824" stroke="#9d92ff" stroke-width="4"/>
+    <path d="M518 501 L494 522 H514 L506 539 L530 518 H510 Z" fill="#ffc23d"/>
+  </g>
+</svg>

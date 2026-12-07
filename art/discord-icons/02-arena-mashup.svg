@@ -1,0 +1,155 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <clipPath id="discClip2">
+      <circle cx="512" cy="512" r="446"/>
+    </clipPath>
+    <radialGradient id="discBg2" cx="50%" cy="42%" r="64%">
+      <stop offset="0%" stop-color="#2c2070"/>
+      <stop offset="56%" stop-color="#130e36"/>
+      <stop offset="100%" stop-color="#070517"/>
+    </radialGradient>
+    <linearGradient id="ring2" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3de8ff"/>
+      <stop offset="50%" stop-color="#875cff"/>
+      <stop offset="100%" stop-color="#ff4fd8"/>
+    </linearGradient>
+    <linearGradient id="gold2" x1="10%" y1="0%" x2="90%" y2="100%">
+      <stop offset="0%" stop-color="#fff6b0"/>
+      <stop offset="50%" stop-color="#ffc23d"/>
+      <stop offset="100%" stop-color="#ff7738"/>
+    </linearGradient>
+    <linearGradient id="shield2" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#2a216b"/>
+      <stop offset="100%" stop-color="#0f0b2e"/>
+    </linearGradient>
+    <linearGradient id="bolt2" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#848bad"/>
+      <stop offset="50%" stop-color="#f2f4ff"/>
+      <stop offset="100%" stop-color="#7c83a6"/>
+    </linearGradient>
+    <radialGradient id="qTL" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#3de8ff" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#3de8ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="qTR" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffc23d" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#ffc23d" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="qBL" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ff4fd8" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#ff4fd8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="qBR" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#3dff9a" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#3dff9a" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="shadow2" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#04020e" flood-opacity="0.7"/>
+    </filter>
+    <filter id="glow2" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="8" result="b"/>
+      <feMerge>
+        <feMergeNode in="b"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Outer neon glow halo -->
+  <circle cx="512" cy="512" r="450" fill="none" stroke="url(#ring2)" stroke-width="14" opacity="0.32" filter="url(#glow2)"/>
+
+  <!-- Circular Medallion Base -->
+  <circle cx="512" cy="512" r="446" fill="url(#discBg2)"/>
+
+  <g clip-path="url(#discClip2)">
+    <!-- Subtle quadrant glows matching the 4 surrounding mini-game emblems -->
+    <circle cx="240" cy="260" r="240" fill="url(#qTL)"/>
+    <circle cx="784" cy="260" r="240" fill="url(#qTR)"/>
+    <circle cx="240" cy="764" r="240" fill="url(#qBL)"/>
+    <circle cx="784" cy="764" r="240" fill="url(#qBR)"/>
+
+    <!-- Orbital track connecting the 4 mini-games -->
+    <circle cx="512" cy="512" r="298" fill="none" stroke="#9d92ff" stroke-opacity="0.22" stroke-width="6"/>
+    <circle cx="512" cy="512" r="298" fill="none" stroke="url(#ring2)" stroke-opacity="0.45" stroke-width="2.5" stroke-dasharray="28 22"/>
+
+    <!-- Top gloss -->
+    <ellipse cx="512" cy="180" rx="360" ry="150" fill="#ffffff" opacity="0.05"/>
+  </g>
+
+  <!-- Outer Bevel Rim -->
+  <circle cx="512" cy="512" r="442" fill="none" stroke="url(#ring2)" stroke-width="18"/>
+  <circle cx="512" cy="512" r="432" fill="none" stroke="#ffffff" stroke-opacity="0.25" stroke-width="3"/>
+
+  <!-- 4 Mini-Game Medallions cleanly arranged on the orbital ring -->
+  <!-- Top-Left: Cyber Liquid Tube -->
+  <g transform="translate(274, 294)" filter="url(#shadow2)">
+    <circle cx="0" cy="0" r="82" fill="#130f38" stroke="#3de8ff" stroke-width="7"/>
+    <g transform="rotate(-14)">
+      <path d="M-22 -44 H22 V20 A22 22 0 0 1 -22 20 Z" fill="#070517" stroke="#6af0ff" stroke-width="5"/>
+      <path d="M-17 0 H17 V20 A17 17 0 0 1 -17 20 Z" fill="#ff4fd8"/>
+      <rect x="-17" y="-18" width="34" height="18" fill="#ffc23d"/>
+      <rect x="-28" y="-48" width="56" height="9" rx="4.5" fill="#9df5ff"/>
+    </g>
+  </g>
+
+  <!-- Top-Right: Nut Sort -->
+  <g transform="translate(750, 294)" filter="url(#shadow2)">
+    <circle cx="0" cy="0" r="82" fill="#130f38" stroke="#ffc23d" stroke-width="7"/>
+    <g transform="rotate(14)">
+      <rect x="-9" y="-48" width="18" height="86" rx="6" fill="url(#bolt2)"/>
+      <rect x="-34" y="30" width="68" height="13" rx="6.5" fill="#6a62ad"/>
+      <rect x="-30" y="9" width="60" height="18" rx="5" fill="#ff4fd8" stroke="#0d0a24" stroke-width="2.5"/>
+      <rect x="-30" y="-11" width="60" height="18" rx="5" fill="#ffc23d" stroke="#0d0a24" stroke-width="2.5"/>
+      <rect x="-30" y="-31" width="60" height="18" rx="5" fill="#3de8ff" stroke="#0d0a24" stroke-width="2.5"/>
+    </g>
+  </g>
+
+  <!-- Bottom-Left: Rat Smash -->
+  <g transform="translate(274, 730)" filter="url(#shadow2)">
+    <circle cx="0" cy="0" r="82" fill="#130f38" stroke="#ff4fd8" stroke-width="7"/>
+    <ellipse cx="0" cy="34" rx="44" ry="12" fill="#070517" stroke="#3de8ff" stroke-width="4.5"/>
+    <circle cx="-21" cy="-16" r="14" fill="#a898e6"/>
+    <circle cx="21" cy="-16" r="14" fill="#a898e6"/>
+    <circle cx="-21" cy="-16" r="7" fill="#ff4fd8"/>
+    <circle cx="21" cy="-16" r="7" fill="#ff4fd8"/>
+    <rect x="-29" y="-20" width="58" height="54" rx="27" fill="#a898e6"/>
+    <circle cx="-11" cy="1" r="6.5" fill="#ffffff"/>
+    <circle cx="11" cy="1" r="6.5" fill="#ffffff"/>
+    <circle cx="-11" cy="2" r="3.2" fill="#0d0a24"/>
+    <circle cx="11" cy="2" r="3.2" fill="#0d0a24"/>
+    <ellipse cx="0" cy="14" rx="6.5" ry="4.5" fill="#ff4fd8"/>
+  </g>
+
+  <!-- Bottom-Right: Jigsaw -->
+  <g transform="translate(750, 730)" filter="url(#shadow2)">
+    <circle cx="0" cy="0" r="82" fill="#130f38" stroke="#3dff9a" stroke-width="7"/>
+    <g transform="rotate(-10)">
+      <path d="M-32 -32 H-10 A11 11 0 1 1 10 -32 H32 V-10 A11 11 0 1 0 32 10 V32 H10 A11 11 0 1 0 -10 32 H-32 V10 A11 11 0 1 1 -32 -10 Z"
+            fill="#3de8ff" stroke="#3dff9a" stroke-width="4.5" stroke-linejoin="round"/>
+    </g>
+  </g>
+
+  <!-- Center Arena Crest Shield -->
+  <g filter="url(#shadow2)">
+    <path d="M512 246 L686 310 V492 C686 624 602 722 512 764 C422 722 338 624 338 492 V310 Z"
+          fill="url(#shield2)" stroke="url(#ring2)" stroke-width="14" stroke-linejoin="round"/>
+    <path d="M512 270 L662 325 V490 C662 604 590 692 512 730 C434 692 362 604 362 490 V325 Z"
+          fill="none" stroke="#ffffff" stroke-opacity="0.18" stroke-width="3.5" stroke-linejoin="round"/>
+
+    <!-- Golden Trophy inside Shield -->
+    <g transform="translate(512, 496)">
+      <path d="M-86 -98 H-120 C-132 -98 -138 -92 -138 -80 V-66 C-138 -36 -114 -14 -82 -12 M86 -98 H120 C132 -98 138 -92 138 -80 V-66 C138 -36 114 -14 82 -12"
+            fill="none" stroke="url(#gold2)" stroke-width="18" stroke-linecap="round"/>
+      <path d="M-88 -124 H88 V-50 C88 0 48 40 0 40 C-48 40 -88 0 -88 -50 Z" fill="url(#gold2)"/>
+      <rect x="-98" y="-136" width="196" height="22" rx="11" fill="#fff6bd"/>
+      <rect x="-20" y="34" width="40" height="54" rx="8" fill="#ffc23d"/>
+      <rect x="-72" y="84" width="144" height="32" rx="14" fill="url(#ring2)"/>
+      <path d="M0 -92 L15 -60 L50 -55 L25 -30 L31 4 L0 -12 L-31 4 L-25 -30 L-50 -55 L-15 -60 Z" fill="#130e36"/>
+    </g>
+  </g>
+
+  <!-- Top Accent: Neon Runner Speed Bolt / Crown Spark at 12 o'clock -->
+  <g transform="translate(512, 166)" filter="url(#glow2)">
+    <polygon points="0,-42 26,-8 10,-8 18,34 -26,-2 -8,-2" fill="#3de8ff" stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/>
+  </g>
+</svg>
