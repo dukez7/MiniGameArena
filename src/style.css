@@ -84,7 +84,6 @@ ol { margin: 0; padding: 0; list-style: none; }
 .panel h2 { font-size: 18px; }
 .label { display: block; font-size: 12px; color: var(--muted); }
 .hint, .muted { color: var(--muted); font-size: 14px; margin: 0; }
-.err { color: var(--danger); min-height: 1.4em; margin: 0; font-size: 14px; }
 .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 
 .toast {

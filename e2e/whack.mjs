@@ -43,9 +43,9 @@ await withTournament(process.env.E2E_PORT ?? '3462', async ({ host, bob, cat }) 
   await host.click('#btnLeaveFinal');
   await host.click('#confirmLeave button[value=leave]');
   await bob.waitForSelector('#home:not([hidden])');
-  assert.match(await bob.textContent('#homeErr'), /Chủ phòng đã rời đi/);
+  assert.match(await bob.textContent('#noticeBody'), /Chủ phòng đã rời đi/);
   await bob.goto(`${new URL(bob.url()).origin}/?room=${code}`);
-  await bob.waitForFunction((c) => document.getElementById('homeErr').textContent === `Phòng ${c} không tồn tại hoặc đã đóng.`, code);
+  await bob.waitForFunction((c) => document.getElementById('noticeBody').textContent === `Phòng ${c} không tồn tại hoặc đã đóng.`, code);
   assert.equal(await bob.inputValue('#codeInput'), '', 'the dead code is cleared');
 }, rounds);
 console.log('e2e whack: PASS');

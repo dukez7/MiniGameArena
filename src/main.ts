@@ -15,7 +15,6 @@ const el = {
   btnCreate: $<HTMLButtonElement>('btnCreate'),
   joinForm: $<HTMLFormElement>('joinForm'),
   codeInput: $<HTMLInputElement>('codeInput'),
-  homeErr: $('homeErr'),
   lobby: $('lobby'),
   roomCode: $<HTMLButtonElement>('roomCode'),
   photoInput: $<HTMLInputElement>('photoInput'),
@@ -80,9 +79,22 @@ let toastTimer = 0;
 type Shown = { key: string | undefined; p?: Params } | null;
 let toastMsg: Shown = null;
 let homeMsg: Shown = null;
+/** Home screen errors are a popup (a red line under the buttons was easy to miss); no key closes it. */
+const noticeDlg = document.getElementById('notice') as HTMLDialogElement;
+noticeDlg.addEventListener('close', () => (homeMsg = null)); // dismissed: a language switch must not reopen it
 function homeErr(key: string | undefined, p?: Params): void {
   homeMsg = key ? { key, p } : null;
-  el.homeErr.textContent = key ? tr(key, p) : '';
+  if (!key) {
+    if (noticeDlg.open) noticeDlg.close();
+    return;
+  }
+  const busy = key === 'err.inProgress';
+  const title = $('noticeTitle');
+  title.hidden = !busy;
+  title.textContent = busy ? t('busy.title') : '';
+  // In Discord the room belongs to the voice channel, so say that and how to get in later.
+  $('noticeBody').textContent = busy && inDiscord ? t('busy.body') : tr(key, p);
+  if (!noticeDlg.open) noticeDlg.showModal();
 }
 function toast(key: string | undefined, p?: Params): void {
   toastMsg = { key, p };
@@ -832,7 +844,8 @@ const params = new URLSearchParams(location.search);
 el.codeInput.value = (params.get('room') ?? '').replace(/\D/g, '').slice(0, 6);
 // A reload mid-tournament rejoins the same seat.
 const lastRoom = sessionStorage.getItem('arena.room');
-if (lastRoom && store.name) room.join(store.playerId, store.secret, store.name, lastRoom).catch(() => sessionStorage.removeItem('arena.room'));
+// Discord: the launch's instance finds the room (and the seat), and a code saved by another launch would only fail.
+if (lastRoom && store.name && !inDiscord) room.join(store.playerId, store.secret, store.name, lastRoom).catch(() => sessionStorage.removeItem('arena.room'));
 // An invite link to a room that has closed (or never existed) says so at once, before anyone types a name.
 const linked = el.codeInput.value;
 if (linked.length === 6) {
@@ -887,9 +900,9 @@ if (inDiscord) {
     discord = d;
     label('home.join');
     el.btnCreate.disabled = false;
-    if (!d.name || room.room) return;
-    // Enter once with the Discord name; after an error or a leave the player presses the button.
-    el.nameInput.value = d.name;
+    if (d.name) el.nameInput.value = d.name;
+    // Enter once (this also takes a reloaded player back to their seat); after an error or a leave they press the button.
+    if (room.room || el.nameInput.value.trim().length < 2) return;
     el.btnCreate.click();
   });
 }

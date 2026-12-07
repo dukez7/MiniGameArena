@@ -25,7 +25,6 @@
         <input class="input code" id="codeInput" inputmode="numeric" maxlength="6" placeholder="∗ ∗ ∗ ∗ ∗ ∗" aria-label="Mã phòng 6 số" data-i18n-aria="home.codeAria" />
         <button class="btn" type="submit" data-i18n="home.join">Vào phòng</button>
       </form>
-      <p class="err" id="homeErr" role="alert"></p>
     </div>
   </section>
 
@@ -97,6 +96,16 @@
   <dialog class="picker" id="gamePicker" aria-labelledby="pickerTitle">
     <header><h2 id="pickerTitle"></h2><button class="x" type="button" data-close aria-label="Đóng" data-i18n-aria="close">✕</button></header>
     <div class="cards" id="pickerCards"></div>
+  </dialog>
+
+  <dialog class="confirm" id="notice" aria-labelledby="noticeTitle">
+    <form method="dialog">
+      <h2 id="noticeTitle"></h2>
+      <p id="noticeBody"></p>
+      <div class="confirm-actions">
+        <button class="btn primary" value="ok" autofocus data-i18n="notice.ok">Đã hiểu</button>
+      </div>
+    </form>
   </dialog>
 
   <dialog class="confirm" id="confirmLeave" aria-labelledby="confirmLeaveTitle">
