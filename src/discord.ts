@@ -10,7 +10,8 @@ export interface DiscordLaunch {
 }
 
 export function discordName(user: { global_name?: string | null; username: string }): string | null {
-  const name = (user.global_name || user.username).trim().slice(0, 16).trim();
+  // 16 UTF-16 units is the server's limit; drop an emoji the cut split in half.
+  const name = (user.global_name || user.username).trim().slice(0, 16).replace(/[\uD800-\uDBFF]$/, '').trim();
   return name.length >= 2 ? name : null;
 }
 

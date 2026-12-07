@@ -30,13 +30,27 @@ export async function exchangeCode(code: unknown, env: DiscordEnv, fetchFn: type
 export function registerDiscord(
   app: FastifyInstance,
   env: DiscordEnv = { id: process.env.DISCORD_CLIENT_ID, secret: process.env.DISCORD_CLIENT_SECRET },
+  perMinute = 30,
 ): void {
+  // One cap for the whole server: players all arrive through Discord's proxy, so per-IP limits mean nothing,
+  // and a flood must not get this host (which also runs a Discord bot) rate-limited by Discord.
+  let windowStart = 0;
+  let used = 0;
+  const allow = () => {
+    const now = Date.now();
+    if (now - windowStart >= 60_000) {
+      windowStart = now;
+      used = 0;
+    }
+    return ++used <= perMinute;
+  };
   app.get('/api/discord/config', async (_req, reply) =>
     env.id ? { clientId: env.id, oauth: Boolean(env.secret) } : reply.code(404).send({ error: 'err.discord' }),
   );
   app.post('/api/discord/token', async (req, reply) => {
     const code = (req.body as { code?: unknown } | null)?.code;
     if (!validCode(code)) return reply.code(400).send({ error: 'err.discord' });
+    if (!allow()) return reply.code(429).send({ error: 'err.discord' }); // the player types a name instead
     const token = await exchangeCode(code, env);
     return token ? { access_token: token } : reply.code(502).send({ error: 'err.discord' });
   });

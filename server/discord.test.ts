@@ -52,6 +52,19 @@ describe('routes', () => {
     expect((await app(env).inject('/api/discord/config')).json()).toEqual({ clientId: 'cid', oauth: true });
   });
 
+  it('token calls to Discord are capped per minute, then answer 429', async () => {
+    vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => ({ access_token: 'tok' }) }));
+    const a = Fastify();
+    registerDiscord(a, env, 2);
+    const post = () => a.inject({ method: 'POST', url: '/api/discord/token', payload: { code: 'abc' } });
+    expect((await post()).statusCode).toBe(200);
+    expect((await post()).statusCode).toBe(200);
+    const res = await post();
+    expect(res.statusCode).toBe(429);
+    expect(res.json()).toEqual({ error: 'err.discord' });
+    vi.unstubAllGlobals();
+  });
+
   it('token refuses a bad code with 400', async () => {
     const res = await app(env).inject({ method: 'POST', url: '/api/discord/token', payload: { code: 5 } });
     expect(res.statusCode).toBe(400);
