@@ -689,3 +689,24 @@ describe('top N is decided in the last round', () => {
     });
   }
 });
+
+describe('prizes above the player count', () => {
+  for (const finalists of [3, 5]) {
+    it(`2 players, ${finalists} prizes: round 2 plays out after round 1`, () => {
+      const { ps, host } = room(['A1', 'B2'], [easy('liquid'), easy('nut')]);
+      host.send({ t: 'setFinalists', n: finalists });
+      host.send({ t: 'start' });
+      const v = host.view();
+      at(v, 30_000);
+      ps[0].send({ t: 'finish', moves: solution(v) });
+      at(v, 41_000); // B2 times out
+      expect(host.view().state).toBe('result');
+      vi.advanceTimersByTime(LIMITS.resultMs + 100);
+      expect(host.view().state).toBe('countdown');
+      vi.advanceTimersByTime(LIMITS.countdownMs + 2_000);
+      const r = host.view();
+      expect(r.state).toBe('playing');
+      expect(r.players.filter((p) => p.out === null)).toHaveLength(2);
+    });
+  }
+});
