@@ -1,4 +1,6 @@
-// Neon Sumo sounds: a tiny WebAudio synth, no files.
+/** Neon Sumo sounds: a tiny WebAudio synth, plus a CC0 file for the bomb blast; follows the arena's mute toggle (same origin). */
+import { clip, preload } from '../shared/clip.ts';
+
 class Sfx {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
@@ -6,7 +8,7 @@ class Sfx {
   muted = localStorage.getItem('sumo.muted') === '1';
 
   private ensure(): AudioContext | null {
-    if (this.muted) return null;
+    if (this.muted || localStorage.getItem('arena.muted') === '1') return null;
     if (!this.ctx) {
       this.ctx = new AudioContext();
       this.master = this.ctx.createGain();
@@ -15,6 +17,7 @@ class Sfx {
       this.noise = this.ctx.createBuffer(1, this.ctx.sampleRate * 0.5, this.ctx.sampleRate);
       const d = this.noise.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      preload(this.ctx, ['boom-big']);
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
     return this.ctx;
@@ -85,7 +88,34 @@ class Sfx {
     this.tone(160, 0.14, 'sine', 0.35, 0, 70);
   }
 
+  /** A resting bomb's fuse: a soft blip, higher and sharper in its last moments. */
+  tick(hot: boolean): void {
+    this.tone(hot ? 1320 : 880, hot ? 0.05 : 0.07, 'square', hot ? 0.1 : 0.06);
+  }
+
+  kick(): void {
+    this.tone(240, 0.1, 'triangle', 0.4, 0, 110);
+    this.hiss(0.06, 0.25, 2400, 3);
+  }
+
+  /** This player knocked someone off. */
+  ko(): void {
+    this.tone(988, 0.12, 'square', 0.12);
+    this.tone(1319, 0.28, 'square', 0.12, 0.09);
+  }
+
+  /** This player fell. */
+  out(): void {
+    [392, 330, 262].forEach((f, i) => this.tone(f, 0.3, 'triangle', 0.2, i * 0.16));
+    this.tone(131, 0.7, 'sine', 0.3, 0.45);
+  }
+
   boom(): void {
+    const ctx = this.ensure();
+    if (ctx && this.master && clip(ctx, this.master, 'boom-big', 0.9)) {
+      this.tone(70, 0.6, 'sine', 0.6, 0, 30);
+      return;
+    }
     this.tone(90, 0.7, 'sine', 0.8, 0, 30);
     this.tone(300, 0.4, 'square', 0.12, 0, 40);
     this.hiss(0.6, 0.7, 200, 0.6);

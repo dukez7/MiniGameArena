@@ -35,6 +35,8 @@ let prev: Snap | null = null;
 /** Effects wait for the drawn time to reach their tick. */
 let queue: { tick: number; run: () => void }[] = [];
 const pairHit = new Map<string, number>();
+/** Each resting bomb's speed per tick at the last snapshot, to hear a kick. */
+const bombSpeed = new Map<number, number>();
 let fellAtMs = -1;
 let kos = 0;
 let sentDir = IDLE;
@@ -110,13 +112,17 @@ function events(a: Snap, b: Snap): void {
         tick: b.tick,
         run: () => {
           stage.fall(i, v, b.r, by);
-          sfx.fall();
+          if (i === me) sfx.out();
+          else sfx.fall();
           if (i === me) {
             fellAtMs = b.tick * TICK_MS;
             relabel();
             syncControls();
           }
-          if (by === me && me >= 0) ui.ko.textContent = String(++kos);
+          if (by === me && me >= 0) {
+            ui.ko.textContent = String(++kos);
+            sfx.ko();
+          }
         },
       });
     }
@@ -144,6 +150,13 @@ function events(a: Snap, b: Snap): void {
   for (const [id, o] of bombsOf(a)) {
     const now = kb.get(id);
     if (now && o.t > BOMB_FUSE && now.t <= BOMB_FUSE) queue.push({ tick: b.tick, run: () => { stage.land(now.x, now.y); sfx.land(); } });
+    if (now && now.t <= BOMB_FUSE && o.t <= BOMB_FUSE) {
+      const every = now.t <= 21 ? 5 : 15;
+      if (Math.floor(o.t / every) !== Math.floor(now.t / every)) queue.push({ tick: b.tick, run: () => sfx.tick(now.t <= 21) });
+      const speed = Math.hypot(now.x - o.x, now.y - o.y) / dt;
+      if (now.kicker !== o.kicker || (speed > 0.6 && (bombSpeed.get(id) ?? 0) < 0.3)) queue.push({ tick: b.tick, run: () => sfx.kick() });
+      bombSpeed.set(id, speed);
+    }
     // Gone with its fuse spent: it blew up (otherwise it slid off the floor).
     if (now || o.t > dt + 2) continue;
     queue.push({
@@ -232,6 +245,7 @@ function load(): void {
   prev = null;
   queue = [];
   pairHit.clear();
+  bombSpeed.clear();
   [fellAtMs, kos, started, locked, sentDir, stickDir] = [-1, 0, false, false, IDLE, IDLE];
   ui.ko.textContent = '0';
   ui.gate.hidden = false;
@@ -286,6 +300,9 @@ ui.dash.addEventListener('pointerdown', (e) => {
   sendInput(true);
 });
 const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+// Browsers start audio only after a gesture: keyboard players and spectators may never touch the floor.
+addEventListener('pointerdown', () => sfx.unlock(), true);
+addEventListener('keydown', () => sfx.unlock(), true);
 window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyM') return toggleSound();
   if (e.code === 'Space') {
