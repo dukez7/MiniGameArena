@@ -182,14 +182,13 @@ const whackGuide = (goal: number, bombs: boolean) => `<div class="cd-guide">
   ${bombs ? `<div class="cd-key"><span><kbd>${t('guide.bomb')}</kbd></span><b>${t('guide.avoid')}</b><em>${t('guide.bombHint')}</em></div>` : ''}
   <p>${t('guide.goal', { n: goal })}</p>
 </div>`;
-/** Controls shown on Neon Sumo's countdown screen. */
-const sumoGuide = (bombs: boolean) => `<div class="cd-guide">
+/** Controls shown on Neon Bumpers' countdown screen. */
+const sumoGuide = () => `<div class="cd-guide">
   <div class="cd-key"><span><kbd>WASD</kbd><kbd>←↑→↓</kbd><kbd>${t('guide.drag')}</kbd></span><b>${t('guide.move')}</b><em>${t('guide.moveHint')}</em></div>
   <div class="cd-key"><span><kbd>Space</kbd><kbd>${t('sumo.dash')}</kbd></span><b>${t('guide.dash')}</b><em>${t('guide.dashHint')}</em></div>
-  ${bombs ? `<div class="cd-key"><span><kbd>${t('guide.bomb')}</kbd></span><b>${t('guide.avoid')}</b><em>${t('guide.sumoBombHint')}</em></div>` : ''}
   <p>${t('sumo.rule')}</p>
 </div>`;
-/** Neon Sumo: the server runs one match for the whole room; everyone in the room watches it live. */
+/** Neon Bumpers: the server runs one match for the whole room; everyone in the room watches it live. */
 const isFight = (r: RoomView) => r.round >= 0 && GAMES[r.rounds[r.round].game].kind === 'fight';
 /** Timed round (Neon Runner, Rat Smash): the server replays an input log live instead of a move list. */
 const isTimed = (r: RoomView) => r.round >= 0 && GAMES[r.rounds[r.round].game].kind === 'survival';
@@ -392,7 +391,7 @@ picker.addEventListener('click', (e) => {
     if (!fresh) {
       const s = rs[pickFor];
       if (!s || s.game === g) return;
-      // Keep the host's time unless the round moves into or out of Jigsaw's or Sumo's own length.
+      // Keep the host's time unless the round moves into or out of Jigsaw's or Neon Bumpers' own length.
       if (s.game === 'jigsaw' || g === 'jigsaw' || s.game === 'sumo' || g === 'sumo') s.limitSec = limit({ ...s, game: g });
       s.game = g;
       return;
@@ -835,7 +834,7 @@ function tick(): void {
     el.countdown.innerHTML = count && spec
       ? count === 'go'
         ? `<small>${t('round', { n: r!.round + 1 })} · ${roundLabel(spec)}</small><span class="go">${t('go')}</span>`
-        : `<small>${t('round', { n: r!.round + 1 })} · ${roundLabel(spec)}</small><span>${count}</span>${spec.game === 'runner' ? runnerGuide(isSurvival(r!)) : spec.game === 'whack' ? whackGuide(r!.total, spec.diff === 'hard') : spec.game === 'sumo' ? sumoGuide(spec.diff === 'hard') : ''}`
+        : `<small>${t('round', { n: r!.round + 1 })} · ${roundLabel(spec)}</small><span>${count}</span>${spec.game === 'runner' ? runnerGuide(isSurvival(r!)) : spec.game === 'whack' ? whackGuide(r!.total, spec.diff === 'hard') : spec.game === 'sumo' ? sumoGuide() : ''}`
       : '';
   }
   quiet = false;

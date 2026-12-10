@@ -161,7 +161,7 @@ export const GAMES: { liquid: PuzzleDef; nut: PuzzleDef; runner: SurvivalDef; wh
   sumo: {
     kind: 'fight',
     id: 'sumo',
-    label: 'Neon Sumo',
+    label: 'Neon Bumpers',
     path: '/games/sumo/',
     createMatch: sumo.createMatch,
     step: (m, inputs) => sumo.step(m as sumo.Match, inputs),

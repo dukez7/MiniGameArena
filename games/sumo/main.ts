@@ -1,4 +1,4 @@
-// Neon Sumo, embed-only: the server runs the match; this page sends the stick and dash, and draws the snapshots
+// Neon Bumpers, embed-only: the server runs the match; this page sends the stick and dash, and draws the snapshots
 // it is relayed ~100 ms behind, interpolating between them.
 import { onHostMessage, sendToHost } from '../shared/embed.ts';
 import { followLang, t } from '../shared/i18n.ts';
@@ -49,16 +49,17 @@ const blob = (s: Snap, i: number): BlobView & { flags: number } => {
   return { x: s.b[i * 4] / 10, y: s.b[i * 4 + 1] / 10, vx: 0, vy: 0, dashing: (f & 2) !== 0, dead: (f & 1) !== 0, flags: f };
 };
 const count = (s: Snap) => s.b.length / 4;
-type BombAt = { x: number; y: number; t: number; kicker: number };
+type BombAt = { x: number; y: number; t: number; kicker: number; vac: boolean };
 const bombsOf = (s: Snap) => {
   const out = new Map<number, BombAt>();
-  for (let j = 0; j < s.k.length; j += 5) out.set(s.k[j], { x: s.k[j + 1] / 10, y: s.k[j + 2] / 10, t: s.k[j + 3], kicker: s.k[j + 4] - 1 });
+  for (let j = 0; j < s.k.length; j += 6) out.set(s.k[j], { x: s.k[j + 1] / 10, y: s.k[j + 2] / 10, t: s.k[j + 3], kicker: s.k[j + 4] - 1, vac: s.k[j + 5] === 1 });
   return out;
 };
-const bombView = ({ x, y, t, kicker }: BombAt): BombView => ({
+const bombView = ({ x, y, t, kicker, vac }: BombAt): BombView => ({
   x,
   y,
   kicker,
+  vac,
   lift: t > BOMB_FUSE ? Math.min(1, (t - BOMB_FUSE) / BOMB_FALL) : 0,
   fuse: t > BOMB_FUSE ? -1 : 1 - t / BOMB_FUSE,
   hot: t <= 21,
@@ -149,7 +150,7 @@ function events(a: Snap, b: Snap): void {
   const kb = bombsOf(b);
   for (const [id, o] of bombsOf(a)) {
     const now = kb.get(id);
-    if (now && o.t > BOMB_FUSE && now.t <= BOMB_FUSE) queue.push({ tick: b.tick, run: () => { stage.land(now.x, now.y); sfx.land(); } });
+    if (now && o.t > BOMB_FUSE && now.t <= BOMB_FUSE) queue.push({ tick: b.tick, run: () => { stage.land(now.x, now.y); sfx.land(); if (now.vac) sfx.suck(); } });
     if (now && now.t <= BOMB_FUSE && o.t <= BOMB_FUSE) {
       const every = now.t <= 21 ? 5 : 15;
       if (Math.floor(o.t / every) !== Math.floor(now.t / every)) queue.push({ tick: b.tick, run: () => sfx.tick(now.t <= 21) });
@@ -218,7 +219,7 @@ function sample(now: number): { blobs: BlobView[]; bombs: BombView[]; r: number;
   const ka = bombsOf(a);
   const bombs = [...bombsOf(b)].map(([id, q]) => {
     const p = ka.get(id) ?? q;
-    return bombView({ x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k, t: p.t + (q.t - p.t) * k, kicker: q.kicker });
+    return bombView({ x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k, t: p.t + (q.t - p.t) * k, kicker: q.kicker, vac: q.vac });
   });
   return { blobs, bombs, r: a.r + (b.r - a.r) * k, tick: a.tick + (b.tick - a.tick) * k };
 }

@@ -1,5 +1,5 @@
-// Neon Sumo drawing: starry backdrop, the shrinking floor, puff-animal blobs and their effects. Canvas 2D.
-import { BLAST_R, BLOB_R, BOMB_R, FLOOR_R } from './core/sim.ts';
+// Neon Bumpers drawing: starry backdrop, the shrinking floor, puff-animal blobs and their effects. Canvas 2D.
+import { BLAST_R, BLOB_R, BOMB_R, FLOOR_R, PULL_R } from './core/sim.ts';
 
 export const COLORS = ['#3de8ff', '#ff4fd8', '#ffc23d', '#7dff8a', '#a98bff', '#ff8a4f', '#4fa8ff', '#ff5d7a', '#c6ff4f', '#4fffe0', '#ffd9f4', '#ffe14f', '#b0ff9e', '#ff9ecb', '#9ee7ff', '#d4a8ff'];
 const DARK = '#120d33';
@@ -13,6 +13,7 @@ export interface BombView {
   fuse: number;
   hot: boolean;
   kicker: number;
+  vac: boolean;
 }
 
 /** What the page knows about one blob at the drawn instant. */
@@ -298,6 +299,45 @@ export class Stage {
     this.ring(x, y, '#b48bff', BOMB_R, BOMB_R * 2.4, 320, 3);
   }
 
+  /** A resting vacuum bomb's pull: a faint disc, rings closing in and six swirl streaks. */
+  private drawPull(now: number, b: BombView): void {
+    const g = this.g;
+    const { S } = this;
+    const [sx, sy] = this.P(b.x, b.y);
+    const phase = (now / 900) % 1;
+    g.fillStyle = 'rgba(61,255,200,0.06)';
+    g.beginPath();
+    g.arc(sx, sy, PULL_R * S, 0, Math.PI * 2);
+    g.fill();
+    g.setLineDash([3, 9]);
+    g.strokeStyle = 'rgba(61,255,200,.55)';
+    g.lineWidth = 2;
+    g.stroke();
+    g.setLineDash([]);
+    g.strokeStyle = '#3dffc8';
+    for (let k = 0; k < 3; k++) {
+      const t = (phase + k / 3) % 1;
+      g.globalAlpha = 0.15 + 0.5 * t;
+      g.beginPath();
+      g.arc(sx, sy, (PULL_R - (PULL_R - BLAST_R * 0.4) * t) * S, 0, Math.PI * 2);
+      g.stroke();
+    }
+    g.globalAlpha = 0.5;
+    g.lineWidth = 2.5;
+    g.lineCap = 'round';
+    for (let a = 0; a < 6; a++) {
+      g.beginPath();
+      for (let s = 0; s <= 1.001; s += 0.05) {
+        const r = (0.25 + 0.6 * s) * PULL_R * S;
+        const th = (a * Math.PI) / 3 + phase * Math.PI * 2 + s * 2.2;
+        if (s === 0) g.moveTo(sx + Math.cos(th) * r, sy + Math.sin(th) * r);
+        else g.lineTo(sx + Math.cos(th) * r, sy + Math.sin(th) * r);
+      }
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+  }
+
   private drawBlast(b: BombView): void {
     const g = this.g;
     const [sx, sy] = this.P(b.x, b.y);
@@ -327,12 +367,12 @@ export class Stage {
     g.beginPath();
     g.ellipse(sx, sy0 + R * 0.55, R * (1 - b.lift * 0.5), R * 0.4, 0, 0, Math.PI * 2);
     g.fill();
-    const core = b.hot ? '#ff4f6a' : '#b48bff';
+    const core = b.hot ? '#ff4f6a' : b.vac ? '#3dffc8' : '#b48bff';
     g.shadowColor = core;
     g.shadowBlur = b.hot ? 34 : 14;
     const body = g.createRadialGradient(sx - R * 0.35, sy - R * 0.4, R * 0.1, sx, sy, R);
-    body.addColorStop(0, '#5a4a9a');
-    body.addColorStop(1, '#16102e');
+    body.addColorStop(0, b.vac ? '#2a8a78' : '#5a4a9a');
+    body.addColorStop(1, b.vac ? '#06231f' : '#16102e');
     g.fillStyle = body;
     g.beginPath();
     g.arc(sx, sy, R, 0, Math.PI * 2);
@@ -341,14 +381,22 @@ export class Stage {
     g.strokeStyle = core;
     g.fillStyle = core;
     g.lineWidth = 2;
-    for (const k of [0.72, 0.48]) {
+    if (b.vac) {
+      const spin = -now / 100;
       g.beginPath();
-      g.arc(sx, sy, R * k, 0, Math.PI * 2);
+      g.moveTo(sx, sy);
+      for (let s = 0.04; s <= 1.001; s += 0.04) g.lineTo(sx + Math.cos(spin + s * 9) * R * 0.8 * s, sy + Math.sin(spin + s * 9) * R * 0.8 * s);
       g.stroke();
+    } else {
+      for (const k of [0.72, 0.48]) {
+        g.beginPath();
+        g.arc(sx, sy, R * k, 0, Math.PI * 2);
+        g.stroke();
+      }
+      g.beginPath();
+      g.arc(sx, sy, R * 0.22, 0, Math.PI * 2);
+      g.fill();
     }
-    g.beginPath();
-    g.arc(sx, sy, R * 0.22, 0, Math.PI * 2);
-    g.fill();
     g.strokeStyle = '#d9d2ff';
     g.beginPath();
     g.arc(sx, sy - R * 1.05, R * 0.3, Math.PI, 0);
@@ -367,6 +415,7 @@ export class Stage {
     g.beginPath();
     g.arc(sx, sy, R * 1.55, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * b.fuse);
     g.stroke();
+    if (b.vac) return;
     const wave = (now / 400) % 1;
     g.strokeStyle = core;
     g.lineWidth = 2;
@@ -411,6 +460,7 @@ export class Stage {
       g.translate(-(W / 2 + (wx - W / 2) * f), -(H / 2 + (wy - H / 2) * f));
     }
     this.drawFloor(now, r);
+    for (const b of bombs) if (b.vac && b.fuse >= 0) this.drawPull(now, b);
     for (const b of bombs) this.drawBlast(b);
     for (const b of bombs) if (b.lift === 0) this.drawBomb(now, b);
     blobs.forEach((b, i) => this.drawBlob(i, b, now));

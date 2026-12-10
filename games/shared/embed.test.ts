@@ -48,12 +48,12 @@ describe('arena:load image', () => {
 describe('fight messages', () => {
   const b = [100, -200, 3, 0, 50, 60, 7, 5];
   it('parses arena:state with a numeric snapshot and rejects junk', () => {
-    const k = [3, 10, -20, 45, 0];
+    const k = [3, 10, -20, 45, 0, 1];
     expect(parseHostMsg({ type: 'arena:state', s: { tick: 4, r: 99.5, b, k } })).toEqual({ type: 'arena:state', s: { tick: 4, r: 99.5, b, k } });
     expect(parseHostMsg({ type: 'arena:state', s: { tick: 4, r: 99.5, b } })).toEqual({ type: 'arena:state', s: { tick: 4, r: 99.5, b, k: [] } });
     expect(parseHostMsg({ type: 'arena:state', s: { tick: 4, r: 99.5, b, k: [1, 2, 3] } })).toBeNull();
-    expect(parseHostMsg({ type: 'arena:state', s: { tick: 4, r: 99.5, b, k: [1, 2, 3, 4, 'x'] } })).toBeNull();
-    expect(parseHostMsg({ type: 'arena:state', s: { tick: 4, r: 99.5, b, k: Array(33 * 5).fill(0) } })).toBeNull();
+    expect(parseHostMsg({ type: 'arena:state', s: { tick: 4, r: 99.5, b, k: [1, 2, 3, 4, 5, 'x'] } })).toBeNull();
+    expect(parseHostMsg({ type: 'arena:state', s: { tick: 4, r: 99.5, b, k: Array(33 * 6).fill(0) } })).toBeNull();
     expect(parseHostMsg({ type: 'arena:state', s: { tick: 4, r: 99.5, b: 'x' } })).toBeNull();
     expect(parseHostMsg({ type: 'arena:state', s: { tick: 4, r: 99.5, b: [1, 2, 'a', 4] } })).toBeNull();
     expect(parseHostMsg({ type: 'arena:state', s: { tick: 4, r: 99.5, b: Array(16 * 4 + 4).fill(0) } })).toBeNull();

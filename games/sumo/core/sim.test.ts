@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aliveCount, autopilot, BLAST_R, BOMB_FALL, BOMB_FUSE, createMatch, floorRadius, IDLE, snapshot, step, TICK_MS, type Input, type Match } from './sim.ts';
+import { aliveCount, autopilot, BLAST_R, BOMB_FALL, BOMB_FUSE, createMatch, floorRadius, IDLE, PULL_R, snapshot, step, TICK_MS, type Input, type Match } from './sim.ts';
 
 const ticks = (sec: number) => Math.round((sec * 1000) / TICK_MS);
 const idle = (n: number): Input[] => Array.from({ length: n }, () => ({ dir: IDLE, dash: false }));
@@ -135,29 +135,16 @@ describe('sumo sim', () => {
     expect(aliveCount(m)).toBeGreaterThanOrEqual(1);
   });
 
-  describe('sonic bombs (hard)', () => {
-    const drop = (m: Match, x: number, y: number, inTicks = 30) => {
-      const b = { id: 99 + m.bombs.length, x, y, vx: 0, vy: 0, boom: m.tick + inTicks, kicker: -1 };
+  describe('sonic bombs', () => {
+    const drop = (m: Match, x: number, y: number, inTicks = 30, vac = false) => {
+      const b = { id: 99 + m.bombs.length, x, y, vx: 0, vy: 0, boom: m.tick + inTicks, kicker: -1, vac };
       m.bombs.push(b);
       return b;
     };
 
-    it('never drops a bomb on easy or medium', () => {
-      for (const diff of ['easy', 'medium'] as const) {
-        const m = createMatch(diff, 5, 4, 60);
-        let seen = 0;
-        for (let t = 0; t < ticks(40); t++) {
-          step(m, idle(4));
-          seen += m.bombs.length;
-        }
-        expect(seen).toBe(0);
-        expect(snapshot(m).k).toEqual([]);
-      }
-    });
-
-    it('drops the first bomb at 8 s, then every 6 to 9 s, the same for the same seed, inside the floor', () => {
-      const spawns = (seed: number) => {
-        const m = createMatch('hard', seed, 4, 90);
+    it('drops the first bomb at 8 s, then every 6 to 9 s (hard: 5 s, then 4 to 6 s), the same for the same seed, inside the floor', () => {
+      const spawns = (seed: number, diff: 'easy' | 'medium' | 'hard' = 'medium') => {
+        const m = createMatch(diff, seed, 4, 90);
         const out: [number, number, number][] = [];
         const known = new Set<number>();
         for (let t = 0; t < ticks(40); t++) {
@@ -180,6 +167,14 @@ describe('sumo sim', () => {
       expect(a.length).toBeGreaterThanOrEqual(4);
       expect(spawns(77)).toEqual(a);
       expect(spawns(78)).not.toEqual(a);
+      expect(spawns(77, 'easy')[0][0]).toBe(ticks(8));
+      const h = spawns(77, 'hard');
+      expect(h[0][0]).toBe(ticks(5));
+      for (let i = 1; i < h.length; i++) {
+        expect(h[i][0] - h[i - 1][0]).toBeGreaterThanOrEqual(ticks(4));
+        expect(h[i][0] - h[i - 1][0]).toBeLessThanOrEqual(ticks(6));
+      }
+      expect(h.length).toBeGreaterThanOrEqual(6);
     });
 
     it('blasts blobs inside the radius outward, leaves the rest, then the bomb is gone', () => {
@@ -260,11 +255,59 @@ describe('sumo sim', () => {
       expect(speed(m, 0)).toBe(0);
     });
 
-    it('sends each bomb in the snapshot as id, x·10, y·10, ticks to boom, kicker+1', () => {
+    it('sends each bomb in the snapshot as id, x·10, y·10, ticks to boom, kicker+1, pulls', () => {
       const m = createMatch('medium', 1, 2, 60);
       const b = drop(m, 1.25, -2.5, 40);
       b.kicker = 1;
-      expect(snapshot(m).k).toEqual([b.id, 13, -25, 40, 2]);
+      const v = drop(m, 0, 0, 50, true);
+      expect(snapshot(m).k).toEqual([b.id, 13, -25, 40, 2, 0, v.id, 0, 0, 50, 0, 1]);
+    });
+
+    it('makes vacuum bombs on hard only, about half of them, the same for the same seed', () => {
+      const vacs = (diff: 'medium' | 'hard', seed: number) => {
+        const m = createMatch(diff, seed, 4, 90);
+        const out: boolean[] = [];
+        for (let t = 0; t < ticks(60); t++) {
+          step(m, idle(4));
+          for (const b of m.bombs) out[b.id] = b.vac;
+        }
+        return out;
+      };
+      expect(vacs('medium', 3).some(Boolean)).toBe(false);
+      const h = vacs('hard', 3);
+      expect(h.filter(Boolean).length).toBeGreaterThan(0);
+      expect(h.filter((v) => !v).length).toBeGreaterThan(0);
+      expect(vacs('hard', 3)).toEqual(h);
+    });
+
+    it('pulls a resting vacuum bomb: idle blobs slide in, walking out only holds, a dash breaks free, a falling one pulls nobody', () => {
+      const pulled = (inp: Input, fuse = BOMB_FUSE) => {
+        const m = createMatch('hard', 1, 2, 60);
+        place(m, 0, 30, 0);
+        place(m, 1, -90, 0);
+        drop(m, 0, 0, fuse, true);
+        for (let t = 0; t < fuse - 1; t++) step(m, [inp, { dir: IDLE, dash: false }]);
+        return m.blobs[0].x;
+      };
+      expect(pulled({ dir: IDLE, dash: false })).toBeLessThan(15);
+      const walk = pulled({ dir: 0, dash: false });
+      expect(walk).toBeGreaterThan(BLAST_R - 8);
+      expect(walk).toBeLessThan(PULL_R);
+      expect(pulled({ dir: 0, dash: true })).toBeGreaterThanOrEqual(PULL_R);
+      const m = createMatch('hard', 1, 2, 60);
+      place(m, 0, 30, 0);
+      place(m, 1, -90, 0);
+      drop(m, 0, 0, BOMB_FUSE + 20, true);
+      run(m, 15, () => idle(2));
+      expect(m.blobs[0].x).toBe(30);
+    });
+
+    it('dashes the autopilot out of a resting vacuum bomb', () => {
+      const m = createMatch('hard', 1, 2, 60);
+      place(m, 0, 40, 0);
+      place(m, 1, -40, 0);
+      drop(m, 0, 0, BOMB_FUSE - 5, true);
+      expect(autopilot(snapshot(m), 0)).toEqual({ dir: 0, dash: true });
     });
 
     it("steers the autopilot out of a resting bomb's blast", () => {

@@ -1,4 +1,4 @@
-// Neon Sumo: everyone on one shrinking disc, bump the others off. Runs on the server only, 30 Hz.
+// Neon Bumpers: everyone on one shrinking disc, bump the others off. Runs on the server only, 30 Hz.
 import type { DiffKey } from '../../liquid/core/types.ts';
 
 export const TICK_MS = 1000 / 30;
@@ -18,16 +18,16 @@ export const BLAST_R = 28;
 export const BOMB_R = 5;
 export const BOMB_FALL = 30;
 export const BOMB_FUSE = 60;
-const BOMB_FIRST = 240;
-const BOMB_GAP = 180;
-const BOMB_GAP_SPREAD = 91;
 const BOMB_SPOT = 0.7;
 const BOMB_FRICTION = 0.9;
+export const PULL_R = 50;
+// Just under hard's walking accel: walking out only holds ground, a dash breaks free.
+const PULL = 0.2;
 
-const TUNING: Record<DiffKey, { accel: number; friction: number; minR: number; minAt: number }> = {
-  easy: { accel: 0.25, friction: 0.88, minR: 30, minAt: 0.85 },
-  medium: { accel: 0.25, friction: 0.88, minR: 24, minAt: 0.85 },
-  hard: { accel: 0.22, friction: 0.91, minR: 18, minAt: 0.75 },
+const TUNING: Record<DiffKey, { accel: number; friction: number; minR: number; minAt: number; bombFirst: number; bombGap: number; bombSpread: number }> = {
+  easy: { accel: 0.25, friction: 0.88, minR: 30, minAt: 0.85, bombFirst: 240, bombGap: 180, bombSpread: 91 },
+  medium: { accel: 0.25, friction: 0.88, minR: 24, minAt: 0.85, bombFirst: 240, bombGap: 180, bombSpread: 91 },
+  hard: { accel: 0.22, friction: 0.91, minR: 18, minAt: 0.75, bombFirst: 150, bombGap: 120, bombSpread: 61 },
 };
 
 export interface Input { dir: number; dash: boolean }
@@ -39,14 +39,14 @@ export interface Blob {
   koBy: number;
   lastHit: number; lastHitTick: number;
 }
-/** A sonic bomb: falls for BOMB_FALL ticks (no contact), then rests on the floor until `boom`. */
-export interface Bomb { id: number; x: number; y: number; vx: number; vy: number; boom: number; kicker: number }
+/** A bomb: falls for BOMB_FALL ticks (no contact), then rests on the floor until `boom`; a `vac` bomb pulls blobs in while it rests. */
+export interface Bomb { id: number; x: number; y: number; vx: number; vy: number; boom: number; kicker: number; vac: boolean }
 export interface Match {
   tick: number; limitTicks: number; diff: DiffKey; r: number; blobs: Blob[];
   seed: number; bombs: Bomb[]; nextBomb: number; bombN: number;
 }
 /** Per blob: x·10, y·10, facing dir, flags (1 dead, 2 dashing, 4 dash cooling down; bits 3+: KO'd by blob n-1, 0 = nobody). */
-/** `k`, per bomb: id, x·10, y·10, ticks to boom, kicker+1. */
+/** `k`, per bomb: id, x·10, y·10, ticks to boom, kicker+1, 1 if it pulls. */
 export interface Snap { tick: number; r: number; b: number[]; k: number[] }
 
 function mulberry32(seed: number): () => number {
@@ -75,7 +75,7 @@ export function createMatch(diff: DiffKey, seed: number, n: number, limitSec: nu
     const y = Math.sin(a) * SPAWN_R;
     return { x, y, vx: 0, vy: 0, dir: toDir(-x, -y), dashCd: 0, dashT: 0, dead: false, deadTick: -1, ko: 0, koBy: -1, lastHit: -1, lastHitTick: -1 };
   });
-  return { tick: 0, limitTicks: Math.round((limitSec * 1000) / TICK_MS), diff, r: FLOOR_R, blobs, seed, bombs: [], nextBomb: diff === 'hard' ? BOMB_FIRST : Infinity, bombN: 0 };
+  return { tick: 0, limitTicks: Math.round((limitSec * 1000) / TICK_MS), diff, r: FLOOR_R, blobs, seed, bombs: [], nextBomb: TUNING[diff].bombFirst, bombN: 0 };
 }
 
 export function floorRadius(diff: DiffKey, tick: number, limitTicks: number): number {
@@ -89,6 +89,7 @@ export function step(m: Match, inputs: readonly Input[]): number[] {
   const { accel, friction } = TUNING[m.diff];
   m.tick++;
   const live = m.blobs.filter((b) => !b.dead);
+  pull(m, live);
   m.blobs.forEach((b, i) => {
     if (b.dead) return;
     const inp = inputs[i] ?? { dir: IDLE, dash: false };
@@ -168,8 +169,25 @@ function dropBomb(m: Match): void {
   const rnd = mulberry32(m.seed * 31 + m.bombN * 7919 + 1);
   const a = rnd() * Math.PI * 2;
   const d = Math.sqrt(rnd()) * m.r * BOMB_SPOT;
-  m.bombs.push({ id: m.bombN++, x: Math.cos(a) * d, y: Math.sin(a) * d, vx: 0, vy: 0, boom: m.tick + BOMB_FALL + BOMB_FUSE, kicker: -1 });
-  m.nextBomb = m.tick + BOMB_GAP + Math.floor(rnd() * BOMB_GAP_SPREAD);
+  const bomb: Bomb = { id: m.bombN++, x: Math.cos(a) * d, y: Math.sin(a) * d, vx: 0, vy: 0, boom: m.tick + BOMB_FALL + BOMB_FUSE, kicker: -1, vac: false };
+  m.bombs.push(bomb);
+  const { bombGap, bombSpread } = TUNING[m.diff];
+  m.nextBomb = m.tick + bombGap + Math.floor(rnd() * bombSpread);
+  bomb.vac = m.diff === 'hard' && rnd() < 0.5;
+}
+
+function pull(m: Match, live: Blob[]): void {
+  for (const bomb of m.bombs) {
+    if (!bomb.vac || !landed(m, bomb)) continue;
+    for (const b of live) {
+      const dx = bomb.x - b.x;
+      const dy = bomb.y - b.y;
+      const d = Math.hypot(dx, dy);
+      if (d === 0 || d >= PULL_R) continue;
+      b.vx += (dx / d) * PULL;
+      b.vy += (dy / d) * PULL;
+    }
+  }
 }
 
 /** Bombs due this tick blow live blobs and resting bombs in range outward; only a kicked bomb gives KO credit. */
@@ -233,7 +251,7 @@ export function snapshot(m: Match): Snap {
   const b: number[] = [];
   for (const p of m.blobs) b.push(Math.round(p.x * 10), Math.round(p.y * 10), p.dir, (p.dead ? 1 : 0) | (p.dashT > 0 ? 2 : 0) | (p.dashCd > 0 ? 4 : 0) | ((p.koBy + 1) << 3));
   const k: number[] = [];
-  for (const o of m.bombs) k.push(o.id, Math.round(o.x * 10), Math.round(o.y * 10), o.boom - m.tick, o.kicker + 1);
+  for (const o of m.bombs) k.push(o.id, Math.round(o.x * 10), Math.round(o.y * 10), o.boom - m.tick, o.kicker + 1, o.vac ? 1 : 0);
   return { tick: m.tick, r: Math.round(m.r * 10) / 10, b, k };
 }
 
@@ -244,9 +262,12 @@ export function autopilot(s: Snap, i: number): Input {
   if (flags & 1) return { dir: IDLE, dash: false };
   const d = Math.hypot(x, y);
   if (d > s.r - 18) return { dir: toDir(-x, -y), dash: false };
-  for (let j = 0; j < s.k.length; j += 5) {
-    const [bx, by] = [s.k[j + 1] / 10, s.k[j + 2] / 10];
-    if (s.k[j + 3] <= BOMB_FUSE && Math.hypot(x - bx, y - by) < BLAST_R + 4) return { dir: toDir(x - bx, y - by), dash: false };
+  for (let j = 0; j < s.k.length; j += 6) {
+    const [bx, by, vac] = [s.k[j + 1] / 10, s.k[j + 2] / 10, s.k[j + 5] === 1];
+    const db = Math.hypot(x - bx, y - by);
+    if (s.k[j + 3] > BOMB_FUSE || db >= (vac ? PULL_R : BLAST_R) + 4) continue;
+    const safe = db > 0 && Math.hypot(x + ((x - bx) / db) * 45, y + ((y - by) / db) * 45) < s.r - 8;
+    return { dir: toDir(x - bx, y - by), dash: vac && safe && !(flags & 4) };
   }
   let best = -1;
   let bd = Infinity;

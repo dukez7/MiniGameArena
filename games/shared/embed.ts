@@ -35,7 +35,7 @@ export function parseHostMsg(data: unknown): HostMsg | null {
   if (data.type === 'arena:state' && isRecord(data.s)) {
     const { tick, r, b, k = [] } = data.s;
     const nums = (a: unknown, w: number, max: number): a is number[] => Array.isArray(a) && a.length % w === 0 && a.length <= max * w && a.every((n) => typeof n === 'number');
-    const ok = typeof tick === 'number' && typeof r === 'number' && nums(b, 4, MAX_BLOBS) && nums(k, 5, MAX_BOMBS);
+    const ok = typeof tick === 'number' && typeof r === 'number' && nums(b, 4, MAX_BLOBS) && nums(k, 6, MAX_BOMBS);
     return ok ? { type: 'arena:state', s: { tick, r, b, k } } : null;
   }
   if (data.type === 'arena:winner') return Number.isInteger(data.i) && (data.i as number) >= 0 && (data.i as number) < MAX_BLOBS ? { type: 'arena:winner', i: data.i as number } : null;

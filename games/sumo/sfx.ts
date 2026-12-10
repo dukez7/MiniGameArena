@@ -1,4 +1,4 @@
-/** Neon Sumo sounds: a tiny WebAudio synth, plus a CC0 file for the bomb blast; follows the arena's mute toggle (same origin). */
+/** Neon Bumpers sounds: a tiny WebAudio synth, plus a CC0 file for the bomb blast; follows the arena's mute toggle (same origin). */
 import { clip, preload } from '../shared/clip.ts';
 
 class Sfx {
@@ -86,6 +86,12 @@ class Sfx {
 
   land(): void {
     this.tone(160, 0.14, 'sine', 0.35, 0, 70);
+  }
+
+  /** A vacuum bomb starting to pull: a long falling whoosh. */
+  suck(): void {
+    this.tone(700, 1.6, 'sawtooth', 0.06, 0, 90);
+    this.hiss(1.2, 0.3, 2200, 0.6);
   }
 
   /** A resting bomb's fuse: a soft blip, higher and sharper in its last moments. */

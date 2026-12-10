@@ -184,7 +184,7 @@ export const solveJigsaw = (frame, delay = 0) =>
     return window.__jigsaw.solveAll(150);
   }, delay);
 
-/** Neon Sumo: once the round has started the autopilot steers this player's blob for `ms`. */
+/** Neon Bumpers: once the round has started the autopilot steers this player's blob for `ms`. */
 export const playSumo = (frame, ms = Infinity) =>
   frame.evaluate(async (ms) => {
     while (!window.__sumo?.started) await new Promise((r) => setTimeout(r, 50));

@@ -1,4 +1,4 @@
-// Neon Sumo: everyone on one floor. Round 1: two autopilots and an idle player; one is eliminated and then watches
+// Neon Bumpers: everyone on one floor. Round 1: two autopilots and an idle player; one is eliminated and then watches
 // round 2 live. The final ends when one blob is left (or at the limit) and has a podium.
 import assert from 'node:assert/strict';
 import { gameFrame, log, playSumo, podium, sleep, withTournament } from './arena.mjs';

@@ -5,8 +5,14 @@ import { GAMES, type Move } from '../games/registry.ts';
 import { LIMITS, type RoomView, type RoundSpec, type ServerMsg } from '../src/net/protocol.ts';
 import { advance, autoplay, createRun, goalTicks, RESTART, TICK_MS } from '../games/runner/core/sim.ts';
 import { autoplay as whackAutoplay, createSession as createWhack, goalFor, holeCount, popsAt, RAT } from '../games/whack/core/sim.ts';
-import type { Snap } from '../games/sumo/core/sim.ts';
+import { BLAST_R, type Snap } from '../games/sumo/core/sim.ts';
 import { createArena } from './arena.ts';
+import { randomInt } from 'node:crypto';
+
+vi.mock('node:crypto', async (orig) => {
+  const m = await orig<typeof import('node:crypto')>();
+  return { ...m, randomInt: vi.fn(m.randomInt) };
+});
 
 type Handler = (data?: unknown) => void;
 
@@ -73,7 +79,10 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(1_000_000);
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.mocked(randomInt).mockRestore();
+});
 
 describe('arena', () => {
   it('needs two players to start and then counts down 5 s with a seed', () => {
@@ -261,7 +270,7 @@ describe('arena', () => {
     });
   });
 
-  describe('fight rounds (Neon Sumo)', () => {
+  describe('fight rounds (Neon Bumpers)', () => {
     const sumo = (limitSec = 60): RoundSpec => ({ game: 'sumo', diff: 'easy', limitSec });
     type P = ReturnType<typeof room>['ps'][number];
     const states = (sent: ServerMsg[]) => sent.filter((m): m is { t: 'state'; s: Snap } => m.t === 'state');
@@ -272,8 +281,14 @@ describe('arena', () => {
     };
     const dirOf = (x: number, y: number) => ((Math.round(Math.atan2(y, x) / (Math.PI / 8)) % 16) + 16) % 16;
     const steer = (v: RoomView, p: P, inward: boolean) => {
-      const b = blob(snap(p), v, p);
-      p.send({ t: 'input', dir: inward ? dirOf(-b.x, -b.y) : dirOf(b.x, b.y), dash: 0 });
+      const s = snap(p);
+      const b = blob(s, v, p);
+      let dir = inward ? dirOf(-b.x, -b.y) : dirOf(b.x, b.y);
+      for (let j = 0; inward && j < s.k.length; j += 6) {
+        const [bx, by] = [s.k[j + 1] / 10, s.k[j + 2] / 10];
+        if (Math.hypot(b.x - bx, b.y - by) < BLAST_R + 8) dir = dirOf(b.x - bx, b.y - by);
+      }
+      p.send({ t: 'input', dir, dash: 0 });
     };
     const dist = (b: { x: number; y: number }) => Math.hypot(b.x, b.y);
     const started = (names: string[], rounds: RoundSpec[], finalists?: number) => {
@@ -386,6 +401,8 @@ describe('arena', () => {
     });
 
     it('at the limit, ranks survivors above the fallen', () => {
+      // A seed whose bombs miss both huddlers: on a shrunk floor a blast near the centre throws everyone off.
+      vi.mocked(randomInt).mockReturnValue(66_376 as never);
       const { ps, host: h, v } = started(['A1', 'B2', 'C3'], [sumo(30), sumo(30)], 2);
       for (let ms = 500; ms <= 29_000; ms += 500) {
         steer(v, ps[0], true);
