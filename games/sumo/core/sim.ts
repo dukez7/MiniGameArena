@@ -184,7 +184,7 @@ function explode(m: Match): void {
       const d = Math.hypot(dx, dy);
       if (d >= BLAST_R) return false;
       const [nx, ny] = d === 0 ? [1, 0] : [dx / d, dy / d];
-      const k = 3 + 5 * (1 - d / BLAST_R);
+      const k = 5 + 9 * (1 - d / BLAST_R);
       o.vx += nx * k;
       o.vy += ny * k;
       return true;

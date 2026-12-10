@@ -196,6 +196,19 @@ describe('sumo sim', () => {
       expect(m.bombs).toEqual([]);
     });
 
+    it('throws a blob mid-ring at least half the floor even while it steers back at the bomb', () => {
+      const m = createMatch('hard', 1, 2, 60);
+      place(m, 0, BLAST_R / 2, 0);
+      place(m, 1, -80, 0);
+      drop(m, 0, 0, 1);
+      let far = 0;
+      for (let t = 0; t < 90; t++) {
+        step(m, [{ dir: 8, dash: false }, { dir: IDLE, dash: false }]);
+        far = Math.max(far, m.blobs[0].x - BLAST_R / 2);
+      }
+      expect(far).toBeGreaterThanOrEqual(50);
+    });
+
     it('lets a falling bomb pass through blobs, but a blob bumping a resting bomb slides it and becomes its kicker', () => {
       const m = createMatch('medium', 1, 2, 60);
       place(m, 0, 0, 0);
