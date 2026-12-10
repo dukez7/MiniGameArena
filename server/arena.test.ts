@@ -5,6 +5,7 @@ import { GAMES, type Move } from '../games/registry.ts';
 import { LIMITS, type RoomView, type RoundSpec, type ServerMsg } from '../src/net/protocol.ts';
 import { advance, autoplay, createRun, goalTicks, RESTART, TICK_MS } from '../games/runner/core/sim.ts';
 import { autoplay as whackAutoplay, createSession as createWhack, goalFor, holeCount, popsAt, RAT } from '../games/whack/core/sim.ts';
+import type { Snap } from '../games/sumo/core/sim.ts';
 import { createArena } from './arena.ts';
 
 type Handler = (data?: unknown) => void;
@@ -257,6 +258,156 @@ describe('arena', () => {
       const r = h.view();
       expect(r.players.find((p) => p.id === ps[0].id)!.deadMs).toBeNull();
       expect(r.players.find((p) => p.id === ps[1].id)!.deadMs).toBeGreaterThan(0);
+    });
+  });
+
+  describe('fight rounds (Neon Sumo)', () => {
+    const sumo = (limitSec = 60): RoundSpec => ({ game: 'sumo', diff: 'easy', limitSec });
+    type P = ReturnType<typeof room>['ps'][number];
+    const states = (sent: ServerMsg[]) => sent.filter((m): m is { t: 'state'; s: Snap } => m.t === 'state');
+    const snap = (p: P) => states(p.sent).at(-1)!.s;
+    const blob = (s: Snap, v: RoomView, p: P) => {
+      const i = v.roster!.indexOf(p.id);
+      return { x: s.b[i * 4] / 10, y: s.b[i * 4 + 1] / 10, dead: (s.b[i * 4 + 3] & 1) === 1 };
+    };
+    const dirOf = (x: number, y: number) => ((Math.round(Math.atan2(y, x) / (Math.PI / 8)) % 16) + 16) % 16;
+    const steer = (v: RoomView, p: P, inward: boolean) => {
+      const b = blob(snap(p), v, p);
+      p.send({ t: 'input', dir: inward ? dirOf(-b.x, -b.y) : dirOf(b.x, b.y), dash: 0 });
+    };
+    const dist = (b: { x: number; y: number }) => Math.hypot(b.x, b.y);
+    const started = (names: string[], rounds: RoundSpec[], finalists?: number) => {
+      const r = room(names, rounds);
+      if (finalists) r.host.send({ t: 'setFinalists', n: finalists });
+      r.host.send({ t: 'start' });
+      const v = r.host.view();
+      at(v, 100);
+      return { ...r, v: r.host.view() };
+    };
+
+    it('counts down 10 s and sends the roster', () => {
+      const { ps, host: h } = room(['A1', 'B2', 'C3'], [sumo()]);
+      h.send({ t: 'start' });
+      const v = h.view();
+      expect(v.state).toBe('countdown');
+      expect(v.startAt! - Date.now()).toBe(LIMITS.survivalCountdownMs);
+      expect([...v.roster!].sort()).toEqual(ps.map((p) => p.id).sort());
+    });
+
+    it('streams state at 15 Hz to everyone in the room, eliminated players too', () => {
+      const { ps, host: h } = room(['A1', 'B2', 'C3'], [easy('liquid'), sumo(), sumo()]);
+      h.send({ t: 'setFinalists', n: 2 });
+      h.send({ t: 'start' });
+      const v = h.view();
+      const moves = solution(v);
+      at(v, 30_000);
+      ps[0].send({ t: 'finish', moves });
+      ps[1].send({ t: 'finish', moves });
+      at(v, 40_000);
+      expect(h.view().eliminated).toEqual([ps[2].id]);
+      vi.advanceTimersByTime(LIMITS.resultMs);
+      const s = h.view();
+      expect(s.rounds[s.round].game).toBe('sumo');
+      at(s, 0);
+      const before = ps.map((p) => states(p.sent).length);
+      at(s, 1000);
+      ps.forEach((p, i) => expect(states(p.sent).length - before[i]).toBeGreaterThanOrEqual(14));
+      ps.forEach((p, i) => expect(states(p.sent).length - before[i]).toBeLessThanOrEqual(16));
+    });
+
+    it("an input steers that player's blob", () => {
+      const { ps, v } = started(['A1', 'B2', 'C3'], [sumo()]);
+      const d0 = dist(blob(snap(ps[0]), v, ps[0]));
+      steer(v, ps[0], true);
+      at(v, 600);
+      expect(dist(blob(snap(ps[0]), v, ps[0]))).toBeLessThan(d0 - 10);
+      expect(dist(blob(snap(ps[0]), v, ps[1]))).toBeCloseTo(d0, 0);
+    });
+
+    it('ignores bad inputs and floods', () => {
+      const { ps, v } = started(['A1', 'B2', 'C3'], [sumo()]);
+      const start = snap(ps[0]);
+      for (const bad of [{ dir: 99, dash: 0 }, { dir: 'a', dash: 0 }, { dir: 0, dash: 5 }, { dir: 1.5, dash: 0 }]) ps[0].send({ t: 'input', ...bad });
+      for (let i = 0; i < 40; i++) ps[1].send({ t: 'input', dir: -1, dash: 0 });
+      steer(v, ps[1], true);
+      at(v, 600);
+      expect(blob(snap(ps[0]), v, ps[0])).toEqual(blob(start, v, ps[0]));
+      expect(blob(snap(ps[0]), v, ps[1])).toEqual(blob(start, v, ps[1]));
+      at(v, 1200);
+      steer(v, ps[1], true);
+      at(v, 1800);
+      expect(dist(blob(snap(ps[0]), v, ps[1]))).toBeLessThan(dist(blob(start, v, ps[1])) - 10);
+    });
+
+    it('a fall sets deadMs and the ranking updates', () => {
+      const { ps, host: h, v } = started(['A1', 'B2', 'C3'], [sumo()]);
+      steer(v, ps[1], false);
+      at(v, 3000);
+      const r = h.view();
+      expect(r.state).toBe('playing');
+      const b = r.players.find((p) => p.id === ps[1].id)!;
+      expect(b.deadMs).toBeGreaterThan(300);
+      expect(b.deadMs).toBeLessThan(3000);
+      expect(r.ranking.at(-1)).toBe(ps[1].id);
+      expect(blob(snap(ps[0]), v, ps[1]).dead).toBe(true);
+    });
+
+    it('closes at one left and eliminates only the quota', () => {
+      const { ps, host: h, v } = started(['A1', 'B2', 'C3', 'D4', 'E5'], [sumo(), easy('liquid')]);
+      for (const p of ps.slice(1)) steer(v, p, false);
+      at(v, 4000);
+      const r = h.view();
+      expect(r.state).toBe('result');
+      expect(r.ranking[0]).toBe(ps[0].id);
+      expect(r.eliminated).toHaveLength(2);
+    });
+
+    it('closes once when everyone falls at once', () => {
+      const { ps, host: h, v } = started(['A1', 'B2', 'C3'], [sumo(), sumo()], 2);
+      for (const p of ps) steer(v, p, false);
+      at(v, 4000);
+      const r = h.view();
+      expect(r.state).toBe('result');
+      expect(r.round).toBe(0);
+      expect(r.ranking).toHaveLength(3);
+      expect(r.eliminated).toHaveLength(1);
+      expect(r.players.every((p) => p.deadMs !== null)).toBe(true);
+    });
+
+    it('at the limit, ranks survivors above the fallen', () => {
+      const { ps, host: h, v } = started(['A1', 'B2', 'C3'], [sumo(30), sumo(30)], 2);
+      for (let ms = 500; ms <= 29_000; ms += 500) {
+        steer(v, ps[0], true);
+        steer(v, ps[1], true);
+        at(v, ms);
+      }
+      expect(h.view().state).toBe('playing');
+      at(v, 30_000);
+      const r = h.view();
+      expect(r.state).toBe('result');
+      expect(r.ranking.at(-1)).toBe(ps[2].id);
+      expect(r.eliminated).toEqual([ps[2].id]);
+    });
+
+    it('reconnect keeps the blob', () => {
+      const { ps, v, hub, code } = started(['A1', 'B2', 'C3'], [sumo()]);
+      ps[1].close();
+      const s = fakeSocket();
+      hub.handle(s.ws as never);
+      s.handlers.message!(JSON.stringify({ t: 'join', playerId: ps[1].id, secret: ps[1].secret, name: ps[1].name, code }));
+      at(v, 400);
+      const b = blob(states(s.sent).at(-1)!.s, v, ps[1]);
+      s.handlers.message!(JSON.stringify({ t: 'input', dir: dirOf(-b.x, -b.y), dash: 0 }));
+      at(v, 1000);
+      expect(dist(blob(states(s.sent).at(-1)!.s, v, ps[1]))).toBeLessThan(dist(b) - 10);
+    });
+
+    it('closing the room stops the match', () => {
+      const { ps, host: h, v } = started(['A1', 'B2', 'C3'], [sumo()]);
+      h.send({ t: 'leave' });
+      const n = states(ps[1].sent).length;
+      at(v, 5000);
+      expect(states(ps[1].sent).length).toBe(n);
     });
   });
 
