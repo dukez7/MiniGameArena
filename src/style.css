@@ -220,6 +220,7 @@ ol { margin: 0; padding: 0; list-style: none; }
 .game-card img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
 .game-card .tag { position: absolute; top: 8px; left: 8px; padding: 3px 9px; border-radius: 999px; background: rgba(7, 5, 23, 0.8); font-size: 11px; font-weight: 700; color: var(--magenta); }
 .game-card .tag.puzzle { color: var(--cyan); }
+.game-card .tag.fight { color: var(--gold); }
 .game-card .ok { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; display: none; place-items: center; border-radius: 50%; background: var(--cyan); color: var(--void-deep); font-weight: 800; }
 .game-card.on .ok { display: grid; }
 .game-card .txt { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px 12px; }

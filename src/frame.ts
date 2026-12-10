@@ -83,6 +83,10 @@ export class GameFrame {
     if (this.ready) this.post({ type: 'arena:roster', names, me });
   }
 
+  winner(i: number): void {
+    if (this.ready) this.post({ type: 'arena:winner', i });
+  }
+
   state(s: Snap): void {
     if (this.ready) this.post({ type: 'arena:state', s });
   }

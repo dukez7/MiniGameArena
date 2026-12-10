@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Neon Sumo</title>
+  <link rel="icon" href="/icons/sumo.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/fonts/fonts.css" />
+  <link rel="stylesheet" href="/games/sumo/style.css" />
+</head>
+<body>
+  <main class="board">
+    <canvas id="floor"></canvas>
+    <p class="watch" id="watch" hidden data-i18n="sumo.watching">Đang xem</p>
+    <div class="overlay" id="gate">
+      <p class="gate-wait" data-i18n="g.ready">Chuẩn bị…</p>
+    </div>
+  </main>
+
+  <footer class="dock">
+    <div class="hud">
+      <span class="timer" id="timer" aria-live="off">00:00.0</span>
+      <span class="hud-fact"><b id="left">0/0</b> <span data-i18n="sumo.onFloor">trên sàn</span></span>
+      <span class="hud-fact">KO <b id="ko">0</b></span>
+    </div>
+    <div class="actions">
+      <button class="btn icon" id="btnSound" type="button" title="Âm thanh (M)" aria-label="Bật/tắt âm thanh" data-i18n-title="g.soundKey" data-i18n-aria="g.soundToggle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"/><path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7"/><path class="wave" d="M19 5a10 10 0 0 1 0 14"/></svg></button>
+      <button class="dash" id="btnDash" type="button" hidden title="Lướt (Space)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h11"/><path d="M11 6l7 6-7 6"/><path d="M19 5v14"/></svg><span data-i18n="sumo.dash">Lướt</span></button>
+    </div>
+  </footer>
+
+  <script type="module" src="/games/sumo/main.ts"></script>
+</body>
+</html>

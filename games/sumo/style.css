@@ -1,0 +1,94 @@
+:root {
+  --void-deep: #030209;
+  --panel: #161236;
+  --panel-2: #1d1846;
+  --line: #2d2767;
+  --text: #e9e6ff;
+  --muted: #8d86c4;
+  --accent: #3ef0ff;
+  --magenta: #ff4fd8;
+  --radius: 12px;
+  --font: 'Be Vietnam Pro', 'Segoe UI', system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  height: 100%;
+  color: var(--text);
+  font-family: var(--font);
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  background: var(--void-deep);
+}
+body { display: flex; flex-direction: column; }
+button { font: inherit; color: inherit; cursor: pointer; }
+[hidden] { display: none !important; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.board { position: relative; flex: 1; min-height: 0; }
+.board canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+.overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(7, 5, 23, 0.45); }
+.gate-wait { margin: 0; font-size: 18px; font-weight: 600; color: var(--muted); }
+
+.watch {
+  position: absolute; top: 12px; left: 50%; transform: translateX(-50%); margin: 0;
+  padding: 6px 16px; border-radius: 999px; white-space: nowrap; pointer-events: none;
+  background: rgba(22, 18, 54, 0.85); border: 1px solid rgba(255, 79, 216, 0.5);
+  color: var(--magenta); font-weight: 700; font-size: 14px;
+}
+
+/* Same dock as the other games. */
+.dock {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px 16px;
+  margin: 0 clamp(12px, 2vw, 28px) calc(14px + env(safe-area-inset-bottom));
+  padding: 10px 14px;
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+.hud { display: flex; align-items: baseline; gap: 16px; white-space: nowrap; }
+.timer { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.hud-fact { color: var(--muted); font-size: 14px; white-space: nowrap; }
+.hud-fact b { color: #ffe23d; font-size: 18px; font-variant-numeric: tabular-nums; }
+.actions { display: flex; gap: 10px; align-items: center; }
+.btn { display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); background: var(--panel); border-radius: var(--radius); }
+.btn:active { background: var(--panel-2); border-color: var(--accent); }
+.btn.icon { width: 52px; height: 44px; padding: 0; }
+.btn.icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.btn.icon.off { opacity: 0.45; }
+.btn.icon.off .wave { display: none; }
+
+.dash {
+  position: relative; width: 72px; height: 72px; margin: -14px 0; border-radius: 50%; border: 0; padding: 0;
+  background: radial-gradient(circle at 35% 30%, #ff8be6, var(--magenta) 55%, #a02488);
+  color: #fff; font-weight: 800; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase;
+  box-shadow: 0 0 22px rgba(255, 79, 216, 0.6);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  touch-action: none;
+}
+.dash svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.dash:active { transform: scale(0.94); }
+/* While the dash cools down (1.5 s) the button dims and its ring refills. */
+.dash::after {
+  content: ''; position: absolute; inset: -5px; border-radius: 50%;
+  background: conic-gradient(rgba(255, 255, 255, 0.85) var(--fill, 100%), transparent 0);
+  -webkit-mask: radial-gradient(circle, transparent 37px, #000 38px);
+  mask: radial-gradient(circle, transparent 37px, #000 38px);
+}
+@property --fill { syntax: '<percentage>'; inherits: false; initial-value: 100%; }
+.dash.cool { filter: saturate(0.35) brightness(0.75); }
+.dash.cool::after { animation: refill 1.5s linear forwards; }
+@keyframes refill { from { --fill: 0%; } to { --fill: 100%; } }
+
+@media (max-width: 620px) {
+  .dock { padding: 8px 10px; }
+  .timer { font-size: 20px; }
+  .hud { gap: 10px; }
+  /* The arena shows the clock above the frame; the narrow dock keeps room for the dash button. */
+  .timer { display: none; }
+  .dash { width: 64px; height: 64px; }
+  .dash::after { -webkit-mask: radial-gradient(circle, transparent 33px, #000 34px); mask: radial-gradient(circle, transparent 33px, #000 34px); }
+}

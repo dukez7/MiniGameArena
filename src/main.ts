@@ -182,11 +182,19 @@ const whackGuide = (goal: number, bombs: boolean) => `<div class="cd-guide">
   ${bombs ? `<div class="cd-key"><span><kbd>${t('guide.bomb')}</kbd></span><b>${t('guide.avoid')}</b><em>${t('guide.bombHint')}</em></div>` : ''}
   <p>${t('guide.goal', { n: goal })}</p>
 </div>`;
+/** Controls shown on Neon Sumo's countdown screen. */
+const sumoGuide = () => `<div class="cd-guide">
+  <div class="cd-key"><span><kbd>WASD</kbd><kbd>←↑→↓</kbd><kbd>${t('guide.drag')}</kbd></span><b>${t('guide.move')}</b><em>${t('guide.moveHint')}</em></div>
+  <div class="cd-key"><span><kbd>Space</kbd><kbd>${t('sumo.dash')}</kbd></span><b>${t('guide.dash')}</b><em>${t('guide.dashHint')}</em></div>
+  <p>${t('sumo.rule')}</p>
+</div>`;
+/** Neon Sumo: the server runs one match for the whole room; everyone in the room watches it live. */
+const isFight = (r: RoomView) => r.round >= 0 && GAMES[r.rounds[r.round].game].kind === 'fight';
 /** Timed round (Neon Runner, Rat Smash): the server replays an input log live instead of a move list. */
 const isTimed = (r: RoomView) => r.round >= 0 && GAMES[r.rounds[r.round].game].kind === 'survival';
 const isRunner = (r: RoomView) => r.round >= 0 && r.rounds[r.round].game === 'runner';
-/** One-life runner round (the final): ranked by who is still running. Earlier runner rounds race to a goal. */
-const isSurvival = (r: RoomView) => isRunner(r) && r.round === r.rounds.length - 1;
+/** One life, ranked by who is still in: the runner final (earlier runner rounds race to a goal) and every sumo round. */
+const isSurvival = (r: RoomView) => (isRunner(r) && r.round === r.rounds.length - 1) || isFight(r);
 const diffLabel = (d: DiffKey) => t(`diff.${d}`);
 // Jigsaw has one mode: no difficulty to show.
 const roundLabel = (s: RoundSpec) => (s.game === 'jigsaw' ? GAMES[s.game].label : `${GAMES[s.game].label} · ${diffLabel(s.diff)}`);
@@ -344,7 +352,7 @@ el.rounds.addEventListener('click', (e) => {
   editRounds((rs) => {
     if (b.dataset.act === 'diff') {
       const s = rs[i];
-      if (s && s.diff !== b.dataset.v) Object.assign(s, { diff: b.dataset.v as DiffKey, limitSec: LIMITS.defaultLimitSec[b.dataset.v as DiffKey] });
+      if (s && s.diff !== b.dataset.v) Object.assign(s, { diff: b.dataset.v as DiffKey, limitSec: s.game === 'sumo' ? s.limitSec : LIMITS.defaultLimitSec[b.dataset.v as DiffKey] });
       return;
     }
     const j = b.dataset.act === 'up' ? i - 1 : i + 1;
@@ -379,12 +387,12 @@ picker.addEventListener('click', (e) => {
   const fresh = pickFor >= (room.room?.rounds.length ?? 0);
   editRounds((rs) => {
     // Jigsaw has its own length; leaving it goes back to the difficulty's.
-    const limit = (s: RoundSpec) => (s.game === 'jigsaw' ? LIMITS.jigsawLimitSec : LIMITS.defaultLimitSec[s.diff]);
+    const limit = (s: RoundSpec) => (s.game === 'jigsaw' ? LIMITS.jigsawLimitSec : s.game === 'sumo' ? LIMITS.sumoLimitSec : LIMITS.defaultLimitSec[s.diff]);
     if (!fresh) {
       const s = rs[pickFor];
       if (!s || s.game === g) return;
-      // Keep the host's time unless the round moves into or out of Jigsaw's own length.
-      if (s.game === 'jigsaw' || g === 'jigsaw') s.limitSec = limit({ ...s, game: g });
+      // Keep the host's time unless the round moves into or out of Jigsaw's or Sumo's own length.
+      if (s.game === 'jigsaw' || g === 'jigsaw' || s.game === 'sumo' || g === 'sumo') s.limitSec = limit({ ...s, game: g });
       s.game = g;
       return;
     }
@@ -494,6 +502,7 @@ el.roomCode.addEventListener('click', () => {
 function statusOf(r: RoomView, p: PlayerView): string {
   if (r.state === 'countdown') return t('st.ready');
   if (isSurvival(r)) {
+    if (isFight(r)) return p.deadMs !== null ? t('st.out', { t: formatTime(p.deadMs) }) : `${t(r.state === 'playing' ? 'st.onFloor' : 'st.survived')} · ${p.score} KO`;
     if (p.deadMs !== null) return t('st.fell', { t: formatTime(p.deadMs) });
     return `${t(r.state === 'playing' ? 'st.running' : 'st.survived')} · ${p.score} ⚡`;
   }
@@ -567,8 +576,8 @@ function finalLine(r: RoomView, p: PlayerView): { main: string; sub: string } {
   if (p.out !== null) return { main: t('round', { n: p.out + 1 }), sub: t('rank.out') };
   if (isSurvival(r)) {
     return p.deadMs === null
-      ? { main: t('final.lasted'), sub: t('final.orbs', { n: p.score }) }
-      : { main: formatTime(p.deadMs), sub: t('final.fell') };
+      ? { main: t('final.lasted'), sub: t(isFight(r) ? 'final.kos' : 'final.orbs', { n: p.score }) }
+      : { main: formatTime(p.deadMs), sub: t(isFight(r) ? 'final.offFloor' : 'final.fell') };
   }
   if (p.finishedMs !== null) return { main: formatTime(p.finishedMs), sub: t('final.final') };
   return { main: `${r.total ? Math.round((p.done / r.total) * 100) : 0}%`, sub: t('final.timeout') };
@@ -638,7 +647,7 @@ function renderArena(r: RoomView): void {
   el.finishedCount.textContent = !live
     ? ''
     : isSurvival(r)
-      ? t('arena.running', { n: racers.filter((p) => p.deadMs === null).length, total: racers.length })
+      ? t(isFight(r) ? 'arena.standing' : 'arena.running', { n: racers.filter((p) => p.deadMs === null).length, total: racers.length })
       : t('arena.finished', { n: racers.filter((p) => p.finishedMs !== null).length, total: racers.length });
   // The host can always get out; the final card has its own button.
   el.btnLeaveArena.hidden = !isHost(r) || r.state === 'final';
@@ -654,25 +663,27 @@ function renderArena(r: RoomView): void {
       .map(([c, on]) => `<i class="${on ? 'on' : ''}" style="--c:${cssColor(colors[c])}"></i>`).join('');
   }
 
-  // The game frame lives only while this player races the current round.
-  if (live && inRace && r.seed !== null) {
+  // The game frame lives only while this player races the current round; a fight is shown to everyone in the room.
+  const fight = isFight(r);
+  if (fight && r.roster) frame.roster(r.roster.map((id) => r.players.find((p) => p.id === id)?.name ?? ''), r.roster.indexOf(self?.id ?? ''));
+  if (live && (inRace || (fight && !!self)) && r.seed !== null) {
     const key = `${r.code}:${r.round}:${r.seed}`;
     if (frame.key !== key) frame.load(key, spec.game, spec.diff, r.seed, r.total && isTimed(r) ? r.total : 0, spec.limitSec, photoUrl(r.code, spec));
     // Done by the server's word: freeze the board behind the win card (timed games keep running until told).
-    else if (self!.finishedMs !== null || self!.deadMs !== null) frame.stop();
+    else if (!fight && (self!.finishedMs !== null || self!.deadMs !== null)) frame.stop();
   } else frame.destroy();
 
   // The ranking stays visible to everyone for the whole round; the final card lists everyone instead.
   const showRank = r.state !== 'final';
   el.ranking.hidden = !showRank;
-  el.arena.classList.toggle('watching', r.state !== 'final' && (!live || !inRace) && !raced);
-  el.arena.classList.toggle('racing', live && inRace);
+  el.arena.classList.toggle('watching', r.state !== 'final' && (!live || !(inRace || fight)) && !raced);
+  el.arena.classList.toggle('racing', live && (inRace || fight));
   el.arena.classList.toggle('final', r.state === 'final');
   el.arena.classList.toggle('jig', live && inRace && spec.game === 'jigsaw');
   placeTray();
   if (showRank) renderRanking(r);
   renderStageMsg(r);
-  renderWinCard(r, raced || (live && inRace && (self!.finishedMs !== null || self!.deadMs !== null)) ? self! : null, racers);
+  renderWinCard(r, !(fight && live) && (raced || (live && inRace && (self!.finishedMs !== null || self!.deadMs !== null))) ? self! : null, racers);
 }
 
 /**
@@ -689,7 +700,9 @@ function renderWinCard(r: RoomView, self: PlayerView | null, racers: PlayerView[
   if (el.winCard.dataset.k !== key) {
     el.winCard.dataset.k = key;
     const fellDown = self.deadMs !== null;
-    const timedOut = !fellDown && self.finishedMs === null;
+    // A sumo survivor stayed on the floor: a win, not a timeout.
+    const stayed = isFight(r) && !fellDown;
+    const timedOut = !fellDown && !stayed && self.finishedMs === null;
     const confetti = fellDown || timedOut ? '' : Array.from({ length: 18 }, (_, i) => {
       const a = (i / 18) * Math.PI * 2;
       const d = 110 + (i % 3) * 40;
@@ -698,8 +711,8 @@ function renderWinCard(r: RoomView, self: PlayerView | null, racers: PlayerView[
     el.winCard.innerHTML = `<div class="win-pop${fellDown || timedOut ? ' fell' : ''}">
       <div class="confetti" aria-hidden="true">${confetti}</div>
       <span class="win-rank" id="winRank"></span>
-      ${((k: Key) => `<h2 data-i18n="${k}">${t(k)}</h2>`)(timedOut ? 'win.timeout' : fellDown ? 'win.fell' : isRunner(r) ? 'win.goal' : r.rounds[r.round].game === 'whack' ? 'win.points' : 'win.done')}
-      <p class="win-time">${timedOut ? `${r.total ? Math.round((self.done / r.total) * 100) : 0}%` : formatTime(fellDown ? self.deadMs! : self.finishedMs!)}</p>
+      ${((k: Key) => `<h2 data-i18n="${k}">${t(k)}</h2>`)(timedOut ? 'win.timeout' : stayed ? 'win.stayed' : fellDown ? (isFight(r) ? 'win.offFloor' : 'win.fell') : isRunner(r) ? 'win.goal' : r.rounds[r.round].game === 'whack' ? 'win.points' : 'win.done')}
+      <p class="win-time">${timedOut ? `${r.total ? Math.round((self.done / r.total) * 100) : 0}%` : stayed ? `${self.score} KO` : formatTime(fellDown ? self.deadMs! : self.finishedMs!)}</p>
       <p class="win-wait" id="winWait"></p>
     </div>`;
   }
@@ -807,7 +820,7 @@ function tick(): void {
     el.countdown.innerHTML = count && spec
       ? count === 'go'
         ? `<small>${t('round', { n: r!.round + 1 })} · ${roundLabel(spec)}</small><span class="go">${t('go')}</span>`
-        : `<small>${t('round', { n: r!.round + 1 })} · ${roundLabel(spec)}</small><span>${count}</span>${spec.game === 'runner' ? runnerGuide(isSurvival(r!)) : spec.game === 'whack' ? whackGuide(r!.total, spec.diff === 'hard') : ''}`
+        : `<small>${t('round', { n: r!.round + 1 })} · ${roundLabel(spec)}</small><span>${count}</span>${spec.game === 'runner' ? runnerGuide(isSurvival(r!)) : spec.game === 'whack' ? whackGuide(r!.total, spec.diff === 'hard') : spec.game === 'sumo' ? sumoGuide() : ''}`
       : '';
   }
   quiet = false;
@@ -826,7 +839,27 @@ function renderRain(r: RoomView | null): void {
   el.confettiRain.hidden = !final;
 }
 
+/** A fight that just ended keeps its frame this long, so the winner's crown and confetti play before the result. */
+const FIGHT_LINGER_MS = 4000;
+let lingerUntil = 0;
+let lingerTimer = 0;
+let shown: RoomView | null = null;
+
 function render(r: RoomView | null): void {
+  const was = shown;
+  if (r && was && was.code === r.code && isFight(was) && (was.state === 'playing') && (r.state === 'result' || r.state === 'final') && frame.key) {
+    lingerUntil = Date.now() + FIGHT_LINGER_MS;
+    const winner = r.players.find((p) => p.id === r.ranking[0]);
+    const i = was.roster?.indexOf(r.ranking[0]) ?? -1;
+    if (winner && winner.deadMs === null && i >= 0) frame.winner(i);
+  }
+  if (r && r.code === was?.code && Date.now() < lingerUntil && (r.state === 'result' || r.state === 'final')) {
+    clearTimeout(lingerTimer);
+    lingerTimer = window.setTimeout(() => render(room.room), lingerUntil - Date.now() + 20);
+    shown = r;
+    return;
+  }
+  shown = r;
   const soundAt = r?.state === 'lobby' ? el.lobbyActions : r && r.state !== 'final' ? el.arenaActions : document.body;
   if (el.btnSound.parentElement !== soundAt) soundAt.append(el.btnLang, el.btnSound);
   renderRain(r);

@@ -183,3 +183,10 @@ export const solveJigsaw = (frame, delay = 0) =>
     // The server rejects a solve faster than 120 ms a move.
     return window.__jigsaw.solveAll(150);
   }, delay);
+
+/** Neon Sumo: once the round has started the autopilot steers this player's blob for `ms`. */
+export const playSumo = (frame, ms = Infinity) =>
+  frame.evaluate(async (ms) => {
+    while (!window.__sumo?.started) await new Promise((r) => setTimeout(r, 50));
+    window.__sumo.auto(ms);
+  }, ms);
