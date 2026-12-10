@@ -516,10 +516,12 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
     const nowTick = Math.floor((Date.now() - room.startAt!) / TICK_MS);
     let last = p.inputs.length ? p.inputs[p.inputs.length - 1][0] : 0;
     for (const ev of raw.slice(p.inputs.length)) {
-      if (!isMove(ev) || ev[1] > maxAction || ev[0] < last || ev[0] > nowTick + INPUT_AHEAD_TICKS) return;
-      last = ev[0];
-      // Keep the log aligned with the client's even when dropping a late input.
-      p.inputs.push(ev[0] >= judged ? ev : [judged, ev[1]]);
+      if (!isMove(ev) || ev[1] > maxAction || ev[0] > nowTick + INPUT_AHEAD_TICKS) return;
+      // Clamp before the order check: a late tap stored at `judged` must not make the client's next late tap look out of order.
+      const tick = Math.max(ev[0], judged);
+      if (tick < last) return;
+      last = tick;
+      p.inputs.push(tick === ev[0] ? ev : [tick, ev[1]]);
     }
   };
 

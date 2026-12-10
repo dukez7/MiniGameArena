@@ -517,6 +517,25 @@ describe('arena', () => {
       expect(f.standings).toEqual([ps[0].id, ps[1].id, ps[2].id]);
     });
 
+    it('keeps taking taps after a lag spike delivered late taps in more than one message', () => {
+      const { ps, host: h } = room(['A1', 'B2'], [whack()]);
+      h.send({ t: 'start' });
+      const v = h.view();
+      const log = taps(v, 15);
+      const a1 = () => h.view().players.find((p) => p.id === ps[0].id)!;
+      at(v, 20_000);
+      ps[0].send({ t: 'progress', moves: log.filter(([t]) => t * TICK_MS <= 10_000) });
+      at(v, 20_500);
+      ps[0].send({ t: 'progress', moves: log.filter(([t]) => t * TICK_MS <= 20_500) });
+      at(v, 23_000);
+      const afterLag = a1().done;
+      for (let ms = 23_500; ms <= 62_000 && h.view().state === 'playing'; ms += 500) {
+        at(v, ms);
+        ps[0].send({ t: 'progress', moves: log.filter(([t]) => t * TICK_MS <= ms) });
+      }
+      expect(a1().done).toBeGreaterThan(afterLag + 5);
+    });
+
     it('ignores taps on holes past the board and out-of-order ticks', () => {
       const { ps, host: h } = room(['A1', 'B2', 'C3'], [whack()]);
       h.send({ t: 'start' });
