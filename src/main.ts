@@ -610,15 +610,17 @@ function finalCard(r: RoomView): string {
     })
     .join('');
   // Below the podium: the rest of the prize places, then everyone else as a separate, dimmed group.
-  let sepDone = false;
+  let lastSep = '';
   const rest = ps
     .slice(onPodium)
     .map((p, k) => {
       const l = finalLine(r, p);
       const place = k + onPodium + 1;
-      const out = p.out !== null || (r.finalists !== null && place > prizes);
-      const sep = out && !sepDone ? `<li class="final-sep">${r.finalists === null ? t('final.outBefore') : t('final.outside', { n: prizes })}</li>` : '';
-      if (out) sepDone = true;
+      const out = p.out !== null || place > prizes;
+      // Default top 3: finalists past 3rd and players knocked out earlier get separate dividers.
+      const label = !out ? '' : r.finalists === null && p.out !== null ? t('final.outBefore') : t('final.outside', { n: prizes });
+      const sep = label && label !== lastSep ? `<li class="final-sep">${label}</li>` : '';
+      if (label) lastSep = label;
       return `${sep}<li class="${p.id === store.playerId ? 'me' : ''}${out ? ' out' : ' prize'}">
         <span class="rk">#${place}</span>${avatar(p.name)}<span class="nm">${escapeHtml(p.name)}</span>
         <span class="tm">${l.main}<small>${l.sub}</small></span>
