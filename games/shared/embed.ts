@@ -19,6 +19,7 @@ export type HostMsg =
 export type Rect = { x: number; y: number; w: number; h: number };
 export type GameMsg = { type: 'arena:ready' } | { type: 'arena:progress'; moves: Move[] } | { type: 'arena:finish'; moves: Move[] } | { type: 'arena:input'; dir: number; dash: 0 | 1 };
 const MAX_BLOBS = 16;
+const MAX_BOMBS = 32;
 
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
 /** Xếp hình photo URL: a same-origin path only ("//host" is another origin). */
@@ -32,9 +33,10 @@ export function parseHostMsg(data: unknown): HostMsg | null {
   if (data.type === 'arena:start') return { type: 'arena:start', elapsed: typeof data.elapsed === 'number' && data.elapsed > 0 ? data.elapsed : 0 };
   if (data.type === 'arena:stop') return { type: data.type };
   if (data.type === 'arena:state' && isRecord(data.s)) {
-    const { tick, r, b } = data.s;
-    const ok = typeof tick === 'number' && typeof r === 'number' && Array.isArray(b) && b.length % 4 === 0 && b.length <= MAX_BLOBS * 4 && b.every((n) => typeof n === 'number');
-    return ok ? { type: 'arena:state', s: { tick, r, b } } : null;
+    const { tick, r, b, k = [] } = data.s;
+    const nums = (a: unknown, w: number, max: number): a is number[] => Array.isArray(a) && a.length % w === 0 && a.length <= max * w && a.every((n) => typeof n === 'number');
+    const ok = typeof tick === 'number' && typeof r === 'number' && nums(b, 4, MAX_BLOBS) && nums(k, 5, MAX_BOMBS);
+    return ok ? { type: 'arena:state', s: { tick, r, b, k } } : null;
   }
   if (data.type === 'arena:winner') return Number.isInteger(data.i) && (data.i as number) >= 0 && (data.i as number) < MAX_BLOBS ? { type: 'arena:winner', i: data.i as number } : null;
   if (data.type === 'arena:roster') {

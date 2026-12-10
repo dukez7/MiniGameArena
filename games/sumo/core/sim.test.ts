@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aliveCount, autopilot, createMatch, floorRadius, IDLE, snapshot, step, TICK_MS, type Input, type Match } from './sim.ts';
+import { aliveCount, autopilot, BLAST_R, BOMB_FALL, BOMB_FUSE, createMatch, floorRadius, IDLE, snapshot, step, TICK_MS, type Input, type Match } from './sim.ts';
 
 const ticks = (sec: number) => Math.round((sec * 1000) / TICK_MS);
 const idle = (n: number): Input[] => Array.from({ length: n }, () => ({ dir: IDLE, dash: false }));
@@ -133,5 +133,133 @@ describe('sumo sim', () => {
     });
     expect(fell.slice(0, ticks(3)).flat()).toEqual([]);
     expect(aliveCount(m)).toBeGreaterThanOrEqual(1);
+  });
+
+  describe('sonic bombs (hard)', () => {
+    const drop = (m: Match, x: number, y: number, inTicks = 30) => {
+      const b = { id: 99 + m.bombs.length, x, y, vx: 0, vy: 0, boom: m.tick + inTicks, kicker: -1 };
+      m.bombs.push(b);
+      return b;
+    };
+
+    it('never drops a bomb on easy or medium', () => {
+      for (const diff of ['easy', 'medium'] as const) {
+        const m = createMatch(diff, 5, 4, 60);
+        let seen = 0;
+        for (let t = 0; t < ticks(40); t++) {
+          step(m, idle(4));
+          seen += m.bombs.length;
+        }
+        expect(seen).toBe(0);
+        expect(snapshot(m).k).toEqual([]);
+      }
+    });
+
+    it('drops the first bomb at 8 s, then every 6 to 9 s, the same for the same seed, inside the floor', () => {
+      const spawns = (seed: number) => {
+        const m = createMatch('hard', seed, 4, 90);
+        const out: [number, number, number][] = [];
+        const known = new Set<number>();
+        for (let t = 0; t < ticks(40); t++) {
+          step(m, idle(4));
+          for (const b of m.bombs) if (!known.has(b.id)) {
+            known.add(b.id);
+            out.push([m.tick, b.x, b.y]);
+            expect(Math.hypot(b.x, b.y)).toBeLessThanOrEqual(m.r * 0.7 + 1e-9);
+            expect(b.boom).toBe(m.tick + BOMB_FALL + BOMB_FUSE);
+          }
+        }
+        return out;
+      };
+      const a = spawns(77);
+      expect(a[0][0]).toBe(ticks(8));
+      for (let i = 1; i < a.length; i++) {
+        expect(a[i][0] - a[i - 1][0]).toBeGreaterThanOrEqual(ticks(6));
+        expect(a[i][0] - a[i - 1][0]).toBeLessThanOrEqual(ticks(9));
+      }
+      expect(a.length).toBeGreaterThanOrEqual(4);
+      expect(spawns(77)).toEqual(a);
+      expect(spawns(78)).not.toEqual(a);
+    });
+
+    it('blasts blobs inside the radius outward, leaves the rest, then the bomb is gone', () => {
+      const m = createMatch('medium', 1, 3, 60);
+      place(m, 0, 10, 0);
+      place(m, 1, -BLAST_R + 4, 0);
+      place(m, 2, 0, BLAST_R + 10);
+      drop(m, 0, 0, 1);
+      step(m, idle(3));
+      expect(m.blobs[0].vx).toBeGreaterThan(3);
+      expect(m.blobs[1].vx).toBeLessThan(-2);
+      expect(m.blobs[0].vx).toBeGreaterThan(-m.blobs[1].vx);
+      expect(speed(m, 2)).toBe(0);
+      expect(m.bombs).toEqual([]);
+    });
+
+    it('lets a falling bomb pass through blobs, but a blob bumping a resting bomb slides it and becomes its kicker', () => {
+      const m = createMatch('medium', 1, 2, 60);
+      place(m, 0, 0, 0);
+      place(m, 1, 50, 50);
+      const falling = drop(m, 3, 0, BOMB_FUSE + 10);
+      step(m, idle(2));
+      expect([falling.x, falling.vx, falling.kicker]).toEqual([3, 0, -1]);
+      m.bombs = [];
+      const resting = drop(m, 14, 0, BOMB_FUSE);
+      place(m, 0, 0, 0);
+      run(m, 20, () => [{ dir: 0, dash: false }, { dir: IDLE, dash: false }]);
+      expect(resting.kicker).toBe(0);
+      expect(resting.x).toBeGreaterThan(14);
+    });
+
+    it('credits the kicker with the KO when the blast knocks someone off', () => {
+      const m = createMatch('medium', 1, 3, 60);
+      place(m, 0, -60, 0);
+      place(m, 1, 0, 88);
+      place(m, 2, 0, -60);
+      const b = drop(m, 0, 80, 1);
+      b.kicker = 0;
+      run(m, 30, () => idle(3));
+      expect(m.blobs[1].dead).toBe(true);
+      expect(m.blobs[1].koBy).toBe(0);
+      expect(m.blobs[0].ko).toBe(1);
+    });
+
+    it('gives no KO for a blast nobody kicked, even right after a bump', () => {
+      const m = createMatch('medium', 1, 3, 60);
+      place(m, 0, -60, 0);
+      place(m, 1, 0, 88);
+      place(m, 2, 0, -60);
+      Object.assign(m.blobs[1], { lastHit: 2, lastHitTick: 0 });
+      drop(m, 0, 80, 1);
+      run(m, 30, () => idle(3));
+      expect(m.blobs[1].dead).toBe(true);
+      expect(m.blobs[1].koBy).toBe(-1);
+    });
+
+    it('drops a bomb pushed off the floor without a blast', () => {
+      const m = createMatch('medium', 1, 2, 60);
+      place(m, 0, 80, 0);
+      place(m, 1, -40, 0);
+      const b = drop(m, 99, 0, BOMB_FUSE);
+      b.vx = 3;
+      step(m, idle(2));
+      expect(m.bombs).toEqual([]);
+      expect(speed(m, 0)).toBe(0);
+    });
+
+    it('sends each bomb in the snapshot as id, x·10, y·10, ticks to boom, kicker+1', () => {
+      const m = createMatch('medium', 1, 2, 60);
+      const b = drop(m, 1.25, -2.5, 40);
+      b.kicker = 1;
+      expect(snapshot(m).k).toEqual([b.id, 13, -25, 40, 2]);
+    });
+
+    it("steers the autopilot out of a resting bomb's blast", () => {
+      const m = createMatch('medium', 1, 2, 60);
+      place(m, 0, 10, 0);
+      place(m, 1, -40, 0);
+      drop(m, 0, 0, BOMB_FUSE - 5);
+      expect(autopilot(snapshot(m), 0).dir).toBe(0);
+    });
   });
 });
