@@ -63,6 +63,11 @@ describe('fight messages', () => {
     expect(parseHostMsg({ type: 'arena:roster', names: ['x'.repeat(41)], me: 0 })).toBeNull();
     expect(parseHostMsg({ type: 'arena:roster', names: [3], me: 0 })).toBeNull();
   });
+  it('parses arena:winner with a blob index', () => {
+    expect(parseHostMsg({ type: 'arena:winner', i: 3 })).toEqual({ type: 'arena:winner', i: 3 });
+    expect(parseHostMsg({ type: 'arena:winner', i: 16 })).toBeNull();
+    expect(parseHostMsg({ type: 'arena:winner', i: -1 })).toBeNull();
+  });
   it('parses arena:input and rejects dir 16 or dash 2', () => {
     expect(parseGameMsg({ type: 'arena:input', dir: -1, dash: 0 })).toEqual({ type: 'arena:input', dir: -1, dash: 0 });
     expect(parseGameMsg({ type: 'arena:input', dir: 15, dash: 1 })).toEqual({ type: 'arena:input', dir: 15, dash: 1 });

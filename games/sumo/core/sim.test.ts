@@ -94,6 +94,7 @@ describe('sumo sim', () => {
     run(m, ticks(2), (t) => [{ dir: 0, dash: t === 0 }, { dir: IDLE, dash: false }]);
     expect(m.blobs[1].dead).toBe(true);
     expect(m.blobs[0].ko).toBe(1);
+    expect(snapshot(m).b[1 * 4 + 3] >> 3).toBe(0 + 1);
 
     const late = createMatch('easy', 1, 2, 60);
     place(late, 0, -20, 0);
@@ -104,6 +105,7 @@ describe('sumo sim', () => {
     run(late, ticks(4), () => [{ dir: IDLE, dash: false }, { dir: 4, dash: false }]);
     expect(late.blobs[1].dead).toBe(true);
     expect(late.blobs[0].ko).toBe(0);
+    expect(snapshot(late).b[1 * 4 + 3] >> 3).toBe(0);
   });
 
   it('kills blobs that leave on the same tick together', () => {

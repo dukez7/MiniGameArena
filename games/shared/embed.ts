@@ -12,7 +12,9 @@ export type HostMsg =
   | ({ type: 'arena:tray' } & Rect)
   /** Fight rounds: names in blob order; me = this player's blob, -1 when watching. */
   | { type: 'arena:roster'; names: string[]; me: number }
-  | { type: 'arena:state'; s: Snap };
+  | { type: 'arena:state'; s: Snap }
+  /** Fight rounds: the round's winner (blob index), sent when it closes. */
+  | { type: 'arena:winner'; i: number };
 /** Where, in the game page, the arena wants Jigsaw's tray (CSS px); w = 0: the game lays itself out. */
 export type Rect = { x: number; y: number; w: number; h: number };
 export type GameMsg = { type: 'arena:ready' } | { type: 'arena:progress'; moves: Move[] } | { type: 'arena:finish'; moves: Move[] } | { type: 'arena:input'; dir: number; dash: 0 | 1 };
@@ -34,6 +36,7 @@ export function parseHostMsg(data: unknown): HostMsg | null {
     const ok = typeof tick === 'number' && typeof r === 'number' && Array.isArray(b) && b.length % 4 === 0 && b.length <= MAX_BLOBS * 4 && b.every((n) => typeof n === 'number');
     return ok ? { type: 'arena:state', s: { tick, r, b } } : null;
   }
+  if (data.type === 'arena:winner') return Number.isInteger(data.i) && (data.i as number) >= 0 && (data.i as number) < MAX_BLOBS ? { type: 'arena:winner', i: data.i as number } : null;
   if (data.type === 'arena:roster') {
     const { names, me } = data;
     const ok = Array.isArray(names) && names.length <= MAX_BLOBS && names.every((n) => typeof n === 'string' && n.length <= 40) && Number.isInteger(me) && (me as number) >= -1 && (me as number) < MAX_BLOBS;

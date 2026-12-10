@@ -26,10 +26,12 @@ export interface Blob {
   x: number; y: number; vx: number; vy: number;
   dir: number; dashCd: number; dashT: number;
   dead: boolean; deadTick: number; ko: number;
+  /** Who got the KO when this blob fell, or -1. */
+  koBy: number;
   lastHit: number; lastHitTick: number;
 }
 export interface Match { tick: number; limitTicks: number; diff: DiffKey; r: number; blobs: Blob[] }
-/** Per blob: x·10, y·10, facing dir, flags (1 dead, 2 dashing, 4 dash cooling down). */
+/** Per blob: x·10, y·10, facing dir, flags (1 dead, 2 dashing, 4 dash cooling down; bits 3+: KO'd by blob n-1, 0 = nobody). */
 export interface Snap { tick: number; r: number; b: number[] }
 
 function mulberry32(seed: number): () => number {
@@ -56,7 +58,7 @@ export function createMatch(diff: DiffKey, seed: number, n: number, limitSec: nu
     const a = (s / n) * Math.PI * 2;
     const x = Math.cos(a) * SPAWN_R;
     const y = Math.sin(a) * SPAWN_R;
-    return { x, y, vx: 0, vy: 0, dir: toDir(-x, -y), dashCd: 0, dashT: 0, dead: false, deadTick: -1, ko: 0, lastHit: -1, lastHitTick: -1 };
+    return { x, y, vx: 0, vy: 0, dir: toDir(-x, -y), dashCd: 0, dashT: 0, dead: false, deadTick: -1, ko: 0, koBy: -1, lastHit: -1, lastHitTick: -1 };
   });
   return { tick: 0, limitTicks: Math.round((limitSec * 1000) / TICK_MS), diff, r: FLOOR_R, blobs };
 }
@@ -104,7 +106,10 @@ export function step(m: Match, inputs: readonly Input[]): number[] {
     b.dead = true;
     b.deadTick = m.tick;
     b.vx = b.vy = 0;
-    if (b.lastHit >= 0 && m.tick - b.lastHitTick <= KO_TICKS) m.blobs[b.lastHit].ko++;
+    if (b.lastHit >= 0 && m.tick - b.lastHitTick <= KO_TICKS) {
+      m.blobs[b.lastHit].ko++;
+      b.koBy = b.lastHit;
+    }
     fell.push(i);
   });
   return fell;
@@ -142,7 +147,7 @@ export const aliveCount = (m: Match) => m.blobs.filter((b) => !b.dead).length;
 
 export function snapshot(m: Match): Snap {
   const b: number[] = [];
-  for (const p of m.blobs) b.push(Math.round(p.x * 10), Math.round(p.y * 10), p.dir, (p.dead ? 1 : 0) | (p.dashT > 0 ? 2 : 0) | (p.dashCd > 0 ? 4 : 0));
+  for (const p of m.blobs) b.push(Math.round(p.x * 10), Math.round(p.y * 10), p.dir, (p.dead ? 1 : 0) | (p.dashT > 0 ? 2 : 0) | (p.dashCd > 0 ? 4 : 0) | ((p.koBy + 1) << 3));
   return { tick: m.tick, r: Math.round(m.r * 10) / 10, b };
 }
 
