@@ -402,6 +402,17 @@ describe('arena', () => {
       expect(dist(blob(states(s.sent).at(-1)!.s, v, ps[1]))).toBeLessThan(dist(b) - 10);
     });
 
+    it('keeps the match on wall-clock time when the timer fires late', () => {
+      const { ps, v } = started(['A1', 'B2', 'C3'], [sumo()]);
+      const t0 = snap(ps[0]).tick;
+      // A coarse OS timer: a whole second passes but the interval fires only once.
+      vi.setSystemTime(Date.now() + 1000);
+      vi.advanceTimersByTime(40);
+      expect(snap(ps[0]).tick - t0).toBeGreaterThanOrEqual(29);
+      at(v, 10_000);
+      expect(snap(ps[0]).tick).toBeGreaterThanOrEqual(299);
+    });
+
     it('closing the room stops the match', () => {
       const { ps, host: h, v } = started(['A1', 'B2', 'C3'], [sumo()]);
       h.send({ t: 'leave' });

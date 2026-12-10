@@ -70,6 +70,7 @@ export interface FightDef extends BaseDef {
   /** Returns the blobs that fell on this tick. */
   step(m: object, inputs: readonly sumo.Input[]): number[];
   aliveCount(m: object): number;
+  tick(m: object): number;
   blob(m: object, i: number): { dead: boolean; deadTick: number; ko: number };
   snapshot(m: object): sumo.Snap;
 }
@@ -165,6 +166,7 @@ export const GAMES: { liquid: PuzzleDef; nut: PuzzleDef; runner: SurvivalDef; wh
     createMatch: sumo.createMatch,
     step: (m, inputs) => sumo.step(m as sumo.Match, inputs),
     aliveCount: (m) => sumo.aliveCount(m as sumo.Match),
+    tick: (m) => (m as sumo.Match).tick,
     blob(m, i) {
       const { dead, deadTick, ko } = (m as sumo.Match).blobs[i];
       return { dead, deadTick, ko };

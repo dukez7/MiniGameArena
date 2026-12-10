@@ -23,6 +23,7 @@ const INPUT_AHEAD_TICKS = 30;
 /** A room whose players have all dropped is kept this long so they can reconnect. */
 const EMPTY_ROOM_TTL_MS = 60_000;
 const MAX_INPUTS_PER_SEC = 40;
+const FIGHT_POLL_MS = 10;
 
 interface Player {
   id: string;
@@ -265,7 +266,8 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
     later(room, room.startAt, () => {
       room.state = 'playing';
       if (game.kind === 'survival') room.timers.push(setInterval(() => judge(room), JUDGE_MS));
-      if (game.kind === 'fight') room.timers.push(setInterval(() => fightTick(room, game), FIGHT_TICK_MS));
+      // Windows timers fire in ~15.6 ms steps: poll often and step the match to the wall clock.
+      if (game.kind === 'fight') room.timers.push(setInterval(() => fightTick(room, game), FIGHT_POLL_MS));
       broadcast(room);
     });
     later(room, room.endAt + (game.kind === 'survival' ? GRACE_MS : 0), () => closeRound(room));
@@ -314,12 +316,20 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
     else if (changed) broadcast(room);
   };
 
-  /** One tick of the live match: deaths and KOs go into the players, a snapshot to everyone every other tick. */
+  /** Steps the live match up to the wall clock: deaths and KOs go into the players, a snapshot to everyone every other tick. */
   const fightTick = (room: Room, game: FightDef) => {
     const m = room.match;
     if (!m || room.state !== 'playing') return;
-    const fell = game.step(m, room.fightInputs);
-    for (const inp of room.fightInputs) inp.dash = false;
+    const due = Math.floor((Date.now() - room.startAt!) / FIGHT_TICK_MS);
+    const from = game.tick(m);
+    // A stalled server catches up at most 3 s at once rather than freezing the loop.
+    const until = Math.min(due, from + 90);
+    const fell: number[] = [];
+    while (game.tick(m) < until && game.aliveCount(m) > 1) {
+      fell.push(...game.step(m, room.fightInputs));
+      for (const inp of room.fightInputs) inp.dash = false;
+    }
+    if (game.tick(m) === from) return;
     room.roster.forEach((id, i) => {
       const p = room.players.get(id);
       const b = game.blob(m, i);
@@ -328,7 +338,7 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
       if (b.dead && p.deadMs === null) p.deadMs = Math.round(b.deadTick * FIGHT_TICK_MS);
     });
     const s = game.snapshot(m);
-    if (s.tick % 2 === 0 || fell.length) {
+    if (Math.floor(s.tick / 2) > Math.floor(from / 2) || fell.length) {
       const msg: ServerMsg = { t: 'state', s };
       for (const p of room.players.values()) send(p.ws, msg);
     }
