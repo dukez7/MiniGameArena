@@ -1,0 +1,109 @@
+// Server-played bots: each draws its skill per round like the e2e bots (e2e/bots.mjs) and plays through the
+// same inputs a browser would send, so the arena judges them like everyone else.
+import type { DiffKey, GameId, Move, Puzzle } from '../games/registry.ts';
+import { solve as solveLiquid } from '../games/liquid/core/solver.ts';
+import { solve as solveNut } from '../games/nut/core/solver.ts';
+import { COLS, ROWS } from '../games/jigsaw/core/puzzle.ts';
+import * as runner from '../games/runner/core/sim.ts';
+import * as whack from '../games/whack/core/sim.ts';
+
+const pick = ([lo, hi]: readonly [number, number]) => lo + Math.random() * (hi - lo);
+const TUNE = {
+  /** Share of the round's clock a puzzle bot thinks before its first move. */
+  think: [0.15, 0.45],
+  moveMs: [300, 700],
+  /** Runner goal rounds: each try steers for this share of the goal, then lets go. */
+  goalTry: [0.6, 1.5],
+  /** Ticks a fallen runner waits before RESTART. */
+  restartTicks: [42, 132],
+  finalSurvive: 0.6,
+  finalStop: [0.5, 1],
+  whackReactMs: [250, 420],
+  whackHitRate: [0.66, 0.85],
+  /** Neon Bumpers: half the bots steer all round, the rest let go within this share of it. */
+  fightStop: [0.2, 0.8],
+} as const;
+
+/** A solution for this round's puzzle, or null if the solver gives up (the bot then times out). */
+export function solvePuzzle(game: GameId, p: Puzzle): Move[] | null {
+  if (game === 'liquid') return solveLiquid(p.state.map((t) => t.slice()), p.cap);
+  if (game === 'nut') return solveNut(p.state.map((t) => t.slice()), p.cap);
+  if (game !== 'jigsaw') return null;
+  const joins: Move[] = [];
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c + 1 < COLS; c++) joins.push([r * COLS + c, r * COLS + c + 1]);
+  for (let r = 0; r + 1 < ROWS; r++) joins.push([r * COLS, (r + 1) * COLS]);
+  return joins.sort(() => Math.random() - 0.5);
+}
+
+/** When a puzzle bot plays each move, in ms from the round's start. */
+export function puzzlePace(moves: number, limitMs: number): number[] {
+  let at = limitMs * pick(TUNE.think);
+  return Array.from({ length: moves }, () => (at += pick(TUNE.moveMs)));
+}
+
+/** Ms into a fight round a bot stops steering (Infinity: never). */
+export const fightStopMs = (limitMs: number) => (Math.random() < 0.5 ? Infinity : limitMs * pick(TUNE.fightStop));
+
+/** A timed-game bot: `feed(tick)` returns its inputs from where it stopped up to session tick `tick`. */
+export interface TimedBot { feed(untilTick: number): Move[] }
+
+export function timedBot(game: GameId, diff: DiffKey, seed: number, goal: number, limitSec: number): TimedBot {
+  return game === 'whack' ? whackBot(diff, seed, goal) : runnerBot(diff, seed, goal, limitSec);
+}
+
+function whackBot(diff: DiffKey, seed: number, goal: number): TimedBot {
+  const s = whack.createSession(diff, seed, goal);
+  const react = Math.round(pick(TUNE.whackReactMs) / whack.TICK_MS);
+  const rate = pick(TUNE.whackHitRate);
+  const skipped = new Set<number>();
+  return {
+    feed(until) {
+      const log: Move[] = [];
+      while (!whack.sessionOver(s) && s.tick < until) {
+        for (const i of whack.popsAt(s, s.tick)) {
+          const p = s.pops[i];
+          if (p.kind === whack.BOMB || s.hit[i] || skipped.has(i) || s.tick - p.up < react) continue;
+          if (Math.random() > rate) skipped.add(i);
+          else {
+            log.push([s.tick, p.hole]);
+            whack.tap(s, p.hole);
+          }
+        }
+        s.tick++;
+      }
+      return log;
+    },
+  };
+}
+
+function runnerBot(diff: DiffKey, seed: number, goal: number, limitSec: number): TimedBot {
+  const s = runner.createSession(diff, seed, goal, limitSec);
+  const limit = Math.round((limitSec * 1000) / runner.TICK_MS);
+  const tryLen = () => (goal ? Math.round(goal * pick(TUNE.goalTry)) : Math.random() < TUNE.finalSurvive ? Infinity : Math.round(limit * pick(TUNE.finalStop)));
+  let steerUntil = tryLen();
+  let restartAt = -1;
+  let queue: runner.Input[] = [];
+  return {
+    feed(until) {
+      const log: Move[] = [];
+      const act = (a: number) => {
+        log.push([s.tick, a]);
+        runner.applySession(s, a);
+      };
+      while (!runner.sessionOver(s) && s.tick < until) {
+        if (s.run.dead) {
+          if (restartAt < 0) restartAt = s.tick + Math.round(pick(TUNE.restartTicks));
+          if (s.tick >= restartAt) {
+            act(runner.RESTART);
+            [restartAt, queue, steerUntil] = [-1, [], s.tick + tryLen()];
+          }
+        } else if (s.tick < steerUntil) {
+          if (!queue.length) queue = runner.autopilot(s.run);
+          while (queue.length && queue[0][0] <= s.run.tick) act(queue.shift()![1]);
+        }
+        runner.stepSession(s);
+      }
+      return log;
+    },
+  };
+}

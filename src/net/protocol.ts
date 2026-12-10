@@ -19,6 +19,8 @@ export interface PlayerView {
   id: string;
   name: string;
   connected: boolean;
+  /** Played by the server; the host can add and remove bots in the lobby. */
+  bot: boolean;
   /** Round index the player was eliminated in; null while still in. */
   out: number | null;
   // Current round:
@@ -69,6 +71,8 @@ export type ClientMsg =
   | { t: 'setRounds'; rounds: RoundSpec[] }
   | { t: 'setFinalists'; n: number | null }
   | { t: 'start' }
+  | { t: 'addBot' }
+  | { t: 'removeBot'; id: string }
   | { t: 'progress'; moves: Move[] }
   | { t: 'finish'; moves: Move[] }
   /** Fight rounds: dir -1 (idle) or 0..15, dash 0/1. */

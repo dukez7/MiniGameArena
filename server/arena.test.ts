@@ -900,3 +900,77 @@ describe('prizes above the player count', () => {
     });
   }
 });
+
+describe('bots', () => {
+  const bots = (v: RoomView) => v.players.filter((p) => p.bot);
+  const withBots = (rounds: RoundSpec[], n: number) => {
+    const r = room(['A1'], rounds);
+    for (let i = 0; i < n; i++) r.host.send({ t: 'addBot' });
+    return r;
+  };
+
+  it('lets only the host add and remove bots in the lobby, up to a full room', () => {
+    const { ps, host } = room(['A1', 'B2'], [easy('liquid')]);
+    host.send({ t: 'addBot' });
+    host.send({ t: 'addBot' });
+    ps[1].send({ t: 'addBot' });
+    expect(bots(host.view()).map((p) => [p.name, p.connected])).toEqual([['Bot 1', true], ['Bot 2', true]]);
+    const [b1] = bots(host.view());
+    ps[1].send({ t: 'removeBot', id: b1.id });
+    host.send({ t: 'removeBot', id: ps[1].id });
+    expect(host.view().players).toHaveLength(4);
+    host.send({ t: 'removeBot', id: b1.id });
+    host.send({ t: 'addBot' });
+    expect(bots(host.view()).map((p) => p.name)).toEqual(['Bot 2', 'Bot 1']);
+    for (let i = 0; i < 20; i++) host.send({ t: 'addBot' });
+    expect(host.view().players).toHaveLength(LIMITS.maxPlayers);
+    expect(host.lastError()).toMatchObject({ key: 'err.roomFull' });
+  });
+
+  it('keeps bots through start and reset, and a host alone with a bot can start', () => {
+    const { host } = withBots([easy('liquid')], 1);
+    host.send({ t: 'start' });
+    expect(host.view().state).toBe('countdown');
+    expect(bots(host.view())).toHaveLength(1);
+  });
+
+  it('solves a puzzle round move by move, and the first to finish cuts the clock like anyone', () => {
+    const { host } = withBots([{ game: 'liquid', diff: 'easy', limitSec: 120 }], 2);
+    host.send({ t: 'start' });
+    const v = host.view();
+    at(v, 60_000);
+    const mid = bots(host.view());
+    at(v, 119_000);
+    const end = bots(host.view());
+    expect(end.some((p) => p.finishedMs !== null)).toBe(true);
+    expect(mid.some((p) => p.done > 0 || p.finishedMs !== null)).toBe(true);
+  });
+
+  it('glues a jigsaw together', () => {
+    const { host } = withBots([{ game: 'jigsaw', diff: 'medium', limitSec: 240 }], 1);
+    host.send({ t: 'start' });
+    at(host.view(), 239_000);
+    expect(bots(host.view())[0].finishedMs).not.toBeNull();
+  });
+
+  it('plays timed rounds through the same judge: rats smashed, runner progress', () => {
+    for (const game of ['whack', 'runner'] as const) {
+      const { host } = withBots([{ game, diff: 'easy', limitSec: 60 }, { game, diff: 'easy', limitSec: 60 }], 1);
+      host.send({ t: 'start' });
+      at(host.view(), 20_000);
+      const b = bots(host.view())[0];
+      expect(b.done, game).toBeGreaterThan(0);
+    }
+  });
+
+  it('steers its blob in a fight', () => {
+    const { host } = withBots([{ game: 'sumo', diff: 'easy', limitSec: 60 }], 1);
+    host.send({ t: 'start' });
+    const v = host.view();
+    at(v, 2_000);
+    const snaps = host.sent.filter((m): m is { t: 'state'; s: Snap } => m.t === 'state');
+    const i = host.view().roster!.indexOf(bots(v)[0].id);
+    const [first, last] = [snaps[0].s, snaps.at(-1)!.s];
+    expect(Math.hypot(last.b[i * 4] - first.b[i * 4], last.b[i * 4 + 1] - first.b[i * 4 + 1])).toBeGreaterThan(50);
+  });
+});

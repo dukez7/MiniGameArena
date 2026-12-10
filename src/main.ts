@@ -25,6 +25,7 @@ const el = {
   players: $<HTMLOListElement>('players'),
   rounds: $<HTMLOListElement>('rounds'),
   btnAddRound: $<HTMLButtonElement>('btnAddRound'),
+  btnAddBot: $<HTMLButtonElement>('btnAddBot'),
   finalists: $<HTMLSelectElement>('finalists'),
   lobbyHint: $('lobbyHint'),
   btnStart: $<HTMLButtonElement>('btnStart'),
@@ -239,6 +240,7 @@ el.codeInput.addEventListener('input', () => (el.codeInput.value = el.codeInput.
 
 // ---------------------------------------------------------------- lobby
 const CROWN = '<svg class="crown" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/></svg>';
+const BOT = '<span class="bot-av" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M9 17h6"/></svg></span>';
 function renderLobby(r: RoomView): void {
   el.roomCode.textContent = r.code;
   const host = isHost(r);
@@ -246,8 +248,9 @@ function renderLobby(r: RoomView): void {
   // The host in gold and a divider stay put above the list; everyone else, in join order, scrolls below.
   const row = (p: PlayerView) => {
     const h = p.id === r.hostId;
-    return `<li class="${h ? 'host' : ''}${p.id === store.playerId ? ' me' : ''}${p.connected ? '' : ' off'}">
-        ${h ? CROWN : avatar(p.name)}<span class="nm">${escapeHtml(p.name)}</span>${h ? `<small>${t('lobby.host')}</small>` : p.id === store.playerId ? `<small class="you">${t('you')}</small>` : ''}
+    return `<li class="${h ? 'host' : ''}${p.id === store.playerId ? ' me' : ''}${p.connected ? '' : ' off'}${p.bot ? ' bot' : ''}">
+        ${h ? CROWN : p.bot ? BOT : avatar(p.name)}<span class="nm">${escapeHtml(p.name)}</span>${h ? `<small>${t('lobby.host')}</small>` : p.id === store.playerId ? `<small class="you">${t('you')}</small>` : ''}
+        ${p.bot && host ? `<button class="bot-x" type="button" data-bot="${escapeHtml(p.id)}" title="${t('lobby.removeBot')}" aria-label="${t('lobby.removeBot')}">×</button>` : ''}
       </li>`;
   };
   const owner = r.players.find((p) => p.id === r.hostId);
@@ -290,6 +293,7 @@ function renderLobby(r: RoomView): void {
 
   const ready = r.players.filter((p) => p.connected).length;
   el.btnAddRound.hidden = !host || r.rounds.length + drafts >= LIMITS.maxRounds;
+  el.btnAddBot.hidden = !host || r.players.length >= LIMITS.maxPlayers;
   document.getElementById('roundsHead')!.hidden = !host;
   el.btnStart.hidden = !host;
   el.btnStart.disabled = ready < LIMITS.minPlayers;
@@ -464,6 +468,12 @@ el.photoInput.addEventListener('change', async () => {
     uploading.delete(i);
     if (room.room) renderLobby(room.room);
   }
+});
+
+el.btnAddBot.addEventListener('click', () => room.send({ t: 'addBot' }));
+el.players.addEventListener('click', (e) => {
+  const id = (e.target as HTMLElement).closest<HTMLElement>('[data-bot]')?.dataset.bot;
+  if (id) room.send({ t: 'removeBot', id });
 });
 
 /** Rounds added with "+ Add round" but no game yet: kept here (the server only takes valid rounds), listed last. */

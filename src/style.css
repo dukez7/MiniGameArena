@@ -200,6 +200,13 @@ ol { margin: 0; padding: 0; list-style: none; }
 }
 .add-round { border-style: dashed; color: var(--muted); }
 .add-round:hover:not(:disabled) { color: var(--text); }
+.add-bot { flex: none; margin-top: 10px; width: 100%; }
+.players li.bot { position: relative; }
+#players li.bot:has(.bot-x) { padding-right: 24px; }
+.bot-av { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 50%; background: rgba(61, 232, 255, 0.12); color: var(--cyan); }
+.bot-av svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.bot-x { position: absolute; top: 2px; right: 2px; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: #2a2150; color: var(--muted); font: inherit; font-size: 12px; line-height: 1; cursor: pointer; }
+.bot-x:hover { color: var(--text); }
 .rounds .no { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--panel-2); font-weight: 700; font-size: 13px; }
 .rounds .limit { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; }
 .rounds .limit input { width: 84px; color: var(--text); }
