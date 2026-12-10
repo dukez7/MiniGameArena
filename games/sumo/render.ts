@@ -467,7 +467,8 @@ export class Stage {
     for (const b of bombs) if (b.lift > 0) this.drawBomb(now, b);
     for (let j = this.effects.length - 1; j >= 0; j--) {
       const e = this.effects[j];
-      const t = (now - e.t0) / e.life;
+      // `now` is the frame's rAF time, which can be earlier than the performance.now() an effect was added at.
+      const t = Math.max(0, (now - e.t0) / e.life);
       if (t >= 1) this.effects.splice(j, 1);
       else e.draw(t);
     }
