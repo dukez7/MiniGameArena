@@ -7,6 +7,8 @@ export interface DiscordLaunch {
   /** Discord display name, or null when OAuth is off, declined or failed. */
   name: string | null;
   openLink(url: string): void;
+  /** Rich Presence on the player's profile; does nothing without the rpc.activities.write grant. */
+  setActivity(details: string, state: string): void;
 }
 
 export function discordName(user: { global_name?: string | null; username: string }): string | null {
@@ -21,12 +23,13 @@ const within = <T>(ms: number, p: Promise<T>) =>
 /** Handshake with the Discord client, then (if the server has the secret) fetch the player's Discord name. */
 export async function startDiscord(): Promise<DiscordLaunch> {
   const queryInstance = new URLSearchParams(location.search).get('instance_id') ?? '';
-  const plain: DiscordLaunch = { instanceId: queryInstance, name: null, openLink: (url) => window.open(url, '_blank') };
+  const plain: DiscordLaunch = { instanceId: queryInstance, name: null, openLink: (url) => window.open(url, '_blank'), setActivity: () => {} };
   const config = await fetch('/api/discord/config')
     .then((res) => (res.ok ? (res.json() as Promise<{ clientId: string; oauth: boolean }>) : null))
     .catch(() => null);
   if (!config) return plain; // the SDK cannot start without a client id
 
+  const start = Date.now();
   let sdk: import('@discord/embedded-app-sdk').DiscordSDK;
   try {
     const { DiscordSDK } = await import('@discord/embedded-app-sdk');
@@ -38,6 +41,8 @@ export async function startDiscord(): Promise<DiscordLaunch> {
     instanceId: sdk.instanceId || queryInstance,
     name: null,
     openLink: (url) => void sdk.commands.openExternalLink({ url }).catch(() => {}),
+    setActivity: (details, state) =>
+      void sdk.commands.setActivity({ activity: { type: 0, details, state, timestamps: { start } } }).catch(() => {}),
   };
   try {
     // Outside the real Discord client ready() never settles.
@@ -48,7 +53,7 @@ export async function startDiscord(): Promise<DiscordLaunch> {
       response_type: 'code',
       state: '',
       prompt: 'none',
-      scope: ['identify'],
+      scope: ['identify', 'rpc.activities.write'],
     });
     const res = await fetch('/api/discord/token', {
       method: 'POST',

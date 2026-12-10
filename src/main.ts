@@ -869,7 +869,24 @@ let lingerUntil = 0;
 let lingerTimer = 0;
 let shown: RoomView | null = null;
 
+let lastPresence = '';
+/** Discord Rich Presence for this player; sent only when the text changes (Discord rate-limits it). */
+function presence(r: RoomView | null): void {
+  if (!discord || !r) return;
+  const me = r.players.find((p) => p.id === store.playerId);
+  const spec = r.rounds[r.round];
+  const [details, state] =
+    r.state === 'lobby' ? [t('rp.lobby'), t('rp.players', { n: r.players.length, max: LIMITS.maxPlayers })]
+    : r.state === 'final' ? [t('rp.over'), r.standings?.includes(store.playerId) ? t('rp.place', { n: r.standings.indexOf(store.playerId) + 1, total: r.players.length }) : '']
+    : [t('rp.round', { n: r.round + 1, total: r.rounds.length, game: GAMES[spec.game].label }),
+      me && me.out !== null ? t('rp.out') : t('rp.left', { n: r.players.filter((p) => p.out === null).length })];
+  if (details + state === lastPresence) return;
+  lastPresence = details + state;
+  discord.setActivity(details, state);
+}
+
 function render(r: RoomView | null): void {
+  presence(r);
   const was = shown;
   if (r && was && was.code === r.code && isFight(was) && (was.state === 'playing') && (r.state === 'result' || r.state === 'final') && frame.key) {
     lingerUntil = Date.now() + FIGHT_LINGER_MS;
