@@ -1,9 +1,19 @@
 // Neon Sumo drawing: starry backdrop, the shrinking floor, puff-animal blobs and their effects. Canvas 2D.
-import { BLOB_R, FLOOR_R } from './core/sim.ts';
+import { BLAST_R, BLOB_R, BOMB_R, FLOOR_R } from './core/sim.ts';
 
 export const COLORS = ['#3de8ff', '#ff4fd8', '#ffc23d', '#7dff8a', '#a98bff', '#ff8a4f', '#4fa8ff', '#ff5d7a', '#c6ff4f', '#4fffe0', '#ffd9f4', '#ffe14f', '#b0ff9e', '#ff9ecb', '#9ee7ff', '#d4a8ff'];
 const DARK = '#120d33';
 const CONFETTI = ['#3de8ff', '#ff4fd8', '#ffc23d', '#7dff8a', '#a98bff', '#fff'];
+
+/** A sonic bomb at the drawn instant: `lift` 1 → 0 while it falls, `fuse` 0 → 1 while it rests, `hot` near the end. */
+export interface BombView {
+  x: number;
+  y: number;
+  lift: number;
+  fuse: number;
+  hot: boolean;
+  kicker: number;
+}
 
 /** What the page knows about one blob at the drawn instant. */
 export interface BlobView {
@@ -261,7 +271,117 @@ export class Stage {
     this.ring(b.x, b.y, '#fff', BLOB_R, BLOB_R * 3.5, 600, 3);
   }
 
-  draw(now: number, blobs: BlobView[], r: number): void {
+  /** The blast: white flash, three shock rings, sparks, a hard shake. */
+  boom(x: number, y: number): void {
+    this.add(380, (k) => {
+      const g = this.g;
+      const [sx, sy] = this.P(x, y);
+      const R = BLAST_R * this.S * (0.5 + 0.5 * k);
+      const f = g.createRadialGradient(sx, sy, 0, sx, sy, R);
+      f.addColorStop(0, `rgba(255,255,255,${0.95 * (1 - k)})`);
+      f.addColorStop(0.3, `rgba(180,139,255,${0.6 * (1 - k)})`);
+      f.addColorStop(1, 'rgba(180,139,255,0)');
+      g.fillStyle = f;
+      g.beginPath();
+      g.arc(sx, sy, R, 0, Math.PI * 2);
+      g.fill();
+    });
+    this.ring(x, y, '#fff', BOMB_R, BLAST_R, 520, 6);
+    this.ring(x, y, '#b48bff', BOMB_R, BLAST_R * 0.8, 600, 5);
+    this.ring(x, y, '#3de8ff', BOMB_R, BLAST_R * 0.58, 680, 4);
+    this.sparks(x, y, ['#ffe14f', '#fff', '#b48bff'], 22, BLAST_R * this.S);
+    this.shake = Math.max(this.shake, 12);
+  }
+
+  /** A bomb touching down. */
+  land(x: number, y: number): void {
+    this.ring(x, y, '#b48bff', BOMB_R, BOMB_R * 2.4, 320, 3);
+  }
+
+  private drawBlast(b: BombView): void {
+    const g = this.g;
+    const [sx, sy] = this.P(b.x, b.y);
+    const a = b.fuse < 0 ? 0.45 : 1;
+    const c = b.hot ? '255,79,106' : '255,194,61';
+    g.fillStyle = `rgba(${c},${0.1 * a})`;
+    g.beginPath();
+    g.arc(sx, sy, BLAST_R * this.S, 0, Math.PI * 2);
+    g.fill();
+    g.setLineDash([7, 6]);
+    g.strokeStyle = `rgba(${c},${0.8 * a})`;
+    g.lineWidth = 2;
+    g.stroke();
+    g.setLineDash([]);
+  }
+
+  /** A dark sphere with a speaker face; resting bombs get a fuse arc and sound waves, kicked ones the kicker's colour. */
+  private drawBomb(now: number, b: BombView): void {
+    const g = this.g;
+    const { S } = this;
+    const [sx, sy0] = this.P(b.x, b.y);
+    const lift = b.lift * 42 * S;
+    const sy = sy0 - lift;
+    const pulse = b.hot ? 1 + 0.08 * Math.sin(now / 45) : 1;
+    const R = BOMB_R * S * pulse;
+    g.fillStyle = `rgba(0,0,0,${0.45 - b.lift * 0.3})`;
+    g.beginPath();
+    g.ellipse(sx, sy0 + R * 0.55, R * (1 - b.lift * 0.5), R * 0.4, 0, 0, Math.PI * 2);
+    g.fill();
+    const core = b.hot ? '#ff4f6a' : '#b48bff';
+    g.shadowColor = core;
+    g.shadowBlur = b.hot ? 34 : 14;
+    const body = g.createRadialGradient(sx - R * 0.35, sy - R * 0.4, R * 0.1, sx, sy, R);
+    body.addColorStop(0, '#5a4a9a');
+    body.addColorStop(1, '#16102e');
+    g.fillStyle = body;
+    g.beginPath();
+    g.arc(sx, sy, R, 0, Math.PI * 2);
+    g.fill();
+    g.shadowBlur = 0;
+    g.strokeStyle = core;
+    g.fillStyle = core;
+    g.lineWidth = 2;
+    for (const k of [0.72, 0.48]) {
+      g.beginPath();
+      g.arc(sx, sy, R * k, 0, Math.PI * 2);
+      g.stroke();
+    }
+    g.beginPath();
+    g.arc(sx, sy, R * 0.22, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = '#d9d2ff';
+    g.beginPath();
+    g.arc(sx, sy - R * 1.05, R * 0.3, Math.PI, 0);
+    g.stroke();
+    if (b.kicker >= 0) {
+      g.strokeStyle = COLORS[b.kicker % COLORS.length];
+      g.lineWidth = 3;
+      g.beginPath();
+      g.arc(sx, sy, R * 1.25, 0, Math.PI * 2);
+      g.stroke();
+    }
+    if (b.fuse < 0) return;
+    g.strokeStyle = b.hot ? '#ff4f6a' : '#ffc23d';
+    g.lineWidth = 3.5;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.arc(sx, sy, R * 1.55, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * b.fuse);
+    g.stroke();
+    const wave = (now / 400) % 1;
+    g.strokeStyle = core;
+    g.lineWidth = 2;
+    for (const s of [0, Math.PI]) {
+      for (let k = 0; k < 3; k++) {
+        g.globalAlpha = Math.max(0, 0.9 - (k + wave) * 0.28);
+        g.beginPath();
+        g.arc(sx, sy, R * (1.6 + (k + wave) * 0.6), s - 0.5, s + 0.5);
+        g.stroke();
+      }
+    }
+    g.globalAlpha = 1;
+  }
+
+  draw(now: number, blobs: BlobView[], r: number, bombs: BombView[] = []): void {
     const g = this.g;
     const { W, H } = this;
     g.drawImage(this.sky, 0, 0, W, H);
@@ -291,7 +411,10 @@ export class Stage {
       g.translate(-(W / 2 + (wx - W / 2) * f), -(H / 2 + (wy - H / 2) * f));
     }
     this.drawFloor(now, r);
+    for (const b of bombs) this.drawBlast(b);
+    for (const b of bombs) if (b.lift === 0) this.drawBomb(now, b);
     blobs.forEach((b, i) => this.drawBlob(i, b, now));
+    for (const b of bombs) if (b.lift > 0) this.drawBomb(now, b);
     for (let j = this.effects.length - 1; j >= 0; j--) {
       const e = this.effects[j];
       const t = (now - e.t0) / e.life;

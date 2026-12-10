@@ -2,8 +2,8 @@
 // it is relayed ~100 ms behind, interpolating between them.
 import { onHostMessage, sendToHost } from '../shared/embed.ts';
 import { followLang, t } from '../shared/i18n.ts';
-import { autopilot, BLOB_R, DIRS, FLOOR_R, IDLE, TICK_MS, type Snap } from './core/sim.ts';
-import { Stage, type BlobView } from './render.ts';
+import { autopilot, BLAST_R, BLOB_R, BOMB_FALL, BOMB_FUSE, DIRS, FLOOR_R, IDLE, TICK_MS, type Snap } from './core/sim.ts';
+import { Stage, type BlobView, type BombView } from './render.ts';
 import { sfx } from './sfx.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -47,6 +47,20 @@ const blob = (s: Snap, i: number): BlobView & { flags: number } => {
   return { x: s.b[i * 4] / 10, y: s.b[i * 4 + 1] / 10, vx: 0, vy: 0, dashing: (f & 2) !== 0, dead: (f & 1) !== 0, flags: f };
 };
 const count = (s: Snap) => s.b.length / 4;
+type BombAt = { x: number; y: number; t: number; kicker: number };
+const bombsOf = (s: Snap) => {
+  const out = new Map<number, BombAt>();
+  for (let j = 0; j < s.k.length; j += 5) out.set(s.k[j], { x: s.k[j + 1] / 10, y: s.k[j + 2] / 10, t: s.k[j + 3], kicker: s.k[j + 4] - 1 });
+  return out;
+};
+const bombView = ({ x, y, t, kicker }: BombAt): BombView => ({
+  x,
+  y,
+  kicker,
+  lift: t > BOMB_FUSE ? Math.min(1, (t - BOMB_FUSE) / BOMB_FALL) : 0,
+  fuse: t > BOMB_FUSE ? -1 : 1 - t / BOMB_FUSE,
+  hot: t <= 21,
+});
 const formatTime = (ms: number) => {
   const tenths = Math.max(0, Math.floor(ms / 100));
   return `${String(Math.floor(tenths / 600)).padStart(2, '0')}:${String(Math.floor(tenths / 10) % 60).padStart(2, '0')}.${tenths % 10}`;
@@ -126,6 +140,23 @@ function events(a: Snap, b: Snap): void {
       queue.push({ tick: b.tick, run: () => { stage.hit(i, j, p.x + (dx / d) * BLOB_R, p.y + (dy / d) * BLOB_R, ang, strong); sfx.hit(strong); } });
     }
   }
+  const kb = bombsOf(b);
+  for (const [id, o] of bombsOf(a)) {
+    const now = kb.get(id);
+    if (now && o.t > BOMB_FUSE && now.t <= BOMB_FUSE) queue.push({ tick: b.tick, run: () => { stage.land(now.x, now.y); sfx.land(); } });
+    // Gone with its fuse spent: it blew up (otherwise it slid off the floor).
+    if (now || o.t > dt + 2) continue;
+    queue.push({
+      tick: a.tick + o.t,
+      run: () => {
+        stage.boom(o.x, o.y);
+        sfx.boom();
+        pa.forEach((v, i) => {
+          if (!v.dead && Math.hypot(v.x - o.x, v.y - o.y) < BLAST_R) stage.dash(i, { ...v, vx: v.x - o.x, vy: v.y - o.y });
+        });
+      },
+    });
+  }
   const alive = pb.filter((v) => !v.dead).length;
   if (n > 1 && alive === 1) {
     const w = pb.findIndex((v) => !v.dead);
@@ -151,7 +182,7 @@ function onState(s: Snap): void {
 }
 
 /** Blob positions at the drawn tick, between the two snapshots around it (the newest when behind, e.g. a hidden tab). */
-function sample(now: number): { blobs: BlobView[]; r: number; tick: number } | null {
+function sample(now: number): { blobs: BlobView[]; bombs: BombView[]; r: number; tick: number } | null {
   if (!snaps.length) return null;
   const at = (now - Math.min(...lags) - DELAY_MS) / TICK_MS;
   const last = snaps[snaps.length - 1];
@@ -171,14 +202,19 @@ function sample(now: number): { blobs: BlobView[]; r: number; tick: number } | n
     const q = blob(b, i);
     return { x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k, vx: (q.x - p.x) / span, vy: (q.y - p.y) / span, dashing: q.dashing, dead: k < 0.5 ? p.dead : q.dead };
   });
-  return { blobs, r: a.r + (b.r - a.r) * k, tick: a.tick + (b.tick - a.tick) * k };
+  const ka = bombsOf(a);
+  const bombs = [...bombsOf(b)].map(([id, q]) => {
+    const p = ka.get(id) ?? q;
+    return bombView({ x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k, t: p.t + (q.t - p.t) * k, kicker: q.kicker });
+  });
+  return { blobs, bombs, r: a.r + (b.r - a.r) * k, tick: a.tick + (b.tick - a.tick) * k };
 }
 
 function frame(now: number): void {
   const v = sample(now);
   if (v) {
     queue = queue.filter((e) => (e.tick <= v.tick + 0.5 ? (e.run(), false) : true));
-    stage.draw(now, v.blobs, v.r);
+    stage.draw(now, v.blobs, v.r, v.bombs);
     ui.left.textContent = `${v.blobs.filter((b) => !b.dead).length}/${v.blobs.length}`;
   } else stage.draw(now, [], FLOOR_R);
   if (started && !locked) ui.timer.textContent = formatTime(now - startedAt);

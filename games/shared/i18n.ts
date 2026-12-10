@@ -130,6 +130,7 @@ const vi = {
   'guide.dash': 'Lướt',
   'guide.dashHint': 'lao tới húc, nghỉ 1,5 giây giữa hai lần',
   'sumo.rule': 'Rơi khỏi sàn là thua trận. Sàn co lại dần.',
+  'guide.sumoBombHint': 'chạm sàn 2 giây thì nổ, hất văng mọi thứ trong vòng. Húc bom về phía đối thủ.',
   // arena
   'arena.timeLeft': 'Thời gian còn lại',
   'arena.colors': 'Màu đã gom',
@@ -355,6 +356,7 @@ const en: Record<Key, string> = {
   'guide.dash': 'Dash',
   'guide.dashHint': 'charge and bump, 1.5 s between dashes',
   'sumo.rule': 'Fall off the floor and you lose the match. The floor keeps shrinking.',
+  'guide.sumoBombHint': 'goes off 2 s after it lands and throws everything in its ring. Bump it toward someone.',
   'arena.timeLeft': 'Time left',
   'arena.colors': 'Colours done',
   'arena.ended': 'Tournament over',

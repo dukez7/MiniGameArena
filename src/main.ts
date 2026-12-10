@@ -183,9 +183,10 @@ const whackGuide = (goal: number, bombs: boolean) => `<div class="cd-guide">
   <p>${t('guide.goal', { n: goal })}</p>
 </div>`;
 /** Controls shown on Neon Sumo's countdown screen. */
-const sumoGuide = () => `<div class="cd-guide">
+const sumoGuide = (bombs: boolean) => `<div class="cd-guide">
   <div class="cd-key"><span><kbd>WASD</kbd><kbd>←↑→↓</kbd><kbd>${t('guide.drag')}</kbd></span><b>${t('guide.move')}</b><em>${t('guide.moveHint')}</em></div>
   <div class="cd-key"><span><kbd>Space</kbd><kbd>${t('sumo.dash')}</kbd></span><b>${t('guide.dash')}</b><em>${t('guide.dashHint')}</em></div>
+  ${bombs ? `<div class="cd-key"><span><kbd>${t('guide.bomb')}</kbd></span><b>${t('guide.avoid')}</b><em>${t('guide.sumoBombHint')}</em></div>` : ''}
   <p>${t('sumo.rule')}</p>
 </div>`;
 /** Neon Sumo: the server runs one match for the whole room; everyone in the room watches it live. */
@@ -820,7 +821,7 @@ function tick(): void {
     el.countdown.innerHTML = count && spec
       ? count === 'go'
         ? `<small>${t('round', { n: r!.round + 1 })} · ${roundLabel(spec)}</small><span class="go">${t('go')}</span>`
-        : `<small>${t('round', { n: r!.round + 1 })} · ${roundLabel(spec)}</small><span>${count}</span>${spec.game === 'runner' ? runnerGuide(isSurvival(r!)) : spec.game === 'whack' ? whackGuide(r!.total, spec.diff === 'hard') : spec.game === 'sumo' ? sumoGuide() : ''}`
+        : `<small>${t('round', { n: r!.round + 1 })} · ${roundLabel(spec)}</small><span>${count}</span>${spec.game === 'runner' ? runnerGuide(isSurvival(r!)) : spec.game === 'whack' ? whackGuide(r!.total, spec.diff === 'hard') : spec.game === 'sumo' ? sumoGuide(spec.diff === 'hard') : ''}`
       : '';
   }
   quiet = false;

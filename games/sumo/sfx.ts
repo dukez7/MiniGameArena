@@ -81,6 +81,16 @@ class Sfx {
     this.hiss(0.35, 0.25, 300, 0.7);
   }
 
+  land(): void {
+    this.tone(160, 0.14, 'sine', 0.35, 0, 70);
+  }
+
+  boom(): void {
+    this.tone(90, 0.7, 'sine', 0.8, 0, 30);
+    this.tone(300, 0.4, 'square', 0.12, 0, 40);
+    this.hiss(0.6, 0.7, 200, 0.6);
+  }
+
   win(): void {
     [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.35, 'triangle', 0.22, i * 0.11));
     this.tone(1568, 0.6, 'sine', 0.12, 0.45);
