@@ -86,18 +86,6 @@ apt install -y caddy && cp deploy/Caddyfile /etc/caddy/Caddyfile && systemctl re
 
 Mỗi lần có code mới trên `main`: `bash /opt/minigame-arena/deploy/update.sh` (bằng root). Giải đang chơi sẽ mất khi server khởi động lại.
 
-### Trên Render
-
-Dùng `Dockerfile` và `render.yaml` (Render Blueprint, một instance, vùng Singapore):
-
-1. Trên Render chọn New → Blueprint, kết nối GitHub và chọn repo này.
-2. Render đọc `render.yaml`, build image Docker và cho link dạng `https://minigame-arena.onrender.com`.
-
-Phòng chỉ lưu trong RAM, nên mỗi lần server khởi động lại thì mọi giải đang chơi sẽ mất. Điều này xảy ra cả khi deploy:
-`autoDeploy` đang bật, nên mỗi lần push lên `main` là Render deploy lại. Gói free ngủ sau khoảng 15 phút không có ai
-vào, lần mở tiếp theo mất chừng 30 đến 60 giây để server dậy. Khi thêm game mới, nhớ thêm thư mục `games/<game>/core` vào
-`Dockerfile`, vì server cần logic của từng game để chấm điểm.
-
 ## Discord Activity
 
 Arena chạy được như một Activity trong kênh voice Discord. Mọi người mở Activity trong cùng một lần khởi chạy sẽ vào chung một phòng, ai bấm "Vào phòng" trước làm chủ phòng. Nếu server có client secret, mỗi người bấm Authorize một lần là tên Discord tự điền vào.
