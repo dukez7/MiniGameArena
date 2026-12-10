@@ -1,3 +1,4 @@
+import type { Snap } from '../../games/sumo/core/sim.ts';
 import type { ClientMsg, Params, RoomView, ServerMsg } from './protocol.ts';
 
 /**
@@ -7,6 +8,8 @@ import type { ClientMsg, Params, RoomView, ServerMsg } from './protocol.ts';
 export class RoomClient {
   room: RoomView | null = null;
   onRoom: (room: RoomView | null) => void = () => {};
+  /** Fight rounds: the live match, without re-rendering the arena. */
+  onState: (s: Snap) => void = () => {};
   /** A dictionary key (see `tr` in games/shared/i18n.ts) and its params. */
   onError: (key: string | undefined, params?: Params) => void = () => {};
 
@@ -84,6 +87,9 @@ export class RoomClient {
         this.room = msg.room;
         if (this.rejoin) this.rejoin.code = msg.room.code;
         this.onRoom(msg.room);
+        break;
+      case 'state':
+        this.onState(msg.s);
         break;
       case 'left':
         this.room = null;

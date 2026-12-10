@@ -44,3 +44,30 @@ describe('arena:load image', () => {
     expect(load(undefined)).toMatchObject({ image: '' });
   });
 });
+
+describe('fight messages', () => {
+  const b = [100, -200, 3, 0, 50, 60, 7, 5];
+  it('parses arena:state with a numeric snapshot and rejects junk', () => {
+    expect(parseHostMsg({ type: 'arena:state', s: { tick: 4, r: 99.5, b } })).toEqual({ type: 'arena:state', s: { tick: 4, r: 99.5, b } });
+    expect(parseHostMsg({ type: 'arena:state', s: { tick: 4, r: 99.5, b: 'x' } })).toBeNull();
+    expect(parseHostMsg({ type: 'arena:state', s: { tick: 4, r: 99.5, b: [1, 2, 'a', 4] } })).toBeNull();
+    expect(parseHostMsg({ type: 'arena:state', s: { tick: 4, r: 99.5, b: Array(16 * 4 + 4).fill(0) } })).toBeNull();
+    expect(parseHostMsg({ type: 'arena:state', s: { tick: 4, r: 99.5, b: [1, 2, 3] } })).toBeNull();
+    expect(parseHostMsg({ type: 'arena:state' })).toBeNull();
+  });
+  it('parses arena:roster names (at most 16, each at most 40 chars) and me in -1..15', () => {
+    expect(parseHostMsg({ type: 'arena:roster', names: ['An', 'Bo'], me: 1 })).toEqual({ type: 'arena:roster', names: ['An', 'Bo'], me: 1 });
+    expect(parseHostMsg({ type: 'arena:roster', names: ['An'], me: -1 })).toEqual({ type: 'arena:roster', names: ['An'], me: -1 });
+    expect(parseHostMsg({ type: 'arena:roster', names: ['An'], me: 16 })).toBeNull();
+    expect(parseHostMsg({ type: 'arena:roster', names: Array(17).fill('x'), me: 0 })).toBeNull();
+    expect(parseHostMsg({ type: 'arena:roster', names: ['x'.repeat(41)], me: 0 })).toBeNull();
+    expect(parseHostMsg({ type: 'arena:roster', names: [3], me: 0 })).toBeNull();
+  });
+  it('parses arena:input and rejects dir 16 or dash 2', () => {
+    expect(parseGameMsg({ type: 'arena:input', dir: -1, dash: 0 })).toEqual({ type: 'arena:input', dir: -1, dash: 0 });
+    expect(parseGameMsg({ type: 'arena:input', dir: 15, dash: 1 })).toEqual({ type: 'arena:input', dir: 15, dash: 1 });
+    expect(parseGameMsg({ type: 'arena:input', dir: 16, dash: 0 })).toBeNull();
+    expect(parseGameMsg({ type: 'arena:input', dir: 2, dash: 2 })).toBeNull();
+    expect(parseGameMsg({ type: 'arena:input', dir: 0.5, dash: 0 })).toBeNull();
+  });
+});

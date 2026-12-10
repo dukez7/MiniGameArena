@@ -1,6 +1,7 @@
 // Hosts one game iframe and speaks the arena:* postMessage protocol with it.
 import { GAMES, type DiffKey, type GameId } from '../games/registry.ts';
 import { parseGameMsg, type GameMsg, type HostMsg, type Rect } from '../games/shared/embed.ts';
+import type { Snap } from '../games/sumo/core/sim.ts';
 
 export class GameFrame {
   private frame: HTMLIFrameElement | null = null;
@@ -8,6 +9,9 @@ export class GameFrame {
   private wantStart = false;
   /** Jigsaw's tray spot, kept across rounds and sent to every new frame. */
   private trayAt: Rect = { x: 0, y: 0, w: 0, h: 0 };
+  /** Fight rounds: who is who on the floor, sent before the first snapshot. */
+  private names: string[] | null = null;
+  private me = -1;
   /** performance.now() at the round's start, for the elapsed time sent with arena:start. */
   private startedAt = 0;
   private ready = false;
@@ -31,6 +35,7 @@ export class GameFrame {
         this.ready = true;
         this.post({ type: 'arena:tray', ...this.trayAt });
         if (this.puzzle) this.post({ type: 'arena:load', ...this.puzzle });
+        if (this.names) this.post({ type: 'arena:roster', names: this.names, me: this.me });
         if (this.wantStart) this.postStart();
       } else this.onMsg(m);
     });
@@ -71,6 +76,17 @@ export class GameFrame {
     this.post({ type: 'arena:start', elapsed: performance.now() - this.startedAt });
   }
 
+  /** Fight rounds: names in blob order and this player's blob (-1: watching). */
+  roster(names: string[], me: number): void {
+    if (this.names && this.me === me && this.names.join('\n') === names.join('\n')) return;
+    [this.names, this.me] = [names, me];
+    if (this.ready) this.post({ type: 'arena:roster', names, me });
+  }
+
+  state(s: Snap): void {
+    if (this.ready) this.post({ type: 'arena:state', s });
+  }
+
   tray(r: Rect): void {
     const a = this.trayAt;
     if (a.x === r.x && a.y === r.y && a.w === r.w && a.h === r.h) return;
@@ -88,6 +104,8 @@ export class GameFrame {
     this.frame?.remove();
     this.frame = null;
     this.puzzle = null;
+    this.names = null;
+    this.me = -1;
     this.wantStart = false;
     this.ready = false;
     this.stopped = false;

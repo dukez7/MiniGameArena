@@ -1,13 +1,22 @@
 // postMessage protocol between the arena page (parent) and a game iframe (same origin).
 import { isDiffKey, isMove, type DiffKey, type Move } from '../registry.ts';
+import type { Snap } from '../sumo/core/sim.ts';
 
 /** Puzzle moves or runner inputs (a long survival round logs several thousand). */
 export const MAX_MOVES = 8000;
 
-export type HostMsg = { type: 'arena:load'; diff: DiffKey; seed: number; goal: number; limit: number; image: string } | { type: 'arena:start'; elapsed: number } | { type: 'arena:stop' } | ({ type: 'arena:tray' } & Rect);
+export type HostMsg =
+  | { type: 'arena:load'; diff: DiffKey; seed: number; goal: number; limit: number; image: string }
+  | { type: 'arena:start'; elapsed: number }
+  | { type: 'arena:stop' }
+  | ({ type: 'arena:tray' } & Rect)
+  /** Fight rounds: names in blob order; me = this player's blob, -1 when watching. */
+  | { type: 'arena:roster'; names: string[]; me: number }
+  | { type: 'arena:state'; s: Snap };
 /** Where, in the game page, the arena wants Jigsaw's tray (CSS px); w = 0: the game lays itself out. */
 export type Rect = { x: number; y: number; w: number; h: number };
-export type GameMsg = { type: 'arena:ready' } | { type: 'arena:progress'; moves: Move[] } | { type: 'arena:finish'; moves: Move[] };
+export type GameMsg = { type: 'arena:ready' } | { type: 'arena:progress'; moves: Move[] } | { type: 'arena:finish'; moves: Move[] } | { type: 'arena:input'; dir: number; dash: 0 | 1 };
+const MAX_BLOBS = 16;
 
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
 /** Xếp hình photo URL: a same-origin path only ("//host" is another origin). */
@@ -20,6 +29,16 @@ export function parseHostMsg(data: unknown): HostMsg | null {
   // elapsed: ms since the round started (a page loaded late, or reloaded, joins the round's clock).
   if (data.type === 'arena:start') return { type: 'arena:start', elapsed: typeof data.elapsed === 'number' && data.elapsed > 0 ? data.elapsed : 0 };
   if (data.type === 'arena:stop') return { type: data.type };
+  if (data.type === 'arena:state' && isRecord(data.s)) {
+    const { tick, r, b } = data.s;
+    const ok = typeof tick === 'number' && typeof r === 'number' && Array.isArray(b) && b.length % 4 === 0 && b.length <= MAX_BLOBS * 4 && b.every((n) => typeof n === 'number');
+    return ok ? { type: 'arena:state', s: { tick, r, b } } : null;
+  }
+  if (data.type === 'arena:roster') {
+    const { names, me } = data;
+    const ok = Array.isArray(names) && names.length <= MAX_BLOBS && names.every((n) => typeof n === 'string' && n.length <= 40) && Number.isInteger(me) && (me as number) >= -1 && (me as number) < MAX_BLOBS;
+    return ok ? { type: 'arena:roster', names, me: me as number } : null;
+  }
   if (data.type === 'arena:tray') {
     const [x, y, w, h] = [data.x, data.y, data.w, data.h].map((v) => (typeof v === 'number' && v > 0 && v < 1e5 ? v : 0));
     return { type: 'arena:tray', x, y, w: h ? w : 0, h };
@@ -34,6 +53,10 @@ export function parseHostMsg(data: unknown): HostMsg | null {
 export function parseGameMsg(data: unknown): GameMsg | null {
   if (!isRecord(data)) return null;
   if (data.type === 'arena:ready') return { type: 'arena:ready' };
+  if (data.type === 'arena:input') {
+    const { dir, dash } = data;
+    return Number.isInteger(dir) && (dir as number) >= -1 && (dir as number) < 16 && (dash === 0 || dash === 1) ? { type: 'arena:input', dir: dir as number, dash } : null;
+  }
   if ((data.type === 'arena:progress' || data.type === 'arena:finish') && isMoves(data.moves)) {
     return { type: data.type, moves: data.moves };
   }

@@ -130,9 +130,11 @@ const store = {
 };
 
 const room = new RoomClient();
+room.onState = (s) => frame.state(s);
 /** This player's latest move list for the loaded frame, replayed to light each finished colour. */
 let mine: { key: string; moves: Move[] } = { key: '', moves: [] };
 const frame = new GameFrame(el.stage, (m) => {
+  if (m.type === 'arena:input') return room.send({ t: 'input', dir: m.dir, dash: m.dash });
   if (m.type !== 'arena:ready') mine = { key: frame.key, moves: m.moves };
   if (m.type === 'arena:progress') room.send({ t: 'progress', moves: m.moves });
   else if (m.type === 'arena:finish') room.send({ t: 'finish', moves: m.moves });
