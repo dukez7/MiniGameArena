@@ -675,6 +675,12 @@ export class Stage {
     l.squash *= 0.86;
     g.save();
     g.translate(sx, sy);
+    // The server stops stepping once the fight closes; survivors hop so the lingering frame doesn't look frozen.
+    if (this.winner >= 0 && !b.dead) {
+      const hop = Math.abs(Math.sin(now / (won ? 160 : 230) + i * 1.7));
+      g.translate(0, -hop * R * (won ? 0.5 : 0.25));
+      g.scale(1 + (1 - hop) * 0.08, 1 - (1 - hop) * 0.08);
+    }
     g.globalAlpha = alpha;
     g.rotate(spin);
     if (l.squash > 0.05) {
