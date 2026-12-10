@@ -1,6 +1,7 @@
 /** WebSocket message shapes shared by the arena client and server (`/api/ws`). */
 import type { DiffKey, GameId, Move } from '../../games/registry.ts';
 import type { Key } from '../../games/shared/i18n.ts';
+import type { Snap } from '../../games/sumo/core/sim.ts';
 
 export interface RoundSpec {
   game: GameId;
@@ -55,6 +56,8 @@ export interface RoomView {
   /** Overall standings, set in 'final'. */
   standings: string[] | null;
   players: PlayerView[];
+  /** Fight rounds: player ids in blob order; null otherwise. */
+  roster: string[] | null;
 }
 
 export type ClientMsg =
@@ -68,12 +71,16 @@ export type ClientMsg =
   | { t: 'start' }
   | { t: 'progress'; moves: Move[] }
   | { t: 'finish'; moves: Move[] }
+  /** Fight rounds: dir -1 (idle) or 0..15, dash 0/1. */
+  | { t: 'input'; dir: number; dash: 0 | 1 }
   | { t: 'reset' };
 
 export type ServerMsg =
   | { t: 'pong'; c: number; s: number }
   | { t: 'room'; room: RoomView }
   | { t: 'left' }
+  /** Fight rounds: the live match, 15 times a second. */
+  | { t: 'state'; s: Snap }
   /** The host left: the room is gone and everyone goes back home. */
   | { t: 'closed'; key: Key; params?: Params }
   | { t: 'error'; key: Key; params?: Params };
@@ -99,5 +106,6 @@ export const LIMITS = {
   imageBudget: 200 * 1024 * 1024,
   /** Jigsaw has one mode and its own default length. */
   jigsawLimitSec: 240,
+  sumoLimitSec: 90,
   defaultLimitSec: { easy: 90, medium: 150, hard: 210 } as Record<DiffKey, number>,
 };

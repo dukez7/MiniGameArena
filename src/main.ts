@@ -166,7 +166,7 @@ const me = (r: RoomView) => r.players.find((p) => p.id === store.playerId);
 const isHost = (r: RoomView) => r.hostId === store.playerId;
 /** Jigsaw: the round's uploaded photo, or the sample picture. */
 const photoUrl = (code: string, s: RoundSpec) => (s.game !== 'jigsaw' ? '' : s.image ? `/api/room/${code}/images/${s.image}` : '/thumbs/liquid.jpg');
-const gameTag = (g: GameId) => t(GAMES[g].kind === 'puzzle' ? 'tag.puzzle' : 'tag.survival');
+const gameTag = (g: GameId) => t(`tag.${GAMES[g].kind}`);
 const thumb = (g: GameId, w: number) => `<img src="/thumbs/${g}.jpg" alt="" width="${w}" height="${(w * 5) / 8}" />`;
 /** Controls shown on the runner's countdown screen. */
 const runnerGuide = (final: boolean) => `<div class="cd-guide">

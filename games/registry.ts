@@ -6,10 +6,11 @@ import { generateLevel as nutLevel } from './nut/core/generator.ts';
 import { applyMove, canMove, isBoltDone } from './nut/core/rules.ts';
 import * as runner from './runner/core/sim.ts';
 import * as whack from './whack/core/sim.ts';
+import * as sumo from './sumo/core/sim.ts';
 import { adjacent, COLS, PIECES } from './jigsaw/core/puzzle.ts';
 
 export { DIFFS, isDiffKey, type DiffKey };
-export type GameId = 'liquid' | 'nut' | 'runner' | 'whack' | 'jigsaw';
+export type GameId = 'liquid' | 'nut' | 'runner' | 'whack' | 'jigsaw' | 'sumo';
 export type Move = [number, number];
 
 export interface Puzzle {
@@ -62,11 +63,22 @@ export interface SurvivalDef extends BaseDef {
   maxAction(diff: DiffKey): number;
 }
 
-export type GameDef = PuzzleDef | SurvivalDef;
+/** Shared-floor games: the server runs one match for the whole room and streams snapshots. */
+export interface FightDef extends BaseDef {
+  kind: 'fight';
+  createMatch(diff: DiffKey, seed: number, n: number, limitSec: number): object;
+  /** Returns the blobs that fell on this tick. */
+  step(m: object, inputs: readonly sumo.Input[]): number[];
+  aliveCount(m: object): number;
+  blob(m: object, i: number): { dead: boolean; deadTick: number; ko: number };
+  snapshot(m: object): sumo.Snap;
+}
+
+export type GameDef = PuzzleDef | SurvivalDef | FightDef;
 
 const inRange = (state: number[][], [a, b]: Move) => a < state.length && b < state.length;
 
-export const GAMES: { liquid: PuzzleDef; nut: PuzzleDef; runner: SurvivalDef; whack: SurvivalDef; jigsaw: PuzzleDef } = {
+export const GAMES: { liquid: PuzzleDef; nut: PuzzleDef; runner: SurvivalDef; whack: SurvivalDef; jigsaw: PuzzleDef; sumo: FightDef } = {
   liquid: {
     kind: 'puzzle',
     id: 'liquid',
@@ -145,10 +157,24 @@ export const GAMES: { liquid: PuzzleDef; nut: PuzzleDef; runner: SurvivalDef; wh
     },
     doneCount: (state) => PIECES - state.length,
   },
+  sumo: {
+    kind: 'fight',
+    id: 'sumo',
+    label: 'Neon Sumo',
+    path: '/games/sumo/',
+    createMatch: sumo.createMatch,
+    step: (m, inputs) => sumo.step(m as sumo.Match, inputs),
+    aliveCount: (m) => sumo.aliveCount(m as sumo.Match),
+    blob(m, i) {
+      const { dead, deadTick, ko } = (m as sumo.Match).blobs[i];
+      return { dead, deadTick, ko };
+    },
+    snapshot: (m) => sumo.snapshot(m as sumo.Match),
+  },
 };
 
 export function isGameId(x: unknown): x is GameId {
-  return x === 'liquid' || x === 'nut' || x === 'runner' || x === 'whack' || x === 'jigsaw';
+  return x === 'liquid' || x === 'nut' || x === 'runner' || x === 'whack' || x === 'jigsaw' || x === 'sumo';
 }
 
 export function isMove(x: unknown): x is Move {

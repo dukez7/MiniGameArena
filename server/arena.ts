@@ -3,6 +3,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import { GAMES, isDiffKey, isGameId, isMove, type Move, type Puzzle, type SurvivalDef } from '../games/registry.ts';
 import { TICK_MS } from '../games/runner/core/sim.ts';
+import type { Input } from '../games/sumo/core/sim.ts';
 import { MAX_MOVES } from '../games/shared/embed.ts';
 import { LIMITS, type PlayerView, type RoomState, type RoomView, type RoundSpec, type ServerMsg, type Params } from '../src/net/protocol.ts';
 import type { Key } from '../games/shared/i18n.ts';
@@ -67,6 +68,10 @@ interface Room {
   timers: NodeJS.Timeout[];
   /** Xếp hình photos by id, oldest first; gone with the room. */
   images: Map<string, Buffer>;
+  /** Fight rounds: the live match, player ids in blob order and each blob's latest input. */
+  match: object | null;
+  roster: string[];
+  fightInputs: Input[];
 }
 
 interface Conn {
@@ -160,6 +165,7 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
     ranking: room.state === 'playing' || room.state === 'countdown' ? liveRanking(room) : roundRanking(room),
     eliminated: room.eliminated,
     standings: room.standings,
+    roster: room.match ? room.roster : null,
     players: [...room.players.values()].map(
       (p): PlayerView => ({
         id: p.id,
@@ -430,6 +436,9 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
         players: new Map(),
         timers: [],
         images: new Map(),
+        match: null,
+        roster: [],
+        fightInputs: [],
       };
       room.players.set(msg.playerId, newPlayer(msg.playerId, msg.secret, name, conn.ws));
       rooms.set(room.code, room);

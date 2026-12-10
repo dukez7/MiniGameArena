@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { solve as solveLiquid } from './liquid/core/solver.ts';
 import { solve as solveNut } from './nut/core/solver.ts';
-import { GAMES, isMove } from './registry.ts';
+import { GAMES, isGameId, isMove } from './registry.ts';
 import { COLS, edges, PIECES, ROWS, trayOrder } from './jigsaw/core/puzzle.ts';
 
 const solvers = { liquid: solveLiquid, nut: solveNut };
@@ -72,5 +72,18 @@ describe('jigsaw', () => {
     expect(edges(7)).toEqual(edges(7));
     expect([...trayOrder(7)].sort((a, b) => a - b)).toEqual(Array.from({ length: PIECES }, (_, i) => i));
     expect(trayOrder(7)).not.toEqual(trayOrder(8));
+  });
+});
+
+describe('sumo', () => {
+  it('is a fight game whose match runs through the registry', () => {
+    const g = GAMES.sumo;
+    expect(g.kind).toBe('fight');
+    expect(isGameId('sumo')).toBe(true);
+    const m = g.createMatch('easy', 123456, 3, 60);
+    for (let t = 0; t < 30; t++) g.step(m, []);
+    expect(g.aliveCount(m)).toBe(3);
+    expect(g.blob(m, 0)).toEqual({ dead: false, deadTick: -1, ko: 0 });
+    expect(g.snapshot(m).b.length).toBe(12);
   });
 });
