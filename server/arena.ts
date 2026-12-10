@@ -342,8 +342,9 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
       const msg: ServerMsg = { t: 'state', s };
       for (const p of room.players.values()) send(p.ws, msg);
     }
+    // The page keeps the playing view for a few seconds after the close (crown), so it must already show this fall.
+    if (fell.length) broadcast(room);
     if (game.aliveCount(m) <= 1) closeRound(room);
-    else if (fell.length) broadcast(room);
   };
 
   /** Goal rounds: everyone reached the goal. One life: everyone fell; or, in the final, one runner is left standing. */

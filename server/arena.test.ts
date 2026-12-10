@@ -362,6 +362,17 @@ describe('arena', () => {
       expect(r.eliminated).toHaveLength(2);
     });
 
+    it('shows the last fall in a playing view before the result, so the frame linger has a current ranking', () => {
+      const { ps, host: h, v } = started(['A1', 'B2', 'C3'], [sumo(), easy('liquid')]);
+      for (const p of ps.slice(1)) steer(v, p, false);
+      at(v, 4000);
+      expect(h.view().state).toBe('result');
+      const views = ps[0].sent.filter((m): m is { t: 'room'; room: RoomView } => m.t === 'room').map((m) => m.room);
+      const last = views[views.findIndex((r) => r.state === 'result') - 1];
+      expect(last.state).toBe('playing');
+      expect(last.players.filter((p) => p.deadMs !== null)).toHaveLength(2);
+    });
+
     it('closes once when everyone falls at once', () => {
       const { ps, host: h, v } = started(['A1', 'B2', 'C3'], [sumo(), sumo()], 2);
       for (const p of ps) steer(v, p, false);
