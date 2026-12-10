@@ -248,7 +248,7 @@ function renderLobby(r: RoomView): void {
   const row = (p: PlayerView) => {
     const h = p.id === r.hostId;
     return `<li class="${h ? 'host' : ''}${p.id === store.playerId ? ' me' : ''}${p.connected ? '' : ' off'}">
-        ${h ? CROWN : ''}<span class="nm">${escapeHtml(p.name)}</span>${h ? `<small>${t('lobby.host')}</small>` : p.id === store.playerId ? `<small class="you">${t('you')}</small>` : ''}
+        ${h ? CROWN : avatar(p.name)}<span class="nm">${escapeHtml(p.name)}</span>${h ? `<small>${t('lobby.host')}</small>` : p.id === store.playerId ? `<small class="you">${t('you')}</small>` : ''}
       </li>`;
   };
   const owner = r.players.find((p) => p.id === r.hostId);
@@ -493,11 +493,17 @@ function leaveRoom(): void {
 }
 el.btnLeave.addEventListener('click', leaveRoom);
 el.btnLeaveArena.addEventListener('click', leaveRoom);
-el.roomCode.addEventListener('click', () => {
-  if (inDiscord) return; // invite links don't open inside Discord; everyone in the launch is already in
-  const link = `${location.origin}/?room=${el.roomCode.textContent}`;
-  void navigator.clipboard?.writeText(link).then(() => toast('lobby.copied'));
-});
+// Inside Discord, location.origin is Discord's proxy, which a plain browser cannot open.
+const PUBLIC_ORIGIN = 'https://minigame-arena.dukethebot.xyz';
+function copyInvite(): void {
+  const code = el.roomCode.textContent ?? '';
+  const origin = inDiscord ? PUBLIC_ORIGIN : location.origin;
+  const fallback = () => toast('lobby.openAt', { url: origin.replace(/^https?:\/\//, ''), code });
+  if (!navigator.clipboard) return fallback();
+  navigator.clipboard.writeText(`${origin}/?room=${code}`).then(() => toast('lobby.copied'), fallback);
+}
+el.roomCode.addEventListener('click', copyInvite);
+$('btnCopy').addEventListener('click', copyInvite);
 
 // ---------------------------------------------------------------- arena
 function statusOf(r: RoomView, p: PlayerView): string {
@@ -622,14 +628,20 @@ function finalCard(r: RoomView): string {
   const champ = ps[0] ? t('final.champ', { name: `<b>${escapeHtml(ps[0].name)}</b>` }) : '';
   const myPlace = ps.findIndex((p) => p.id === store.playerId) + 1;
   return `<div class="final-card">
-    ${TROPHY}
-    <span class="pill">${r.finalists === null ? t('final.over') : t('final.prizes', { n: prizes })}</span>
-    <h2>${t('final.title')}</h2>
-    <p class="champ-line">${champ}</p>
-    ${myPlace ? `<p class="champ-line">${t('final.mine', { place: `<b>${myPlace}/${ps.length}</b>` })}</p>` : ''}
+    <header class="final-head">
+      ${TROPHY}
+      <span class="pill">${r.finalists === null ? t('final.over') : t('final.prizes', { n: prizes })}</span>
+      <h2>${t('final.title')}</h2>
+      <div class="lines"><p class="champ-line">${champ}</p>
+      ${myPlace ? `<p class="champ-line">${t('final.mine', { place: `<b>${myPlace}/${ps.length}</b>` })}</p>` : ''}</div>
+    </header>
     <div class="podium">${podium}</div>
     ${rest ? `<ol class="final-list">${rest}</ol>` : ''}
-    ${isHost(r) ? `<button class="btn primary" id="btnReset" type="button">${t('final.new')}</button><button class="link" id="btnLeaveFinal" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>${t('leave')}</button>` : `<p class="hint">${t('final.wait')}</p>`}
+    <div class="final-actions">
+      ${isHost(r) ? `<button class="btn primary" id="btnReset" type="button">${t('final.new')}</button>` : ''}
+      <button class="btn" id="btnLeaveFinal" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>${t('leave')}</button>
+      ${isHost(r) ? '' : `<p class="hint">${t('final.wait')}</p>`}
+    </div>
   </div>`;
 }
 
@@ -861,7 +873,7 @@ function render(r: RoomView | null): void {
     return;
   }
   shown = r;
-  const soundAt = r?.state === 'lobby' ? el.lobbyActions : r && r.state !== 'final' ? el.arenaActions : document.body;
+  const soundAt = r?.state === 'lobby' ? el.lobbyActions : r?.state === 'final' ? el.stage : r ? el.arenaActions : document.body;
   if (el.btnSound.parentElement !== soundAt) soundAt.append(el.btnLang, el.btnSound);
   renderRain(r);
   el.home.hidden = !!r;

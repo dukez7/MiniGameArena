@@ -31,9 +31,10 @@
   <!-- Lobby: players + round setup -->
   <section class="screen lobby" id="lobby" hidden>
     <header class="bar">
-      <div>
+      <div class="ticket">
         <span class="label" data-i18n="lobby.code">Mã phòng</span>
         <button class="code-btn" id="roomCode" type="button" title="Bấm để sao chép link mời" data-i18n-title="lobby.copyTitle">------</button>
+        <button class="copy-btn" id="btnCopy" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><span data-i18n="lobby.copy">Sao chép link mời</span></button>
       </div>
       <div class="bar-actions" id="lobbyActions"><button class="link" id="btnLeave" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg><span data-i18n="leave">Rời phòng</span></button></div>
     </header>
@@ -49,9 +50,11 @@
         <ol class="rounds" id="rounds"></ol>
         <input type="file" id="photoInput" accept="image/*" hidden />
         <button class="btn add-round" id="btnAddRound" type="button" data-i18n="lobby.addRound">+ Thêm màn</button>
-        <label class="finalists"><span data-i18n="lobby.prizes">Số người nhận giải</span> <select id="finalists"></select></label>
-        <p class="hint" id="lobbyHint"></p>
-        <button class="btn primary wide" id="btnStart" type="button" data-i18n="lobby.start">Bắt đầu giải</button>
+        <div class="start-bar">
+          <label class="finalists"><span data-i18n="lobby.prizes">Nhận giải</span> <select id="finalists"></select></label>
+          <p class="hint" id="lobbyHint"></p>
+          <button class="btn primary" id="btnStart" type="button" data-i18n="lobby.start">Bắt đầu</button>
+        </div>
       </section>
     </div>
   </section>
