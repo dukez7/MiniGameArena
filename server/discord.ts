@@ -89,8 +89,12 @@ export function registerDiscord(
   app.get('/api/avatar/:id/:hash', async (req, reply) => {
     const { id, hash } = req.params as { id: string; hash: string };
     const key = `${id}/${hash.replace(/\.png$/, '')}`;
-    const png = cleanAvatar(key) ? await fetchAvatar(key) : null;
-    if (!png) return reply.code(404).send({ error: 'err.discord' });
+    if (!cleanAvatar(key)) return reply.code(404).send({ error: 'err.discord' });
+    const png = await fetchAvatar(key);
+    if (!png) {
+      req.log.warn({ key }, 'discord avatar fetch failed');
+      return reply.code(404).send({ error: 'err.discord' });
+    }
     return reply.header('content-type', 'image/png').header('cache-control', 'public, max-age=86400').send(png);
   });
   app.get('/api/discord/config', async (_req, reply) =>

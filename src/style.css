@@ -134,7 +134,8 @@ ol { margin: 0; padding: 0; list-style: none; }
 .players li.host { padding: 10px 12px; background: linear-gradient(90deg, rgba(255, 194, 61, 0.2), rgba(255, 194, 61, 0.05)); outline: 1px solid rgba(255, 194, 61, 0.6); outline-offset: -1px; box-shadow: 0 0 18px rgba(255, 194, 61, 0.12); }
 .players li.host .nm { font-weight: 700; }
 .players li.host small { padding: 2px 8px; border-radius: 999px; background: rgba(255, 194, 61, 0.18); color: var(--gold); font-weight: 600; }
-.players .crown { width: 18px; height: 18px; flex: none; fill: var(--gold); filter: drop-shadow(0 0 4px rgba(255, 194, 61, 0.6)); }
+.host-crown { display: inline-flex; flex: none; }
+.players .crown { width: 22px; height: 22px; flex: none; fill: var(--gold); filter: drop-shadow(0 0 4px rgba(255, 194, 61, 0.6)); }
 .players small.you { color: var(--cyan); }
 /* Divider between the host and the others. */
 .players li.sep { padding: 4px 2px 0; background: none; gap: 10px; color: var(--muted); font-size: 12px; }

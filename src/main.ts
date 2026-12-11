@@ -262,7 +262,7 @@ function renderLobby(r: RoomView): void {
   const row = (p: PlayerView) => {
     const h = p.id === r.hostId;
     return `<li class="${h ? 'host' : ''}${p.id === store.playerId ? ' me' : ''}${p.connected ? '' : ' off'}${p.bot ? ' bot' : ''}">
-        ${h ? CROWN : p.bot ? BOT : avatar(p)}<span class="nm">${escapeHtml(p.name)}</span>${h ? `<small>${t('lobby.host')}</small>` : p.id === store.playerId ? `<small class="you">${t('you')}</small>` : ''}
+        ${p.bot ? BOT : avatar(p)}<span class="nm">${escapeHtml(p.name)}</span>${h ? `<span class="host-crown" role="img" aria-label="${t('lobby.host')}" title="${t('lobby.host')}">${CROWN}</span>` : p.id === store.playerId ? `<small class="you">${t('you')}</small>` : ''}
         ${p.bot && host ? `<button class="bot-x" type="button" data-bot="${escapeHtml(p.id)}" title="${t('lobby.removeBot')}" aria-label="${t('lobby.removeBot')}">×</button>` : ''}
       </li>`;
   };
@@ -647,14 +647,26 @@ const TROPHY = `<svg class="trophy" viewBox="0 0 64 64" aria-hidden="true">
   <path d="m32 13 2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.5-4.8 2.5.9-5.4-3.9-3.8 5.4-.8z" fill="#fff"/>
 </svg>`;
 
+/** Discord pictures that failed to load: drawn as the letter circle from then on. */
+const badPics = new Set<string>();
+
 /** The player's Discord picture, or a coloured circle with the first letter of their name. */
 function avatar({ name, avatar: pic }: { name: string; avatar: string | null }): string {
-  if (pic) return `<img class="avatar" src="/api/avatar/${pic}.png" alt="" loading="lazy">`;
+  if (pic && !badPics.has(pic)) return `<img class="avatar" src="/api/avatar/${pic}.png" alt="" loading="lazy" data-pic="${pic}" data-name="${escapeHtml(name)}">`;
   let h = 0;
   for (const ch of name) h = (h * 31 + ch.codePointAt(0)!) >>> 0;
   const initial = [...name.trim()][0]?.toUpperCase() ?? '?';
   return `<span class="avatar" style="--a:${cssColor(PALETTE[h % PALETTE.length])}">${escapeHtml(initial)}</span>`;
 }
+
+// A picture that fails (Discord down, no such avatar) swaps to the letter circle instead of a broken image.
+document.addEventListener('error', (e) => {
+  const img = e.target;
+  if (!(img instanceof HTMLImageElement) || !img.dataset.pic) return;
+  badPics.add(img.dataset.pic);
+  const title = img.title;
+  img.outerHTML = avatar({ name: img.dataset.name ?? '', avatar: null }).replace('class="avatar"', `class="avatar" title="${escapeHtml(title)}"`);
+}, true);
 
 /** Final-round result for finalists, elimination round for everyone else. */
 function finalLine(r: RoomView, p: PlayerView): { main: string; sub: string } {
