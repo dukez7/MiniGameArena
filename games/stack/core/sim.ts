@@ -37,12 +37,12 @@ const KICKS = [0, -1, 1, -2, 2];
 const FALL: Record<DiffKey, number> = { easy: 36, medium: 18, hard: 18 };
 /** Speed shown on the page (1 = easy). */
 export const SPEED: Record<DiffKey, number> = { easy: 1, medium: 2, hard: 2 };
-const LOCK_TICKS = 15;
+const LOCK_TICKS = 20;
 /** Points for clearing 0..4 rows with one piece. */
 export const POINTS = [0, 1, 3, 5, 8];
 /** The goal when the host leaves it empty: about one point every 6 s of the round. */
 export const goalFor = (limitSec: number) => Math.max(5, Math.round(limitSec / 6));
-const MAX_RESETS = 5;
+const MAX_RESETS = 10;
 
 export interface Piece { k: number; r: number; x: number; y: number; }
 
