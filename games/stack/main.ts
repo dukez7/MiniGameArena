@@ -95,6 +95,8 @@ function press(action: number): void {
     shakeAt = performance.now();
     sfx.slam();
     locked();
+    // A slam can top out or reach the goal at once; update() skips a run that is over, so report it here.
+    if (runOver(r)) over();
   } else if (JSON.stringify(r.cur) !== before) {
     if (action === ROTATE) sfx.rotate();
     else if (action !== SOFT) sfx.move();
