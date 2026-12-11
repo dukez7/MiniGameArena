@@ -458,7 +458,10 @@ function watchJoin(pair: Move): boolean {
   place(ga);
   return true;
 }
-if (watching) setInterval(watchNext, 50);
+if (watching) {
+  setInterval(watchNext, 50);
+  document.body.classList.add('watch');
+}
 
 if (debug) {
   const ready = () => new Promise<void>((r) => { const t = () => (img && playing ? r() : setTimeout(t, 50)); t(); });

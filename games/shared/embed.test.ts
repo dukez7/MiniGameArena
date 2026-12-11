@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_MOVES, parseGameMsg, parseHostMsg } from './embed.ts';
+import { MAX_MOVES, parseGameMsg, parseHostMsg, WATCH_LAG_TICKS, watchPace } from './embed.ts';
 
 describe('parseHostMsg', () => {
   it('accepts valid messages', () => {
@@ -86,5 +86,25 @@ describe('fight messages', () => {
     expect(parseGameMsg({ type: 'arena:input', dir: 16, dash: 0 })).toBeNull();
     expect(parseGameMsg({ type: 'arena:input', dir: 2, dash: 2 })).toBeNull();
     expect(parseGameMsg({ type: 'arena:input', dir: 0.5, dash: 0 })).toBeNull();
+  });
+});
+
+describe('watchPace', () => {
+  /** Plays clock ticks 0..end with a feed that reports every 6 ticks and reaches the spectator `delay` ticks late. */
+  const play = (delay: number, end = 600) => {
+    const pace = watchPace();
+    const out: number[] = [];
+    for (let c = 0; c <= end; c++) out.push(pace(c, Math.max(0, Math.floor((c - delay) / 6) * 6)));
+    return out;
+  };
+
+  it('keeps the base lag when reports arrive in time', () => {
+    expect(play(5).at(-1)).toBe(600 - WATCH_LAG_TICKS);
+  });
+
+  it('moves every frame once settled when reports arrive later than the base lag', () => {
+    const out = play(40);
+    const steps = out.slice(120).map((v, i) => v - out[119 + i]);
+    expect(Math.min(...steps)).toBeGreaterThan(0.9);
   });
 });

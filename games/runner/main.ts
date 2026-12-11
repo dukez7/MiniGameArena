@@ -1,6 +1,6 @@
 // Neon Runner page: embed-only controller and Canvas 2D renderer around the shared simulation.
 import type { DiffKey } from '../liquid/core/types.ts';
-import { isWatched, onHostMessage, sendToHost, WATCH_LAG_TICKS, WATCH_SKIP_TICKS, WATCHED_SEND_MS, watchMode } from '../shared/embed.ts';
+import { isWatched, onHostMessage, sendToHost, WATCH_SKIP_TICKS, WATCHED_SEND_MS, watchMode, watchPace } from '../shared/embed.ts';
 import { followLang } from '../shared/i18n.ts';
 import {
   advanceSession, applySession, autopilot, BLADE, bladeDir, CEILING, createSession, HUB_Y, WINDMILL, ORB_BONUS, runProgress, DRONE, DUCK, LASER, LASER_HIGH_Y, LASER_LOW_H, LASER_PERIOD, JUMP, PLAYER_W, PLAYER_X, playerH, RELEASE, RESTART, sessionOver, STAND,
@@ -41,6 +41,7 @@ let autoQueue: Input[] = [];
 const watching = watchMode();
 /** Spectating: the tick the server has judged the watched player up to, and how many of their inputs are applied. */
 let feedTick = 0;
+let pace = watchPace();
 let applied = 0;
 
 function formatTime(ms: number): string {
@@ -60,6 +61,7 @@ function load(diff: DiffKey, seed: number, goal: number, limit: number): void {
   inputs = [];
   sent = 0;
   feedTick = 0;
+  pace = watchPace();
   applied = 0;
   started = false;
   stopped = false;
@@ -139,7 +141,7 @@ function over(): void {
 function update(now: number): void {
   if (!ses || !run || !started || stopped || sessionOver(ses)) return;
   const clock = Math.floor((now - startedAt) / TICK_MS);
-  const target = watching ? Math.min(feedTick, clock - WATCH_LAG_TICKS) : clock;
+  const target = watching ? Math.floor(pace(clock, feedTick)) : clock;
   if (watching && target - ses.tick > WATCH_SKIP_TICKS) {
     applied = advanceSession(ses, inputs, applied, target - 1);
     run = ses.run;

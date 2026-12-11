@@ -3,11 +3,11 @@
 import { Application, Container, Graphics } from 'pixi.js';
 import gsap from 'gsap';
 import type { DiffKey } from '../liquid/core/types.ts';
-import { isWatched, onHostMessage, sendPointer, sendToHost, WATCH_LAG_TICKS, WATCH_SKIP_TICKS, WATCHED_SEND_MS, watchMode } from '../shared/embed.ts';
+import { isWatched, onHostMessage, sendPointer, sendToHost, WATCH_SKIP_TICKS, WATCHED_SEND_MS, watchMode, watchPace } from '../shared/embed.ts';
 import { followLang } from '../shared/i18n.ts';
 import { advanceSession, BOMB, createSession, gridCols, holeCount, popsAt, sessionOver, tap, TICK_MS, type Session, type TapResult } from './core/sim.ts';
 import { sfx } from './audio/sfx.ts';
-import { drawWeapon, WEAPON_KINDS } from './render/art.ts';
+import { drawWeapon, HAMMER, WEAPON_KINDS } from './render/art.ts';
 import { Board } from './render/Board.ts';
 import { Fx } from './render/Fx.ts';
 
@@ -67,8 +67,11 @@ const watching = watchMode();
 /** Spectating: taps of the watched player received so far, and the tick the server has judged them up to. */
 let fed = 0;
 let feedTick = 0;
+let pace = watchPace();
 /** Spectating: the watched player's pointer samples [x, y in cells from hole 0, shown 1/0, tick], played at their tick. */
 let pointers: number[][] = [];
+/** Spectating: the pointer sample shown now. */
+let shownPtr: number[] | null = null;
 /** Debug only: the autopilot plays until this tick, smashing rats this many ticks after they pop. */
 let autoUntil = -1;
 let autoReact = 15;
@@ -76,11 +79,12 @@ let autoReact = 15;
 let autoRate = 1;
 const autoSkip = new Set<number>();
 
-/** The weapon leans this far when it lands; raised, it turns further back. */
-const TILT = 0.35;
-const RAISED = 1.0;
-/** Following the mouse the weapon only leans back a little, so its striking face stays on the cursor. */
-const HOVER_RAISE = 0.15;
+/** Weapon angles (handle end is the pivot): cocked over the cursor, head up and handle slanting down-right. */
+const READY = 2.23;
+/** On impact the handle points right and a little up, the head's end on the cursor. */
+const STRIKE = 1.15;
+/** The point of the weapon's art that lands on the cursor. */
+let hit = { x: 0, y: -8 };
 
 function formatTime(ms: number): string {
   const tenths = Math.floor(ms / 100);
@@ -103,7 +107,9 @@ function load(diff: DiffKey, seed: number, goal: number): void {
   sent = 0;
   fed = 0;
   feedTick = 0;
+  pace = watchPace();
   pointers = [];
+  shownPtr = null;
   started = false;
   locked = false;
   finished = false;
@@ -115,6 +121,7 @@ function load(diff: DiffKey, seed: number, goal: number): void {
   // The weapon is cosmetic: each player gets a random one per round.
   sfx.weapon = Math.floor(Math.random() * WEAPON_KINDS);
   drawWeapon(weaponArt, sfx.weapon);
+  hit = sfx.weapon === HAMMER ? { x: 30, y: -22 } : { x: 0, y: -8 };
   weapon.scale.set((board.cellSize * 0.75) / 150);
   weapon.visible = false;
   ui.gate.hidden = false;
@@ -139,34 +146,42 @@ function stop(): void {
   flush(true);
 }
 
-/** Puts the weapon so that it lands on (x, y), turned `raise` radians back from landing. */
-function aim(x: number, y: number, raise: number): void {
-  const l = 150 * weapon.scale.y;
-  weapon.position.set(x + l * Math.sin(TILT), y - l * Math.cos(TILT));
-  weapon.rotation = TILT + raise;
+/** Where the hand (the pivot) stays so that the swing lands the hit point on (x, y). */
+function handFor(x: number, y: number): [number, number] {
+  const k = weapon.scale.y, dx = hit.x - weapon.pivot.x, dy = hit.y - weapon.pivot.y;
+  const c = Math.cos(STRIKE), n = Math.sin(STRIKE);
+  return [x - k * (dx * c - dy * n), y - k * (dx * n + dy * c)];
 }
 
+function hold(x: number, y: number): void {
+  weapon.position.set(...handFor(x, y));
+  weapon.rotation = READY;
+}
+
+const swinging = () => gsap.isTweening(weapon);
+
+/** Swings the head down around the hand onto (x, y); on touch the weapon then fades. */
 function swing(x: number, y: number): void {
-  aim(x, y, RAISED);
+  gsap.killTweensOf(weapon);
+  hold(x, y);
   weapon.visible = true;
   weapon.alpha = 1;
-  gsap.killTweensOf(weapon);
   // Motion trail: fading copies at points along the downswing.
   for (const k of [0.25, 0.55, 0.8]) {
     const ghost = new Graphics(weaponArt.context);
     ghost.pivot.copyFrom(weapon.pivot);
     ghost.position.copyFrom(weapon.position);
     ghost.scale.copyFrom(weapon.scale);
-    ghost.rotation = TILT + RAISED * (1 - k);
+    ghost.rotation = READY + (STRIKE - READY) * k;
     ghost.alpha = 0;
     trail.addChild(ghost);
-    gsap.to(ghost, { alpha: 0.12 + k * 0.18, duration: 0.01, delay: 0.07 * k });
-    gsap.to(ghost, { alpha: 0, duration: 0.18, delay: 0.07 * k + 0.02, onComplete: () => ghost.destroy() });
+    gsap.to(ghost, { alpha: 0.12 + k * 0.18, duration: 0.01, delay: 0.08 * k });
+    gsap.to(ghost, { alpha: 0, duration: 0.18, delay: 0.08 * k + 0.02, onComplete: () => ghost.destroy() });
   }
   const tl = gsap.timeline();
-  tl.to(weapon, { rotation: TILT, duration: 0.07, ease: 'power3.in' });
-  tl.to(weapon, { rotation: TILT + (hover ? HOVER_RAISE : RAISED), duration: 0.22, ease: 'power2.out' });
-  if (!hover) tl.to(weapon, { alpha: 0, duration: 0.25 }, '-=0.05');
+  tl.to(weapon, { rotation: STRIKE, duration: 0.08, ease: 'power3.in' });
+  if (hover) tl.to(weapon, { rotation: READY, duration: 0.22, ease: 'power2.out' }, '+=0.04');
+  else tl.to(weapon, { alpha: 0, duration: 0.25 }, '+=0.05');
 }
 
 /** The tick the clock says it is now. */
@@ -273,27 +288,30 @@ function sharePointer(x: number, y: number, shown: number): void {
 }
 
 /** Spectating: moves the weapon to the watched player's pointer as the replay passes each sample. */
-function playPointers(): void {
-  let last: number[] | null = null;
-  while (pointers.length && ses && pointers[0][3] <= ses.tick) last = pointers.shift()!;
-  if (!last) return;
+function playPointers(t: number): void {
+  while (pointers.length && pointers[0][3] <= t) shownPtr = pointers.shift()!;
+  const last = shownPtr;
+  if (!last || swinging()) return;
+  weapon.visible = !!last[2];
+  if (!last[2]) return;
+  // Samples come ~15 a second: glide toward the next one so the weapon moves at the frame rate.
+  const next = pointers[0];
+  const k = next?.[2] ? Math.min(1, (t - last[3]) / Math.max(1, next[3] - last[3])) : 0;
   const o = board.tapPoint(0);
-  if (last[2] && !gsap.isTweening(weapon)) {
-    aim(o.x + last[0] * board.cellSize, o.y + last[1] * board.cellSize, HOVER_RAISE);
-    weapon.alpha = 1;
-  }
-  if (!gsap.isTweening(weapon)) weapon.visible = !!last[2];
+  const x = last[0] + ((next?.[0] ?? 0) - last[0]) * k, y = last[1] + ((next?.[1] ?? 0) - last[1]) * k;
+  hold(o.x + x * board.cellSize, o.y + y * board.cellSize);
+  weapon.alpha = 1;
 }
 
 app.canvas.addEventListener('pointermove', (e) => {
   if (!hover || !started || locked || watching) return;
   const r = app.canvas.getBoundingClientRect();
-  if (!gsap.isTweening(weapon)) aim(e.clientX - r.left, e.clientY - r.top, HOVER_RAISE);
+  if (!swinging()) hold(e.clientX - r.left, e.clientY - r.top);
   weapon.visible = true;
   sharePointer(e.clientX - r.left, e.clientY - r.top, 1);
 });
 app.canvas.addEventListener('pointerleave', () => {
-  if (hover && !gsap.isTweening(weapon)) weapon.visible = false;
+  if (hover && !swinging()) weapon.visible = false;
   if (hover && started && !locked && !watching) sharePointer(0, 0, 0);
 });
 app.renderer.on('resize', () => {
@@ -314,11 +332,12 @@ app.ticker.add((t) => {
   if (!ses) return;
   let frac = 0;
   if (started && !locked) {
-    const t = (performance.now() - startedAt) / TICK_MS - (watching ? WATCH_LAG_TICKS : 0);
-    catchUp(Math.floor(watching ? Math.min(t, feedTick) : t));
+    const clock = (performance.now() - startedAt) / TICK_MS;
+    const t = watching ? pace(clock, feedTick) : clock;
+    catchUp(Math.floor(t));
     frac = Math.min(1, Math.max(0, t - ses.tick));
     ui.timer.textContent = formatTime(ses.tick * TICK_MS);
-    if (watching) playPointers();
+    if (watching) playPointers(t);
     flush();
   }
   board.sync(ses, frac);

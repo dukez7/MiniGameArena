@@ -1,6 +1,6 @@
 // Block Drop page: embed-only controller and Canvas 2D renderer around the shared simulation.
 import type { DiffKey } from '../liquid/core/types.ts';
-import { isWatched, onHostMessage, sendToHost, WATCH_LAG_TICKS, WATCH_SKIP_TICKS, WATCHED_SEND_MS, watchMode } from '../shared/embed.ts';
+import { isWatched, onHostMessage, sendToHost, WATCH_SKIP_TICKS, WATCHED_SEND_MS, watchMode, watchPace } from '../shared/embed.ts';
 import { followLang, t } from '../shared/i18n.ts';
 import {
   advance, applyInput, autopilot, dropped, H, HARD, LEFT, pieceCells, RIGHT, ROTATE, SHAPES, SOFT, SPEED, step, TICK_MS, W,
@@ -28,6 +28,7 @@ let sent = 0;
 let lastSendAt = 0;
 /** Spectating: the tick the server has judged the watched player up to, and how many of their inputs are applied. */
 let feedTick = 0;
+let pace = watchPace();
 let applied = 0;
 /** Debug only: the autopilot plays until this tick (e2e). */
 let autoUntil = -1;
@@ -50,6 +51,7 @@ function load(diff: DiffKey, seed: number, goal: number): void {
   inputs = [];
   sent = 0;
   feedTick = 0;
+  pace = watchPace();
   applied = 0;
   started = false;
   stopped = false;
@@ -140,7 +142,7 @@ function update(now: number): void {
 /** Spectating: steps the watched run up to the judged tick, a fixed lag behind the clock so it moves smoothly. */
 function replay(now: number): void {
   const r = run!;
-  const target = Math.min(feedTick, Math.floor((now - startedAt) / TICK_MS) - WATCH_LAG_TICKS);
+  const target = Math.floor(pace((now - startedAt) / TICK_MS, feedTick));
   if (target - r.tick > WATCH_SKIP_TICKS) applied = advance(r, inputs, applied, target - 1);
   while (r.tick < target && !runOver(r)) {
     const placed = r.placed;

@@ -90,6 +90,22 @@ export function parseGameMsg(data: unknown): GameMsg | null {
 export const watchMode = () => location.hash === '#watch';
 /** Ticks a watched timed game stays behind the clock: room for the watched page's reports (every 100 ms) to arrive. */
 export const WATCH_LAG_TICKS = 24;
+/**
+ * Spectating: the tick a replay shows at clock tick `clock`, given the newest tick the feed covers. It stays at least
+ * WATCH_LAG_TICKS behind; a feed that arrives later than that (a slow network) widens the lag to fit, then it shrinks
+ * back slowly, so the replay keeps a steady pace instead of stopping until each report and jumping.
+ */
+export function watchPace(): (clock: number, feed: number) => number {
+  let lag = WATCH_LAG_TICKS;
+  let last = -1;
+  return (clock, feed) => {
+    if (last >= 0 && clock > last) lag = Math.max(WATCH_LAG_TICKS, lag - (clock - last) / 120);
+    last = clock;
+    if (feed > 0) lag = Math.min(WATCH_MAX_LAG_TICKS, Math.max(lag, clock - feed + 6));
+    return Math.min(feed, clock - lag);
+  };
+}
+const WATCH_MAX_LAG_TICKS = 150;
 /** A watched replay this far behind (a frame opened mid-round) skips ahead without effects or sounds. */
 export const WATCH_SKIP_TICKS = 90;
 /** How often a watched page reports its tick, and the most pointer samples it sends. */
