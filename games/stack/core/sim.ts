@@ -34,15 +34,15 @@ export const SHAPES: [number, number][][][] = BASE.map((cells, k) => {
 const KICKS = [0, -1, 1, -2, 2];
 
 /** Ticks per row: fixed for the whole round by difficulty. */
-const FALL: Record<DiffKey, number> = { easy: 36, medium: 18, hard: 8 };
+const FALL: Record<DiffKey, number> = { easy: 36, medium: 18, hard: 18 };
 /** Speed shown on the page (1 = easy). */
-export const SPEED: Record<DiffKey, number> = { easy: 1, medium: 2, hard: 3 };
-const LOCK_TICKS = 30;
+export const SPEED: Record<DiffKey, number> = { easy: 1, medium: 2, hard: 2 };
+const LOCK_TICKS = 15;
 /** Points for clearing 0..4 rows with one piece. */
 export const POINTS = [0, 1, 3, 5, 8];
 /** The goal when the host leaves it empty: about one point every 6 s of the round. */
 export const goalFor = (limitSec: number) => Math.max(5, Math.round(limitSec / 6));
-const MAX_RESETS = 15;
+const MAX_RESETS = 5;
 
 export interface Piece { k: number; r: number; x: number; y: number; }
 

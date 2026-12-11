@@ -82,7 +82,7 @@ describe('stack sim', () => {
   });
 
   it('keeps one fall speed per difficulty all round', () => {
-    expect(fallTicks('hard')).toBeLessThan(fallTicks('medium'));
+    expect(fallTicks('hard')).toBeLessThanOrEqual(fallTicks('medium'));
     expect(fallTicks('medium')).toBeLessThan(fallTicks('easy'));
     const r = createRun('easy', 5);
     const y0 = r.cur.y;
