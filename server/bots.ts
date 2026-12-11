@@ -6,6 +6,7 @@ import { solve as solveNut } from '../games/nut/core/solver.ts';
 import { COLS, ROWS } from '../games/jigsaw/core/puzzle.ts';
 import * as runner from '../games/runner/core/sim.ts';
 import * as whack from '../games/whack/core/sim.ts';
+import * as stack from '../games/stack/core/sim.ts';
 
 const pick = ([lo, hi]: readonly [number, number]) => lo + Math.random() * (hi - lo);
 const TUNE = {
@@ -20,6 +21,9 @@ const TUNE = {
   finalStop: [0.5, 1],
   whackReactMs: [250, 420],
   whackHitRate: [0.66, 0.85],
+  /** Neon Stack: ticks spent looking at each new piece, then ticks between key presses. */
+  stackThink: [10, 45],
+  stackGap: [3, 8],
   /** Neon Bumpers: half the bots steer all round, the rest let go within this share of it. */
   fightStop: [0.2, 0.8],
 } as const;
@@ -48,7 +52,31 @@ export const fightStopMs = (limitMs: number) => (Math.random() < 0.5 ? Infinity 
 export interface TimedBot { feed(untilTick: number): Move[] }
 
 export function timedBot(game: GameId, diff: DiffKey, seed: number, goal: number, limitSec: number): TimedBot {
-  return game === 'whack' ? whackBot(diff, seed, goal) : runnerBot(diff, seed, goal, limitSec);
+  return game === 'whack' ? whackBot(diff, seed, goal) : game === 'stack' ? stackBot(diff, seed) : runnerBot(diff, seed, goal, limitSec);
+}
+
+function stackBot(diff: DiffKey, seed: number): TimedBot {
+  const r = stack.createRun(diff, seed);
+  const gap = Math.round(pick(TUNE.stackGap));
+  let piece = -1;
+  let queue: number[] = [];
+  let nextAt = 0;
+  return {
+    feed(until) {
+      const log: Move[] = [];
+      while (!r.dead && r.tick < until) {
+        if (piece !== r.placed) [piece, queue, nextAt] = [r.placed, stack.autopilot(r), r.tick + Math.round(pick(TUNE.stackThink))];
+        if (queue.length && r.tick >= nextAt) {
+          const a = queue.shift()!;
+          log.push([r.tick, a]);
+          stack.applyInput(r, a);
+          nextAt = r.tick + gap;
+        }
+        stack.step(r);
+      }
+      return log;
+    },
+  };
 }
 
 function whackBot(diff: DiffKey, seed: number, goal: number): TimedBot {

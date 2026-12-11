@@ -129,6 +129,13 @@ export const playRunner = (frame, ms = Infinity) =>
     window.__runner.auto(ms);
   }, ms);
 
+/** Lets Neon Stack's autopilot play for `ms` once the round has started (Infinity: until the round ends). */
+export const playStack = (frame, ms = Infinity) =>
+  frame.evaluate(async (ms) => {
+    while (!window.__stack?.started) await new Promise((r) => setTimeout(r, 50));
+    window.__stack.auto(ms);
+  }, ms);
+
 export const solveNut = (frame, delay = 0) =>
   frame.evaluate(async (delay) => {
     while (!window.__nut) await new Promise((r) => setTimeout(r, 50));

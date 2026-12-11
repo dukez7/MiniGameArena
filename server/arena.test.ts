@@ -6,6 +6,7 @@ import { LIMITS, type RoomView, type RoundSpec, type ServerMsg } from '../src/ne
 import { advance, autoplay, createRun, goalTicks, RESTART, TICK_MS } from '../games/runner/core/sim.ts';
 import { autoplay as whackAutoplay, createSession as createWhack, goalFor, holeCount, popsAt, RAT } from '../games/whack/core/sim.ts';
 import { BLAST_R, type Snap } from '../games/sumo/core/sim.ts';
+import * as stack from '../games/stack/core/sim.ts';
 import { createArena } from './arena.ts';
 import { randomInt } from 'node:crypto';
 
@@ -267,6 +268,51 @@ describe('arena', () => {
       const r = h.view();
       expect(r.players.find((p) => p.id === ps[0].id)!.deadMs).toBeNull();
       expect(r.players.find((p) => p.id === ps[1].id)!.deadMs).toBeGreaterThan(0);
+    });
+  });
+
+  describe('Neon Stack rounds (one life every round)', () => {
+    const stackRound = (limitSec = 90): RoundSpec => ({ game: 'stack', diff: 'hard', limitSec });
+    /** Autopilot inputs for this round's seed until `untilMs`, then nothing (the stack tops out on its own). */
+    const playUntil = (v: RoomView, untilMs: number) => stack.autoplay(stack.createRun('hard', v.seed!), Math.floor(untilMs / TICK_MS));
+    const drive = (h: { view(): RoomView }, v: RoomView, players: [ReturnType<typeof room>['ps'][number], Move[]][], toMs: number) => {
+      for (let ms = 500; ms <= toMs; ms += 500) {
+        at(v, ms);
+        if (h.view().state !== 'playing') return;
+        for (const [p, log] of players) p.send({ t: 'progress', moves: log.filter(([t]) => t * TICK_MS <= ms) });
+      }
+    };
+
+    it('before the final, ranks by who lasted and only the quota goes, though two topped out', () => {
+      // A seed the autopilot survives 200 s on (it tops out early on some).
+      vi.mocked(randomInt).mockReturnValue(3 as never);
+      const { ps, host: h } = room(['A1', 'B2', 'C3', 'D4', 'E5'], [stackRound(), stackRound(), stackRound()]);
+      h.send({ t: 'start' });
+      const v = h.view();
+      expect(v.seed).toBe(100_003);
+      expect(v.total).toBe(0);
+      const full = playUntil(v, 90_000);
+      const spam: Move[] = Array.from({ length: 60 }, (_, t) => [t, stack.HARD]);
+      // A1 and B2 play all round, C3 stops at 60 s, D4 never plays, E5 slams pieces down for a second (tops out first).
+      drive(h, v, [[ps[0], full], [ps[1], full], [ps[2], playUntil(v, 60_000)], [ps[4], spam]], 92_000);
+      const r = h.view();
+      expect(r.state).toBe('result');
+      const pl = (i: number) => r.players.find((p) => p.id === ps[i].id)!;
+      expect(pl(0).deadMs).toBeNull();
+      expect(pl(3).deadMs).toBeGreaterThan(pl(4).deadMs!);
+      expect(r.ranking.slice(2)).toEqual([ps[2].id, ps[3].id, ps[4].id]);
+      expect(r.eliminated).toEqual([ps[4].id]);
+    });
+
+    it('in the final, ends when one player is left stacking', () => {
+      vi.mocked(randomInt).mockReturnValue(3 as never);
+      const { ps, host: h } = room(['A1', 'B2', 'C3'], [stackRound(300)]);
+      h.send({ t: 'start' });
+      const v = h.view();
+      drive(h, v, [[ps[0], playUntil(v, 300_000)], [ps[1], playUntil(v, 60_000)]], 200_000);
+      const f = h.view();
+      expect(f.state).toBe('final');
+      expect(f.standings).toEqual([ps[0].id, ps[1].id, ps[2].id]);
     });
   });
 
@@ -980,6 +1026,15 @@ describe('bots', () => {
       const b = bots(host.view())[0];
       expect(b.done, game).toBeGreaterThan(0);
     }
+  });
+
+  it('stacks pieces and clears lines in Neon Stack', () => {
+    const { host } = withBots([{ game: 'stack', diff: 'easy', limitSec: 60 }, { game: 'stack', diff: 'easy', limitSec: 60 }], 1);
+    host.send({ t: 'start' });
+    at(host.view(), 40_000);
+    const b = bots(host.view())[0];
+    expect(b.score).toBeGreaterThan(0);
+    expect(b.deadMs).toBeNull();
   });
 
   it('steers its blob in a fight', () => {

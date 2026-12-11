@@ -451,8 +451,8 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
       // Survivors all go through (no quota); runners who fell are out, unless nobody survived.
       ranked = rankSurvival(players);
       const survivors = new Set(players.filter((p) => p.deadMs === null).map((p) => p.id));
-      // Falling off in a fight is losing, not timing out: only the quota goes.
-      room.eliminated = kindOf(room) === 'fight' ? eliminate(ranked, new Set(ranked), q, isFinal, keep) : eliminate(ranked, survivors, survivors.size ? 0 : q, isFinal, keep);
+      // Falling off in a fight (or topping out in Neon Stack) is losing, not timing out: only the quota goes.
+      room.eliminated = kindOf(room) === 'fight' || timedGame(room).quotaOnly ? eliminate(ranked, new Set(ranked), q, isFinal, keep) : eliminate(ranked, survivors, survivors.size ? 0 : q, isFinal, keep);
     } else {
       for (const p of players) if (p.finishedMs === null) p.timedOut = true;
       ranked = rankRound(players);

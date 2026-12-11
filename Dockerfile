@@ -21,6 +21,7 @@ COPY games/runner/core ./games/runner/core
 COPY games/whack/core ./games/whack/core
 COPY games/jigsaw/core ./games/jigsaw/core
 COPY games/sumo/core ./games/sumo/core
+COPY games/stack/core ./games/stack/core
 COPY games/shared ./games/shared
 COPY src/net/protocol.ts ./src/net/protocol.ts
 EXPOSE 3000

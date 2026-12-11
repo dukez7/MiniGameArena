@@ -8,9 +8,10 @@ import * as runner from './runner/core/sim.ts';
 import * as whack from './whack/core/sim.ts';
 import * as sumo from './sumo/core/sim.ts';
 import { adjacent, COLS, PIECES } from './jigsaw/core/puzzle.ts';
+import * as stack from './stack/core/sim.ts';
 
 export { DIFFS, isDiffKey, type DiffKey };
-export type GameId = 'liquid' | 'nut' | 'runner' | 'whack' | 'jigsaw' | 'sumo';
+export type GameId = 'liquid' | 'nut' | 'runner' | 'whack' | 'jigsaw' | 'sumo' | 'stack';
 export type Move = [number, number];
 
 export interface Puzzle {
@@ -61,6 +62,8 @@ export interface SurvivalDef extends BaseDef {
   goal(diff: DiffKey, seed: number, limitSec: number, isFinal: boolean): number;
   /** Highest action number an input may carry. */
   maxAction(diff: DiffKey): number;
+  /** Rounds before the final thin the field by rank only (Rule B quota), like fights: topping out is losing, not timing out. */
+  quotaOnly?: true;
 }
 
 /** Shared-floor games: the server runs one match for the whole room and streams snapshots. */
@@ -79,7 +82,7 @@ export type GameDef = PuzzleDef | SurvivalDef | FightDef;
 
 const inRange = (state: number[][], [a, b]: Move) => a < state.length && b < state.length;
 
-export const GAMES: { liquid: PuzzleDef; nut: PuzzleDef; runner: SurvivalDef; whack: SurvivalDef; jigsaw: PuzzleDef; sumo: FightDef } = {
+export const GAMES: { liquid: PuzzleDef; nut: PuzzleDef; runner: SurvivalDef; whack: SurvivalDef; jigsaw: PuzzleDef; sumo: FightDef; stack: SurvivalDef } = {
   liquid: {
     kind: 'puzzle',
     id: 'liquid',
@@ -173,10 +176,26 @@ export const GAMES: { liquid: PuzzleDef; nut: PuzzleDef; runner: SurvivalDef; wh
     },
     snapshot: (m) => sumo.snapshot(m as sumo.Match),
   },
+  // Every round is one life: last one stacking wins, lines break ties.
+  stack: {
+    kind: 'survival',
+    id: 'stack',
+    label: 'Neon Stack',
+    path: '/games/stack/',
+    quotaOnly: true,
+    createSession: (diff, seed) => stack.createRun(diff, seed),
+    advance: (s, inputs, idx, until) => stack.advance(s as stack.Run, inputs, idx, until),
+    status(s) {
+      const { tick, lines, dead, deadTick } = s as stack.Run;
+      return { tick, best: 0, doneAt: -1, score: lines, dead, deadTick };
+    },
+    goal: () => 0,
+    maxAction: () => stack.HARD,
+  },
 };
 
 export function isGameId(x: unknown): x is GameId {
-  return x === 'liquid' || x === 'nut' || x === 'runner' || x === 'whack' || x === 'jigsaw' || x === 'sumo';
+  return x === 'liquid' || x === 'nut' || x === 'runner' || x === 'whack' || x === 'jigsaw' || x === 'sumo' || x === 'stack';
 }
 
 export function isMove(x: unknown): x is Move {

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Neon Stack</title>
+  <link rel="icon" href="/icons/stack.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/fonts/fonts.css" />
+  <link rel="stylesheet" href="/games/stack/style.css" />
+</head>
+<body>
+  <main class="board">
+    <canvas id="stage"></canvas>
+    <div class="overlay" id="gate">
+      <p class="gate-wait" data-i18n="g.ready">Chuẩn bị…</p>
+    </div>
+  </main>
+
+  <footer class="dock">
+    <span class="timer" id="timer" aria-live="off">00:00.0</span>
+    <div class="actions">
+      <button class="btn icon" id="btnLeft" type="button" title="Sang trái (←)" aria-label="Sang trái (←)" data-i18n-title="stack.leftKey" data-i18n-aria="stack.leftKey"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+      <button class="btn icon" id="btnRotate" type="button" title="Xoay (↑)" aria-label="Xoay (↑)" data-i18n-title="stack.rotateKey" data-i18n-aria="stack.rotateKey"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg></button>
+      <button class="btn icon" id="btnRight" type="button" title="Sang phải (→)" aria-label="Sang phải (→)" data-i18n-title="stack.rightKey" data-i18n-aria="stack.rightKey"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+      <button class="btn icon" id="btnSoft" type="button" title="Rơi nhanh (↓)" aria-label="Rơi nhanh (↓)" data-i18n-title="stack.softKey" data-i18n-aria="stack.softKey"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+      <button class="btn icon drop" id="btnDrop" type="button" title="Thả thẳng (Space)" aria-label="Thả thẳng (Space)" data-i18n-title="stack.dropKey" data-i18n-aria="stack.dropKey"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 6 6 6-6M6 12l6 6 6-6M5 21h14"/></svg></button>
+    </div>
+  </footer>
+
+  <script type="module" src="/games/stack/main.ts"></script>
+</body>
+</html>

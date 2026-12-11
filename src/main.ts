@@ -189,13 +189,21 @@ const sumoGuide = () => `<div class="cd-guide">
   <div class="cd-key"><span><kbd>Space</kbd><kbd>${t('sumo.dash')}</kbd></span><b>${t('guide.dash')}</b><em>${t('guide.dashHint')}</em></div>
   <p>${t('sumo.rule')}</p>
 </div>`;
+/** Controls shown on Neon Stack's countdown screen. */
+const stackGuide = () => `<div class="cd-guide">
+  <div class="cd-key"><span><kbd>←</kbd><kbd>→</kbd><kbd class="ic">◀</kbd><kbd class="ic">▶</kbd></span><b>${t('guide.move')}</b></div>
+  <div class="cd-key"><span><kbd>↑</kbd><kbd class="ic">⟳</kbd></span><b>${t('guide.rotate')}</b><em>${t('guide.rotateHint')}</em></div>
+  <div class="cd-key"><span><kbd>↓</kbd><kbd>Space</kbd></span><b>${t('guide.drop')}</b><em>${t('guide.dropHint')}</em></div>
+  <p>${t('stack.rule')}</p>
+</div>`;
 /** Neon Bumpers: the server runs one match for the whole room; everyone in the room watches it live. */
 const isFight = (r: RoomView) => r.round >= 0 && GAMES[r.rounds[r.round].game].kind === 'fight';
 /** Timed round (Neon Runner, Rat Smash): the server replays an input log live instead of a move list. */
 const isTimed = (r: RoomView) => r.round >= 0 && GAMES[r.rounds[r.round].game].kind === 'survival';
 const isRunner = (r: RoomView) => r.round >= 0 && r.rounds[r.round].game === 'runner';
-/** One life, ranked by who is still in: the runner final (earlier runner rounds race to a goal) and every sumo round. */
-const isSurvival = (r: RoomView) => (isRunner(r) && r.round === r.rounds.length - 1) || isFight(r);
+/** One life, ranked by who is still in: the runner final (earlier runner rounds race to a goal), every sumo and stack round. */
+const isStack = (r: RoomView) => r.round >= 0 && r.rounds[r.round].game === 'stack';
+const isSurvival = (r: RoomView) => (isRunner(r) && r.round === r.rounds.length - 1) || isFight(r) || isStack(r);
 const diffLabel = (d: DiffKey) => t(`diff.${d}`);
 // Jigsaw has one mode: no difficulty to show.
 const roundLabel = (s: RoundSpec) => (s.game === 'jigsaw' ? GAMES[s.game].label : `${GAMES[s.game].label} · ${diffLabel(s.diff)}`);
@@ -519,6 +527,7 @@ function statusOf(r: RoomView, p: PlayerView): string {
   if (r.state === 'countdown') return t('st.ready');
   if (isSurvival(r)) {
     if (isFight(r)) return p.deadMs !== null ? t('st.out', { t: formatTime(p.deadMs) }) : `${t(r.state === 'playing' ? 'st.onFloor' : 'st.survived')} · ${p.score} KO`;
+    if (isStack(r)) return p.deadMs !== null ? t('st.toppedOut', { t: formatTime(p.deadMs) }) : `${t(r.state === 'playing' ? 'st.stacking' : 'st.survived')} · ${p.score} ${t('stack.lines')}`;
     if (p.deadMs !== null) return t('st.fell', { t: formatTime(p.deadMs) });
     return `${t(r.state === 'playing' ? 'st.running' : 'st.survived')} · ${p.score} ⚡`;
   }
@@ -592,8 +601,8 @@ function finalLine(r: RoomView, p: PlayerView): { main: string; sub: string } {
   if (p.out !== null) return { main: t('round', { n: p.out + 1 }), sub: t('rank.out') };
   if (isSurvival(r)) {
     return p.deadMs === null
-      ? { main: t('final.lasted'), sub: t(isFight(r) ? 'final.kos' : 'final.orbs', { n: p.score }) }
-      : { main: formatTime(p.deadMs), sub: t(isFight(r) ? 'final.offFloor' : 'final.fell') };
+      ? { main: t('final.lasted'), sub: t(isFight(r) ? 'final.kos' : isStack(r) ? 'final.lines' : 'final.orbs', { n: p.score }) }
+      : { main: formatTime(p.deadMs), sub: t(isFight(r) ? 'final.offFloor' : isStack(r) ? 'final.toppedOut' : 'final.fell') };
   }
   if (p.finishedMs !== null) return { main: formatTime(p.finishedMs), sub: t('final.final') };
   return { main: `${r.total ? Math.round((p.done / r.total) * 100) : 0}%`, sub: t('final.timeout') };
@@ -671,11 +680,11 @@ function renderArena(r: RoomView): void {
   el.finishedCount.textContent = !live
     ? ''
     : isSurvival(r)
-      ? t(isFight(r) ? 'arena.standing' : 'arena.running', { n: racers.filter((p) => p.deadMs === null).length, total: racers.length })
+      ? t(isFight(r) ? 'arena.standing' : isStack(r) ? 'arena.stacking' : 'arena.running', { n: racers.filter((p) => p.deadMs === null).length, total: racers.length })
       : t('arena.finished', { n: racers.filter((p) => p.finishedMs !== null).length, total: racers.length });
   // The host can always get out; the final card has its own button.
   el.btnLeaveArena.hidden = !isHost(r) || r.state === 'final';
-  el.howto.textContent = r.state === 'final' || !spec ? '' : t(`howto.${spec.game}`) + (spec.game === 'runner' ? ' ' + t(isSurvival(r) ? 'runner.finalRule' : 'runner.goalRule') : spec.game === 'whack' && spec.diff === 'hard' ? t('whack.bombRule') : '');
+  el.howto.textContent = r.state === 'final' || !spec ? '' : t(`howto.${spec.game}`) + (spec.game === 'runner' ? ' ' + t(isSurvival(r) ? 'runner.finalRule' : 'runner.goalRule') : spec.game === 'whack' && spec.diff === 'hard' ? t('whack.bombRule') : spec.game === 'stack' ? ' ' + t('stack.rule') : '');
   // One chip per colour of the puzzle, lit as this player completes them.
   const showColors = live && inRace && r.total > 0 && !isTimed(r) && spec.game !== 'jigsaw';
   el.colorsBox.hidden = !showColors;
@@ -724,8 +733,8 @@ function renderWinCard(r: RoomView, self: PlayerView | null, racers: PlayerView[
   if (el.winCard.dataset.k !== key) {
     el.winCard.dataset.k = key;
     const fellDown = self.deadMs !== null;
-    // A sumo survivor stayed on the floor: a win, not a timeout.
-    const stayed = isFight(r) && !fellDown;
+    // A sumo or stack survivor stayed in: a win, not a timeout.
+    const stayed = (isFight(r) || isStack(r)) && !fellDown;
     const timedOut = !fellDown && !stayed && self.finishedMs === null;
     const confetti = fellDown || timedOut ? '' : Array.from({ length: 18 }, (_, i) => {
       const a = (i / 18) * Math.PI * 2;
@@ -735,8 +744,8 @@ function renderWinCard(r: RoomView, self: PlayerView | null, racers: PlayerView[
     el.winCard.innerHTML = `<div class="win-pop${fellDown || timedOut ? ' fell' : ''}">
       <div class="confetti" aria-hidden="true">${confetti}</div>
       <span class="win-rank" id="winRank"></span>
-      ${((k: Key) => `<h2 data-i18n="${k}">${t(k)}</h2>`)(timedOut ? 'win.timeout' : stayed ? 'win.stayed' : fellDown ? (isFight(r) ? 'win.offFloor' : 'win.fell') : isRunner(r) ? 'win.goal' : r.rounds[r.round].game === 'whack' ? 'win.points' : 'win.done')}
-      <p class="win-time">${timedOut ? `${r.total ? Math.round((self.done / r.total) * 100) : 0}%` : stayed ? `${self.score} KO` : formatTime(fellDown ? self.deadMs! : self.finishedMs!)}</p>
+      ${((k: Key) => `<h2 data-i18n="${k}">${t(k)}</h2>`)(timedOut ? 'win.timeout' : stayed ? (isStack(r) ? 'win.lasted' : 'win.stayed') : fellDown ? (isFight(r) ? 'win.offFloor' : isStack(r) ? 'win.toppedOut' : 'win.fell') : isRunner(r) ? 'win.goal' : r.rounds[r.round].game === 'whack' ? 'win.points' : 'win.done')}
+      <p class="win-time">${timedOut ? `${r.total ? Math.round((self.done / r.total) * 100) : 0}%` : stayed ? `${self.score} ${isStack(r) ? t('stack.lines') : 'KO'}` : formatTime(fellDown ? self.deadMs! : self.finishedMs!)}</p>
       <p class="win-wait" id="winWait"></p>
     </div>`;
   }
@@ -844,7 +853,7 @@ function tick(): void {
     el.countdown.innerHTML = count && spec
       ? count === 'go'
         ? `<small>${t('round', { n: r!.round + 1 })} · ${roundLabel(spec)}</small><span class="go">${t('go')}</span>`
-        : `<small>${t('round', { n: r!.round + 1 })} · ${roundLabel(spec)}</small><span>${count}</span>${spec.game === 'runner' ? runnerGuide(isSurvival(r!)) : spec.game === 'whack' ? whackGuide(r!.total, spec.diff === 'hard') : spec.game === 'sumo' ? sumoGuide() : ''}`
+        : `<small>${t('round', { n: r!.round + 1 })} · ${roundLabel(spec)}</small><span>${count}</span>${spec.game === 'runner' ? runnerGuide(isSurvival(r!)) : spec.game === 'whack' ? whackGuide(r!.total, spec.diff === 'hard') : spec.game === 'sumo' ? sumoGuide() : spec.game === 'stack' ? stackGuide() : ''}`
       : '';
   }
   quiet = false;

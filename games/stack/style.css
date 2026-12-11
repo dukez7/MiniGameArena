@@ -1,0 +1,55 @@
+:root {
+  --void-deep: #070517;
+  --panel: #161236;
+  --panel-2: #1d1846;
+  --line: #2d2767;
+  --text: #e9e6ff;
+  --muted: #8d86c4;
+  --accent: #3ef0ff;
+  --radius: 12px;
+  --font: 'Be Vietnam Pro', 'Segoe UI', system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  height: 100%;
+  color: var(--text);
+  font-family: var(--font);
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  background: var(--void-deep);
+}
+body { display: flex; flex-direction: column; }
+button { font: inherit; color: inherit; cursor: pointer; }
+[hidden] { display: none !important; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.board { position: relative; flex: 1; min-height: 0; }
+#stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(7, 5, 23, 0.45); }
+.gate-wait { margin: 0; font-size: 18px; font-weight: 600; color: var(--muted); }
+
+/* One slim row so the board gets the height. */
+.dock {
+  display: flex; align-items: center; gap: 8px;
+  margin: 0 10px calc(10px + env(safe-area-inset-bottom));
+  padding: 6px 8px;
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.timer { margin: 0 8px 0 4px; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.actions { display: flex; flex: 1; justify-content: flex-end; gap: 6px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); background: var(--panel); border-radius: var(--radius); touch-action: none; }
+.btn:active, .btn.on { background: var(--panel-2); border-color: var(--accent); }
+.btn.icon { width: 56px; height: 44px; padding: 0; }
+.btn.icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.btn.drop { width: 68px; border-color: rgba(62, 240, 255, 0.45); }
+/* Phones: the arena's top bar already shows the clock. */
+@media (max-width: 480px) {
+  .timer { display: none; }
+  .actions { justify-content: space-between; }
+  .btn.icon, .btn.drop { flex: 1; width: auto; height: 50px; }
+}
