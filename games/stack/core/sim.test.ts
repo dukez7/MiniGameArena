@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advance, applyInput, autoplay, createRun, fallTicks, fits, H, HARD, LEFT, LEVEL_TICKS, pieceCells, RIGHT, ROTATE, SHAPES, step, W } from './sim.ts';
+import { advance, applyInput, autoplay, createRun, fallTicks, goalFor, runOver, fits, H, HARD, LEFT, pieceCells, RIGHT, ROTATE, SHAPES, step, W } from './sim.ts';
 
 describe('stack sim', () => {
   it('has four distinct turns of four cells for every shape but the square', () => {
@@ -33,8 +33,35 @@ describe('stack sim', () => {
     r.cur = { k: 0, r: 0, x: 0, y: 0 };
     applyInput(r, HARD);
     expect(r.lines).toBe(1);
+    expect(r.points).toBe(1);
     expect(r.cleared).toEqual([H - 1]);
     expect(r.cells.every((c) => c === 0)).toBe(true);
+  });
+
+  it('scores 1, 3, 5, 8 for one to four rows at once, and stops at the goal', () => {
+    const r = createRun('easy', 1, 4);
+    const fill = (rows: number) => {
+      for (let y = H - rows; y < H; y++) for (let x = 1; x < W; x++) r.cells[y * W + x] = 1;
+    };
+    fill(2);
+    r.cur = { k: 0, r: 1, x: -2, y: 0 };
+    applyInput(r, HARD);
+    expect([r.lines, r.points]).toEqual([2, 3]);
+    expect(runOver(r)).toBe(false);
+    fill(1);
+    r.cur = { k: 0, r: 1, x: -2, y: 0 };
+    applyInput(r, HARD);
+    expect(r.points).toBe(4);
+    expect(r.doneAt).toBe(r.tick);
+    const tick = r.tick;
+    step(r);
+    applyInput(r, LEFT);
+    expect(r.tick).toBe(tick);
+  });
+
+  it('defaults the goal to a point every 6 s, at least 5', () => {
+    expect(goalFor(90)).toBe(15);
+    expect(goalFor(10)).toBe(5);
   });
 
   it('kicks off the wall when turning there', () => {
@@ -54,11 +81,13 @@ describe('stack sim', () => {
     expect(Math.max(...pieceCells(r.cur).map(([x]) => x))).toBe(W - 1);
   });
 
-  it('falls faster every level', () => {
-    expect(fallTicks('easy', 0)).toBe(40);
-    expect(fallTicks('easy', LEVEL_TICKS)).toBe(30);
-    expect(fallTicks('hard', 0)).toBeLessThan(fallTicks('easy', 0));
-    expect(fallTicks('easy', LEVEL_TICKS * 50)).toBe(2);
+  it('keeps one fall speed per difficulty all round', () => {
+    expect(fallTicks('hard')).toBeLessThan(fallTicks('medium'));
+    expect(fallTicks('medium')).toBeLessThan(fallTicks('easy'));
+    const r = createRun('easy', 5);
+    const y0 = r.cur.y;
+    for (let t = 0; t < fallTicks('easy') * 3; t++) step(r);
+    expect(r.cur.y - y0).toBe(3);
   });
 
   it('tops out when nothing is played', () => {

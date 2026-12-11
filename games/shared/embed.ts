@@ -49,7 +49,7 @@ export function parseHostMsg(data: unknown): HostMsg | null {
     return { type: 'arena:tray', x, y, w: h ? w : 0, h };
   }
   if (data.type === 'arena:load' && isDiffKey(data.diff) && isSeed(data.seed)) {
-    // goal: runner ticks or whack points to reach (0 = one life); limit: the round's seconds. The puzzles ignore both.
+    // goal: runner ticks or whack / stack points to reach (0 = one life); limit: the round's seconds. The puzzles ignore both.
     return { type: 'arena:load', diff: data.diff, seed: data.seed, goal: isSeed(data.goal) ? data.goal : 0, limit: isSeed(data.limit) ? data.limit : 0, image: isPath(data.image) ? data.image : '' };
   }
   return null;

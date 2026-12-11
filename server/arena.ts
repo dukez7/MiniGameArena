@@ -1,7 +1,7 @@
 // Room hub and tournament state machine. Adapted from Cyber Liquid Tubes' rooms.ts.
 import { randomInt, randomUUID } from 'node:crypto';
 import type { WebSocket } from 'ws';
-import { GAMES, isDiffKey, isGameId, isMove, type FightDef, type Move, type Puzzle, type SurvivalDef } from '../games/registry.ts';
+import { GAMES, hostGoal, isDiffKey, isGameId, isMove, type FightDef, type Move, type Puzzle, type SurvivalDef } from '../games/registry.ts';
 import { TICK_MS } from '../games/runner/core/sim.ts';
 import { autopilot as fightAutopilot, IDLE, TICK_MS as FIGHT_TICK_MS, type Input } from '../games/sumo/core/sim.ts';
 import { MAX_MOVES } from '../games/shared/embed.ts';
@@ -120,9 +120,9 @@ export function cleanRounds(raw: unknown, imageIds: ReadonlySet<string> = new Se
     if (typeof r !== 'object' || r === null || !isGameId(r.game) || !isDiffKey(r.diff)) return null;
     const sec = Number.isFinite(r.limitSec) ? Math.round(r.limitSec as number) : LIMITS.defaultLimitSec[r.diff];
     const spec: RoundSpec = { game: r.game, diff: r.diff, limitSec: Math.min(LIMITS.maxLimitSec, Math.max(LIMITS.minLimitSec, sec)) };
-    // Only Rat Smash has a points goal to set.
+    // Only some timed games (Rat Smash, Block Drop) have a points goal to set.
     const goal = Number.isFinite(r.goal) ? Math.round(r.goal as number) : 0;
-    if (r.game === 'whack' && goal >= 1) spec.goal = Math.min(LIMITS.maxGoal, goal);
+    if (hostGoal(r.game) && goal >= 1) spec.goal = Math.min(LIMITS.maxGoal, goal);
     // Xếp hình has one mode; its photo must be one uploaded to this room.
     if (r.game === 'jigsaw') {
       spec.diff = 'medium';
@@ -304,7 +304,9 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
       // Scored like a puzzle: the best progress counts, reaching the goal is finishing.
       if (s.best > p.done) [p.done, p.doneAt] = [s.best, Math.round(s.tick * TICK_MS)];
       if (s.doneAt >= 0) [p.finishedMs, p.done, p.doneAt] = [Math.round(s.doneAt * TICK_MS), room.goal, Math.round(s.doneAt * TICK_MS)];
-    } else if (s.dead) p.deadMs = Math.round(s.deadTick * TICK_MS);
+    }
+    // One life (finals; every Block Drop round): the fall is final.
+    if (s.dead) p.deadMs = Math.round(s.deadTick * TICK_MS);
     return p.deadMs !== null || p.finishedMs !== null || p.score !== before[0] || p.done !== before[1];
   };
 
@@ -365,7 +367,7 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
 
   /** Goal rounds: everyone reached the goal. One life: everyone fell; or, in the final, one runner is left standing. */
   const survivalDecided = (room: Room) => {
-    if (room.goal) return alive(room).every((p) => p.finishedMs !== null);
+    if (room.goal) return alive(room).every((p) => p.finishedMs !== null || p.deadMs !== null);
     const running = runningCount(room);
     const isFinal = room.round === room.rounds.length - 1;
     return running === 0 || (isFinal && running === 1 && alive(room).length > 1);
@@ -451,8 +453,8 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
       // Survivors all go through (no quota); runners who fell are out, unless nobody survived.
       ranked = rankSurvival(players);
       const survivors = new Set(players.filter((p) => p.deadMs === null).map((p) => p.id));
-      // Falling off in a fight (or topping out in Block Drop) is losing, not timing out: only the quota goes.
-      room.eliminated = kindOf(room) === 'fight' || timedGame(room).quotaOnly ? eliminate(ranked, new Set(ranked), q, isFinal, keep) : eliminate(ranked, survivors, survivors.size ? 0 : q, isFinal, keep);
+      // Falling off in a fight is losing, not timing out: only the quota goes.
+      room.eliminated = kindOf(room) === 'fight' ? eliminate(ranked, new Set(ranked), q, isFinal, keep) : eliminate(ranked, survivors, survivors.size ? 0 : q, isFinal, keep);
     } else {
       for (const p of players) if (p.finishedMs === null) p.timedOut = true;
       ranked = rankRound(players);

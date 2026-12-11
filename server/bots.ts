@@ -52,11 +52,11 @@ export const fightStopMs = (limitMs: number) => (Math.random() < 0.5 ? Infinity 
 export interface TimedBot { feed(untilTick: number): Move[] }
 
 export function timedBot(game: GameId, diff: DiffKey, seed: number, goal: number, limitSec: number): TimedBot {
-  return game === 'whack' ? whackBot(diff, seed, goal) : game === 'stack' ? stackBot(diff, seed) : runnerBot(diff, seed, goal, limitSec);
+  return game === 'whack' ? whackBot(diff, seed, goal) : game === 'stack' ? stackBot(diff, seed, goal) : runnerBot(diff, seed, goal, limitSec);
 }
 
-function stackBot(diff: DiffKey, seed: number): TimedBot {
-  const r = stack.createRun(diff, seed);
+function stackBot(diff: DiffKey, seed: number, goal: number): TimedBot {
+  const r = stack.createRun(diff, seed, goal);
   const gap = Math.round(pick(TUNE.stackGap));
   let piece = -1;
   let queue: number[] = [];
@@ -64,7 +64,7 @@ function stackBot(diff: DiffKey, seed: number): TimedBot {
   return {
     feed(until) {
       const log: Move[] = [];
-      while (!r.dead && r.tick < until) {
+      while (!stack.runOver(r) && r.tick < until) {
         if (piece !== r.placed) [piece, queue, nextAt] = [r.placed, stack.autopilot(r), r.tick + Math.round(pick(TUNE.stackThink))];
         if (queue.length && r.tick >= nextAt) {
           const a = queue.shift()!;

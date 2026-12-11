@@ -6,6 +6,8 @@ export interface RoundEntry {
   done: number;
   /** Ms since round start when `done` last increased (0 if never). */
   doneAt: number;
+  /** Block Drop: when the player topped out, which ranks them below everyone still in (null while in). */
+  deadMs?: number | null;
 }
 
 export function rankRound(entries: RoundEntry[]): string[] {
@@ -16,6 +18,9 @@ export function rankRound(entries: RoundEntry[]): string[] {
         if (b.finishedMs === null) return -1;
         return a.finishedMs - b.finishedMs;
       }
+      // Topped out: below everyone still playing, the first to go last.
+      const [da, db] = [a.deadMs ?? null, b.deadMs ?? null];
+      if (da !== null || db !== null) return da === null ? -1 : db === null ? 1 : db - da;
       return b.done - a.done || a.doneAt - b.doneAt;
     })
     .map((e) => e.id);

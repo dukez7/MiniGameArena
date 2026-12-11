@@ -3,8 +3,8 @@ import type { DiffKey } from '../liquid/core/types.ts';
 import { onHostMessage, sendToHost } from '../shared/embed.ts';
 import { followLang, t } from '../shared/i18n.ts';
 import {
-  applyInput, autopilot, dropped, H, HARD, LEFT, level, pieceCells, RIGHT, ROTATE, SHAPES, SOFT, step, TICK_MS, W,
-  createRun, type Input, type Run,
+  applyInput, autopilot, dropped, H, HARD, LEFT, pieceCells, RIGHT, ROTATE, SHAPES, SOFT, SPEED, step, TICK_MS, W,
+  createRun, runOver, type Input, type Run,
 } from './core/sim.ts';
 import { sfx } from './sfx.ts';
 
@@ -41,8 +41,8 @@ function formatTime(ms: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${tenths % 10}`;
 }
 
-function load(diff: DiffKey, seed: number): void {
-  run = createRun(diff, seed);
+function load(diff: DiffKey, seed: number, goal: number): void {
+  run = createRun(diff, seed, goal);
   inputs = [];
   sent = 0;
   started = false;
@@ -78,7 +78,7 @@ function locked(): void {
 /** Records and applies one input at the current tick. */
 function press(action: number): void {
   const r = run;
-  if (!r || !started || stopped || r.dead) return;
+  if (!r || !started || stopped || runOver(r)) return;
   const before = JSON.stringify(r.cur);
   const placed = r.placed;
   inputs.push([r.tick, action]);
@@ -102,16 +102,17 @@ function flush(force = false): void {
 }
 
 function over(): void {
-  sfx.over();
+  if (run!.dead) sfx.over();
+  else sfx.clear(4);
   sendToHost({ type: 'arena:finish', moves: inputs });
   sent = inputs.length;
 }
 
 function update(now: number): void {
   const r = run;
-  if (!r || !started || stopped || r.dead) return;
+  if (!r || !started || stopped || runOver(r)) return;
   const target = Math.floor((now - startedAt) / TICK_MS);
-  while (r.tick < target && !r.dead) {
+  while (r.tick < target && !runOver(r)) {
     if (r.tick < autoUntil) {
       if (autoPiece !== r.placed) [autoQueue, autoPiece, autoNext] = [autopilot(r), r.placed, r.tick + 6];
       if (autoQueue.length && r.tick >= autoNext) {
@@ -123,7 +124,7 @@ function update(now: number): void {
     step(r);
     if (r.placed !== placed) locked();
   }
-  if (r.dead) over();
+  if (runOver(r)) over();
   else flush();
 }
 
@@ -338,7 +339,7 @@ function render(now: number): void {
     ctx.fillText(label.toUpperCase(), sx + side / 2, y + fs + 6);
   };
   const value = (y: number, text: string, color: string) => {
-    ctx.font = font(800, big);
+    ctx.font = font(800, Math.min(big, Math.floor((side - 12) / (text.length * 0.62))));
     ctx.fillStyle = color;
     ctx.fillText(text, sx + side / 2, y + fs + 8 + big);
   };
@@ -347,11 +348,11 @@ function render(now: number): void {
   const [nw, nh] = SHAPES[r.next][0].reduce(([w, h], [x, y]) => [Math.max(w, x + 1), Math.max(h, y + 1)], [0, 0]);
   drawPiece(SHAPES[r.next][0], COLORS[r.next], ns, sx + (side - ns * nw) / 2, oy + fs + 14 + (ns * 2 - ns * nh) / 2);
   const y2 = oy + s * 3.4 + gap;
-  card(y2, s * 2.6, t('stack.lines'));
-  value(y2, String(r.lines), '#ffe23d');
+  card(y2, s * 2.6, t('stack.points'));
+  value(y2, `${r.points}/${r.goal}`, '#ffe23d');
   const y3 = y2 + s * 2.6 + gap;
   card(y3, s * 2.6, t('stack.speed'));
-  value(y3, String(level(r.tick)), '#3ef0ff');
+  value(y3, String(SPEED[r.diff]), '#3ef0ff');
   ctx.textAlign = 'left';
 }
 
@@ -359,7 +360,7 @@ function frame(now: number): void {
   repeat(now);
   update(now);
   if (run) {
-    ui.timer.textContent = formatTime(started ? (run.dead ? run.deadTick : run.tick) * TICK_MS : 0);
+    ui.timer.textContent = formatTime(started ? (run.dead ? run.deadTick : run.doneAt >= 0 ? run.doneAt : run.tick) * TICK_MS : 0);
   }
   render(now);
   requestAnimationFrame(frame);
@@ -367,7 +368,7 @@ function frame(now: number): void {
 
 followLang();
 onHostMessage((m) => {
-  if (m.type === 'arena:load') load(m.diff, m.seed);
+  if (m.type === 'arena:load') load(m.diff, m.seed, m.goal);
   else if (m.type === 'arena:start') start(m.elapsed);
   else if (m.type === 'arena:stop') stop();
 });

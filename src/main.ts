@@ -1,4 +1,4 @@
-import { DIFFS, GAMES, type DiffKey, type GameId, type Move } from '../games/registry.ts';
+import { DIFFS, GAMES, hostGoal, type DiffKey, type GameId, type Move } from '../games/registry.ts';
 import { NUT_COLORS } from '../games/nut/render/palette.ts';
 import { cssColor, PALETTE } from '../games/liquid/render/palette.ts';
 import { beep, music, musicVol, muted, setMusicVolume, toggleMute } from './audio.ts';
@@ -190,20 +190,20 @@ const sumoGuide = () => `<div class="cd-guide">
   <p>${t('sumo.rule')}</p>
 </div>`;
 /** Controls shown on Block Drop's countdown screen. */
-const stackGuide = () => `<div class="cd-guide">
+const stackGuide = (goal: number) => `<div class="cd-guide">
   <div class="cd-key"><span><kbd>←</kbd><kbd>→</kbd><kbd class="ic">◀</kbd><kbd class="ic">▶</kbd></span><b>${t('guide.move')}</b></div>
   <div class="cd-key"><span><kbd>↑</kbd><kbd class="ic">⟳</kbd></span><b>${t('guide.rotate')}</b><em>${t('guide.rotateHint')}</em></div>
   <div class="cd-key"><span><kbd>↓</kbd><kbd>Space</kbd></span><b>${t('guide.drop')}</b><em>${t('guide.dropHint')}</em></div>
-  <p>${t('stack.rule')}</p>
+  <p>${t('guide.goal', { n: goal })} ${t('stack.rule')}</p>
 </div>`;
 /** Neon Bumpers: the server runs one match for the whole room; everyone in the room watches it live. */
 const isFight = (r: RoomView) => r.round >= 0 && GAMES[r.rounds[r.round].game].kind === 'fight';
 /** Timed round (Neon Runner, Rat Smash): the server replays an input log live instead of a move list. */
 const isTimed = (r: RoomView) => r.round >= 0 && GAMES[r.rounds[r.round].game].kind === 'survival';
 const isRunner = (r: RoomView) => r.round >= 0 && r.rounds[r.round].game === 'runner';
-/** One life, ranked by who is still in: the runner final (earlier runner rounds race to a goal), every sumo and stack round. */
 const isStack = (r: RoomView) => r.round >= 0 && r.rounds[r.round].game === 'stack';
-const isSurvival = (r: RoomView) => (isRunner(r) && r.round === r.rounds.length - 1) || isFight(r) || isStack(r);
+/** One life, ranked by who is still in: the runner final (earlier runner rounds race to a goal) and every sumo round. */
+const isSurvival = (r: RoomView) => (isRunner(r) && r.round === r.rounds.length - 1) || isFight(r);
 const diffLabel = (d: DiffKey) => t(`diff.${d}`);
 // Jigsaw has one mode: no difficulty to show.
 const roundLabel = (s: RoundSpec) => (s.game === 'jigsaw' ? GAMES[s.game].label : `${GAMES[s.game].label} · ${diffLabel(s.diff)}`);
@@ -283,7 +283,7 @@ function renderLobby(r: RoomView): void {
           .map((d) => `<button type="button" data-act="diff" data-v="${d}" aria-pressed="${d === s.diff}">${diffLabel(d)}</button>`)
           .join('')}</span>`}
             <label class="unit"><input data-k="limitSec" type="number" min="${LIMITS.minLimitSec}" max="${LIMITS.maxLimitSec}" step="10" value="${s.limitSec}" aria-label="${t('lobby.timeAria')}" /><span>${t('lobby.sec')}</span></label>
-            ${s.game === 'whack'
+            ${hostGoal(s.game)
           ? `<label class="unit"><input data-k="goal" type="number" min="1" max="${LIMITS.maxGoal}" step="10" value="${s.goal ?? ''}" placeholder="${t('lobby.auto')}" aria-label="${t('lobby.goalAria')}" /><span>${t('lobby.points')}</span></label>`
           : `<span class="none" title="${t('lobby.noGoal')}">—</span>`}
             <span class="tools">
@@ -527,12 +527,12 @@ function statusOf(r: RoomView, p: PlayerView): string {
   if (r.state === 'countdown') return t('st.ready');
   if (isSurvival(r)) {
     if (isFight(r)) return p.deadMs !== null ? t('st.out', { t: formatTime(p.deadMs) }) : `${t(r.state === 'playing' ? 'st.onFloor' : 'st.survived')} · ${p.score} KO`;
-    if (isStack(r)) return p.deadMs !== null ? t('st.toppedOut', { t: formatTime(p.deadMs) }) : `${t(r.state === 'playing' ? 'st.stacking' : 'st.survived')} · ${p.score} ${t('stack.lines')}`;
     if (p.deadMs !== null) return t('st.fell', { t: formatTime(p.deadMs) });
     return `${t(r.state === 'playing' ? 'st.running' : 'st.survived')} · ${p.score} ⚡`;
   }
   const pct = r.total ? Math.round((p.done / r.total) * 100) : 0;
   if (p.finishedMs !== null) return formatTime(p.finishedMs);
+  if (p.deadMs !== null) return t('st.toppedOut', { t: formatTime(p.deadMs) });
   if (p.timedOut) return t('st.timeout', { p: pct });
   return t('st.playing', { p: pct });
 }
@@ -601,68 +601,76 @@ function finalLine(r: RoomView, p: PlayerView): { main: string; sub: string } {
   if (p.out !== null) return { main: t('round', { n: p.out + 1 }), sub: t('rank.out') };
   if (isSurvival(r)) {
     return p.deadMs === null
-      ? { main: t('final.lasted'), sub: t(isFight(r) ? 'final.kos' : isStack(r) ? 'final.lines' : 'final.orbs', { n: p.score }) }
-      : { main: formatTime(p.deadMs), sub: t(isFight(r) ? 'final.offFloor' : isStack(r) ? 'final.toppedOut' : 'final.fell') };
+      ? { main: t('final.lasted'), sub: t(isFight(r) ? 'final.kos' : 'final.orbs', { n: p.score }) }
+      : { main: formatTime(p.deadMs), sub: t(isFight(r) ? 'final.offFloor' : 'final.fell') };
   }
   if (p.finishedMs !== null) return { main: formatTime(p.finishedMs), sub: t('final.final') };
+  if (p.deadMs !== null) return { main: formatTime(p.deadMs), sub: t('final.toppedOut') };
   return { main: `${r.total ? Math.round((p.done / r.total) * 100) : 0}%`, sub: t('final.timeout') };
 }
 
-/** Final screen: podium for the top three (2nd, 1st, 3rd on screen), the rest of the top N, then everyone else. */
+const CHAMP_CROWN = `<svg class="champ-crown" viewBox="0 0 64 44" aria-hidden="true">
+  <path d="M4 14l14 12 14-22 14 22 14-12-6 28H10z" fill="#ffc23d" stroke="#e0a100" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="4" cy="14" r="4" fill="#fff1b8"/><circle cx="32" cy="4" r="4" fill="#fff1b8"/><circle cx="60" cy="14" r="4" fill="#fff1b8"/>
+  <rect x="10" y="34" width="44" height="6" fill="#e0a100"/>
+</svg>`;
+
+/** One node per round played; the rail stops at the round the player went out in (✕). */
+function track(p: PlayerView, place: number, prizes: number, played: number): string {
+  const last = p.out ?? played - 1;
+  const nodes = Array.from({ length: played }, (_, i) =>
+    `<i class="${i === p.out ? 'x' : i > last ? 'n' : i === played - 1 ? (place <= prizes ? 'f' : 'fo') : ''}"></i>`).join('');
+  const k = played > 1 ? last / (played - 1) : 0;
+  return `<span class="track" aria-hidden="true"><b style="--k:${k}"></b>${nodes}</span>`;
+}
+
+/** Final screen: the champion beside every player's path through the rounds, prize places above a gold cut. */
 function finalCard(r: RoomView): string {
   const ps = (r.standings ?? []).map((id) => r.players.find((p) => p.id === id)).filter((p): p is PlayerView => !!p);
   // Prize places: the host's choice, else the classic top three.
   const prizes = r.finalists ?? 3;
-  const onPodium = Math.min(3, prizes);
-  const podium = [1, 0, 2]
-    .map((i) => {
-      if (i >= onPodium) return '<div class="pod-gap"></div>';
-      const p = ps[i];
-      if (!p) return `<div class="pod pod-${i + 1} empty">${medal(i + 1)}<span class="pn">${t('final.empty')}</span></div>`;
-      const l = finalLine(r, p);
-      return `<div class="pod pod-${i + 1}${p.id === store.playerId ? ' me' : ''}${p.out !== null ? ' out' : ''}">
-        ${medal(i + 1)}${avatar(p.name)}
-        <span class="pn">${escapeHtml(p.name)}</span>
-        <span class="pt">${l.main}</span><span class="pm">${l.sub}</span>
-      </div>`;
-    })
+  // The tournament can end early (one player left), so only the rounds actually played get a column.
+  const played = Math.max(1, r.round + 1);
+  const heads = r.rounds
+    .slice(0, played)
+    .map((s, i) => `<span${i === played - 1 ? ' class="fin"' : ''}><img src="/icons/${s.game}.svg" alt="${GAMES[s.game].label}" />${i === played - 1 ? t('final.finalShort') : t('final.roundShort', { n: i + 1 })}</span>`)
     .join('');
-  // Below the podium: the rest of the prize places, then everyone else as a separate, dimmed group.
-  let lastSep = '';
-  const rest = ps
-    .slice(onPodium)
-    .map((p, k) => {
+  const rows = ps
+    .map((p, i) => {
+      const place = i + 1;
       const l = finalLine(r, p);
-      const place = k + onPodium + 1;
+      const cut = place === prizes + 1 ? `<li class="cut">${t('final.prizes', { n: prizes })}</li>` : '';
       const out = p.out !== null || place > prizes;
-      // Default top 3: finalists past 3rd and players knocked out earlier get separate dividers.
-      const label = !out ? '' : r.finalists === null && p.out !== null ? t('final.outBefore') : t('final.outside', { n: prizes });
-      const sep = label && label !== lastSep ? `<li class="final-sep">${label}</li>` : '';
-      if (label) lastSep = label;
-      return `${sep}<li class="${p.id === store.playerId ? 'me' : ''}${out ? ' out' : ' prize'}">
-        <span class="rk">#${place}</span>${avatar(p.name)}<span class="nm">${escapeHtml(p.name)}</span>
-        <span class="tm">${l.main}<small>${l.sub}</small></span>
+      return `${cut}<li class="p${Math.min(place, 4)}${p.id === store.playerId ? ' me' : ''}${out ? ' out' : ' prize'}">
+        <span class="pl">${place}</span>${avatar(p.name)}
+        <span class="nm"><span class="nm-t">${escapeHtml(p.name)}</span>${p.id === store.playerId ? `<small class="you">${t('you')}</small>` : ''}<small class="sub">${l.main} · ${l.sub}</small></span>
+        ${track(p, place, prizes, played)}
+        <span class="res">${l.main}<small>${l.sub}</small></span>
       </li>`;
     })
     .join('');
-  const champ = ps[0] ? t('final.champ', { name: `<b>${escapeHtml(ps[0].name)}</b>` }) : '';
+  const champ = ps[0];
+  const cl = champ && finalLine(r, champ);
   const myPlace = ps.findIndex((p) => p.id === store.playerId) + 1;
-  return `<div class="final-card">
-    <header class="final-head">
-      ${TROPHY}
-      <span class="pill">${r.finalists === null ? t('final.over') : t('final.prizes', { n: prizes })}</span>
-      <h2>${t('final.title')}</h2>
-      <div class="lines"><p class="champ-line">${champ}</p>
-      ${myPlace ? `<p class="champ-line">${t('final.mine', { place: `<b>${myPlace}/${ps.length}</b>` })}</p>` : ''}</div>
-    </header>
-    <div class="podium">${podium}</div>
-    ${rest ? `<ol class="final-list">${rest}</ol>` : ''}
-    <div class="final-actions">
-      ${isHost(r) ? `<button class="btn primary" id="btnReset" type="button">${t('final.new')}</button>` : ''}
-      <button class="btn" id="btnLeaveFinal" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>${t('leave')}</button>
-      ${isHost(r) ? '' : `<p class="hint">${t('final.wait')}</p>`}
+  return `<section class="fs" style="--n:${played}">
+    <h2 class="sr-only">${t('final.title')}</h2>
+    ${champ ? `<header class="fs-hero">
+      <span class="kicker">${TROPHY}${t('final.champion')}</span>
+      <div class="crowned">${avatar(champ.name)}${CHAMP_CROWN}</div>
+      <p class="champ">${escapeHtml(champ.name)}</p>
+      <p class="champ-res"><b>${cl!.main}</b> ${cl!.sub}</p>
+      ${myPlace ? `<span class="mine"><b>${myPlace}/${ps.length}</b>${t('final.yourPlace')}</span>` : ''}
+    </header>` : ''}
+    <div class="fs-board">
+      <div class="fs-head${played > 5 ? ' many' : ''}"><span></span><span></span><span>${t('final.player')}</span><span class="fs-rounds">${heads}</span><span class="res">${t('final.result')}</span></div>
+      <ol class="fs-rows">${rows}</ol>
     </div>
-  </div>`;
+    <div class="fs-actions">
+      ${isHost(r) ? '' : `<p class="hint">${t('final.wait')}</p>`}
+      <button class="btn" id="btnLeaveFinal" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>${t('leave')}</button>
+      ${isHost(r) ? `<button class="btn primary" id="btnReset" type="button">${t('final.new')}</button>` : ''}
+    </div>
+  </section>`;
 }
 
 function renderArena(r: RoomView): void {
@@ -680,7 +688,7 @@ function renderArena(r: RoomView): void {
   el.finishedCount.textContent = !live
     ? ''
     : isSurvival(r)
-      ? t(isFight(r) ? 'arena.standing' : isStack(r) ? 'arena.stacking' : 'arena.running', { n: racers.filter((p) => p.deadMs === null).length, total: racers.length })
+      ? t(isFight(r) ? 'arena.standing' : 'arena.running', { n: racers.filter((p) => p.deadMs === null).length, total: racers.length })
       : t('arena.finished', { n: racers.filter((p) => p.finishedMs !== null).length, total: racers.length });
   // The host can always get out; the final card has its own button.
   el.btnLeaveArena.hidden = !isHost(r) || r.state === 'final';
@@ -733,8 +741,8 @@ function renderWinCard(r: RoomView, self: PlayerView | null, racers: PlayerView[
   if (el.winCard.dataset.k !== key) {
     el.winCard.dataset.k = key;
     const fellDown = self.deadMs !== null;
-    // A sumo or stack survivor stayed in: a win, not a timeout.
-    const stayed = (isFight(r) || isStack(r)) && !fellDown;
+    // A sumo survivor stayed in: a win, not a timeout.
+    const stayed = isFight(r) && !fellDown;
     const timedOut = !fellDown && !stayed && self.finishedMs === null;
     const confetti = fellDown || timedOut ? '' : Array.from({ length: 18 }, (_, i) => {
       const a = (i / 18) * Math.PI * 2;
@@ -744,8 +752,8 @@ function renderWinCard(r: RoomView, self: PlayerView | null, racers: PlayerView[
     el.winCard.innerHTML = `<div class="win-pop${fellDown || timedOut ? ' fell' : ''}">
       <div class="confetti" aria-hidden="true">${confetti}</div>
       <span class="win-rank" id="winRank"></span>
-      ${((k: Key) => `<h2 data-i18n="${k}">${t(k)}</h2>`)(timedOut ? 'win.timeout' : stayed ? (isStack(r) ? 'win.lasted' : 'win.stayed') : fellDown ? (isFight(r) ? 'win.offFloor' : isStack(r) ? 'win.toppedOut' : 'win.fell') : isRunner(r) ? 'win.goal' : r.rounds[r.round].game === 'whack' ? 'win.points' : 'win.done')}
-      <p class="win-time">${timedOut ? `${r.total ? Math.round((self.done / r.total) * 100) : 0}%` : stayed ? `${self.score} ${isStack(r) ? t('stack.lines') : 'KO'}` : formatTime(fellDown ? self.deadMs! : self.finishedMs!)}</p>
+      ${((k: Key) => `<h2 data-i18n="${k}">${t(k)}</h2>`)(timedOut ? 'win.timeout' : stayed ? 'win.stayed' : fellDown ? (isFight(r) ? 'win.offFloor' : isStack(r) ? 'win.toppedOut' : 'win.fell') : isRunner(r) ? 'win.goal' : hostGoal(r.rounds[r.round].game) ? 'win.points' : 'win.done')}
+      <p class="win-time">${timedOut ? `${r.total ? Math.round((self.done / r.total) * 100) : 0}%` : stayed ? `${self.score} KO` : formatTime(fellDown ? self.deadMs! : self.finishedMs!)}</p>
       <p class="win-wait" id="winWait"></p>
     </div>`;
   }
@@ -853,7 +861,7 @@ function tick(): void {
     el.countdown.innerHTML = count && spec
       ? count === 'go'
         ? `<small>${t('round', { n: r!.round + 1 })} · ${roundLabel(spec)}</small><span class="go">${t('go')}</span>`
-        : `<small>${t('round', { n: r!.round + 1 })} · ${roundLabel(spec)}</small><span>${count}</span>${spec.game === 'runner' ? runnerGuide(isSurvival(r!)) : spec.game === 'whack' ? whackGuide(r!.total, spec.diff === 'hard') : spec.game === 'sumo' ? sumoGuide() : spec.game === 'stack' ? stackGuide() : ''}`
+        : `<small>${t('round', { n: r!.round + 1 })} · ${roundLabel(spec)}</small><span>${count}</span>${spec.game === 'runner' ? runnerGuide(isSurvival(r!)) : spec.game === 'whack' ? whackGuide(r!.total, spec.diff === 'hard') : spec.game === 'sumo' ? sumoGuide() : spec.game === 'stack' ? stackGuide(r!.total) : ''}`
       : '';
   }
   quiet = false;

@@ -1,5 +1,5 @@
 // Block Drop: a deterministic 60 Hz falling-blocks sim shared by the page, the server judge and the bots.
-// One life per round: the run ends when a new piece cannot spawn. Integer math only, so replays match everywhere.
+// A race to the host's points goal on one life: the run ends at the goal or when a new piece cannot spawn. Integer math only, so replays match everywhere.
 import { mulberry32 } from '../../liquid/core/generator.ts';
 import type { DiffKey } from '../../liquid/core/types.ts';
 
@@ -33,11 +33,15 @@ export const SHAPES: [number, number][][][] = BASE.map((cells, k) => {
 });
 const KICKS = [0, -1, 1, -2, 2];
 
-/** Ticks per row at speed level 0; each level (every LEVEL_TICKS) is 3/4 of the one before, down to MIN_FALL. */
-const FALL: Record<DiffKey, number> = { easy: 40, medium: 30, hard: 20 };
-export const LEVEL_TICKS = 15 * 60;
-const MIN_FALL = 2;
+/** Ticks per row: fixed for the whole round by difficulty. */
+const FALL: Record<DiffKey, number> = { easy: 36, medium: 18, hard: 8 };
+/** Speed shown on the page (1 = easy). */
+export const SPEED: Record<DiffKey, number> = { easy: 1, medium: 2, hard: 3 };
 const LOCK_TICKS = 30;
+/** Points for clearing 0..4 rows with one piece. */
+export const POINTS = [0, 1, 3, 5, 8];
+/** The goal when the host leaves it empty: about one point every 6 s of the round. */
+export const goalFor = (limitSec: number) => Math.max(5, Math.round(limitSec / 6));
 const MAX_RESETS = 15;
 
 export interface Piece { k: number; r: number; x: number; y: number; }
@@ -60,18 +64,18 @@ export interface Run {
   rest: number;
   resets: number;
   lines: number;
+  points: number;
+  /** Points to reach (0: no goal, play until topping out). */
+  goal: number;
+  /** Tick the goal was reached at, or -1. */
+  doneAt: number;
   /** Rows cleared by the last lock (the page flashes them). */
   cleared: number[];
   dead: boolean;
   deadTick: number;
 }
 
-export const fallTicks = (diff: DiffKey, tick: number) => {
-  let f = FALL[diff];
-  for (let l = Math.floor(tick / LEVEL_TICKS); l > 0 && f > MIN_FALL; l--) f = Math.max(MIN_FALL, Math.floor((f * 3) / 4));
-  return f;
-};
-export const level = (tick: number) => Math.floor(tick / LEVEL_TICKS) + 1;
+export const fallTicks = (diff: DiffKey) => FALL[diff];
 
 function draw(r: Run): number {
   if (!r.bag.length) {
@@ -94,7 +98,7 @@ function spawn(r: Run): void {
   const k = r.next;
   r.next = draw(r);
   r.cur = { k, r: 0, x: Math.floor((W - BOX[k]) / 2), y: 0 };
-  r.fall = fallTicks(r.diff, r.tick);
+  r.fall = fallTicks(r.diff);
   r.rest = 0;
   r.resets = 0;
   if (!fits(r, r.cur)) {
@@ -103,11 +107,14 @@ function spawn(r: Run): void {
   }
 }
 
-export function createRun(diff: DiffKey, seed: number): Run {
+/** Nothing can change any more: goal reached or topped out. */
+export const runOver = (r: Run) => r.dead || r.doneAt >= 0;
+
+export function createRun(diff: DiffKey, seed: number, goal = 0): Run {
   const r: Run = {
     diff, cells: new Array(W * H).fill(0), ids: new Array(W * H).fill(-1), placed: 0,
     cur: { k: 0, r: 0, x: 0, y: 0 }, next: 0, bag: [], rng: mulberry32(seed), tick: 0,
-    fall: 0, rest: 0, resets: 0, lines: 0, cleared: [], dead: false, deadTick: -1,
+    fall: 0, rest: 0, resets: 0, lines: 0, points: 0, goal, doneAt: -1, cleared: [], dead: false, deadTick: -1,
   };
   r.next = draw(r);
   spawn(r);
@@ -130,7 +137,9 @@ function lock(r: Run): void {
     r.ids.unshift(...new Array(W).fill(-1));
   }
   r.lines += r.cleared.length;
-  spawn(r);
+  r.points += POINTS[r.cleared.length];
+  if (r.goal && r.points >= r.goal) r.doneAt = r.tick;
+  else spawn(r);
 }
 
 /** Moves the piece if it fits there; a successful move while resting delays the lock (a few times). */
@@ -145,14 +154,14 @@ function shift(r: Run, p: Piece): boolean {
 }
 
 export function applyInput(r: Run, action: number): void {
-  if (r.dead) return;
+  if (runOver(r)) return;
   const c = r.cur;
   if (action === LEFT || action === RIGHT) shift(r, { ...c, x: c.x + (action === LEFT ? -1 : 1) });
   else if (action === ROTATE) KICKS.some((dx) => shift(r, { ...c, r: (c.r + 1) % 4, x: c.x + dx }));
   else if (action === SOFT) {
     if (fits(r, { ...c, y: c.y + 1 })) {
       r.cur = { ...c, y: c.y + 1 };
-      r.fall = fallTicks(r.diff, r.tick);
+      r.fall = fallTicks(r.diff);
     }
   } else if (action === HARD) {
     r.cur = dropped(r);
@@ -168,21 +177,21 @@ export function dropped(r: Run): Piece {
 }
 
 export function step(r: Run): void {
-  if (r.dead) return;
+  if (runOver(r)) return;
   r.tick++;
   const c = r.cur;
   if (fits(r, { ...c, y: c.y + 1 })) {
     r.rest = 0;
     if (--r.fall <= 0) {
       r.cur = { ...c, y: c.y + 1 };
-      r.fall = fallTicks(r.diff, r.tick);
+      r.fall = fallTicks(r.diff);
     }
   } else if (++r.rest >= LOCK_TICKS) lock(r);
 }
 
 /** Steps `r` up to `untilTick` applying inputs from `idx` on; returns the next input index. */
 export function advance(r: Run, inputs: readonly Input[], idx: number, untilTick: number): number {
-  while (!r.dead && r.tick < untilTick) {
+  while (!runOver(r) && r.tick < untilTick) {
     while (idx < inputs.length && inputs[idx][0] <= r.tick) applyInput(r, inputs[idx++][1]);
     step(r);
   }
@@ -246,7 +255,7 @@ export function autoplay(r: Run, untilTick: number, gap = 4, log: Input[] = []):
   let queue: number[] = [];
   let wait = 0;
   let piece = -1;
-  while (!r.dead && r.tick < untilTick) {
+  while (!runOver(r) && r.tick < untilTick) {
     if (--wait <= 0) {
       if (piece !== r.placed) [queue, piece] = [autopilot(r), r.placed];
       const a = queue.shift()!;

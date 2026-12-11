@@ -8,7 +8,7 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
 /** Runs `body({ host, bob, cat })` with a fresh server and three players already in one lobby with the rounds set. */
-/** `rounds`: `{ game, limit, diff?, goal? }` (goal: Rat Smash points, typed in the lobby like a host would). */
+/** `rounds`: `{ game, limit, diff?, goal? }` (goal: Rat Smash or Block Drop points, typed in the lobby like a host would). */
 export async function withTournament(port, body, rounds = [{ game: 'liquid', limit: 60 }, { game: 'nut', limit: 60 }]) {
   const server = spawn('node', ['server/index.ts'], { env: { ...process.env, PORT: port, LOG_LEVEL: 'warn' }, stdio: 'inherit' });
   const browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? 'msedge' });
@@ -95,10 +95,9 @@ export async function gameFrame(page) {
   return h.contentFrame();
 }
 
-/** Podium names ordered 1st, 2nd, 3rd. */
+/** Final standings: names of the prize places (at most three), 1st first. */
 export const podium = (page) =>
-  page.$$eval('.pod-1 .pn, .pod-2 .pn, .pod-3 .pn', (els) =>
-    els.map((e) => [e.closest('.pod').className, e.textContent.trim()]).sort().map((x) => x[1]));
+  page.$$eval('.fs-rows li.prize .nm-t', (els) => els.slice(0, 3).map((e) => e.textContent.trim()));
 
 export const solveLiquid = (frame, delay = 0) =>
   frame.evaluate(async (delay) => {

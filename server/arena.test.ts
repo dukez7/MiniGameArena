@@ -271,10 +271,10 @@ describe('arena', () => {
     });
   });
 
-  describe('Block Drop rounds (one life every round)', () => {
-    const stackRound = (limitSec = 90): RoundSpec => ({ game: 'stack', diff: 'hard', limitSec });
+  describe('Block Drop rounds (race to the points goal, one life)', () => {
+    const stackRound = (limitSec = 90): RoundSpec => ({ game: 'stack', diff: 'hard', limitSec, goal: 40 });
     /** Autopilot inputs for this round's seed until `untilMs`, then nothing (the stack tops out on its own). */
-    const playUntil = (v: RoomView, untilMs: number) => stack.autoplay(stack.createRun('hard', v.seed!), Math.floor(untilMs / TICK_MS));
+    const playUntil = (v: RoomView, untilMs: number) => stack.autoplay(stack.createRun('hard', v.seed!, v.total), Math.floor(untilMs / TICK_MS));
     const drive = (h: { view(): RoomView }, v: RoomView, players: [ReturnType<typeof room>['ps'][number], Move[]][], toMs: number) => {
       for (let ms = 500; ms <= toMs; ms += 500) {
         at(v, ms);
@@ -283,33 +283,35 @@ describe('arena', () => {
       }
     };
 
-    it('before the final, ranks by who lasted and only the quota goes, though two topped out', () => {
-      // A seed the autopilot survives 200 s on (it tops out early on some).
+    it('ranks finishers by time, then the topped out with the first to top out last', () => {
+      // Seed 100003: the autopilot reaches 40 points at ~27 s; stopping at 6 s tops out at ~22 s, never playing at ~19 s.
       vi.mocked(randomInt).mockReturnValue(3 as never);
       const { ps, host: h } = room(['A1', 'B2', 'C3', 'D4', 'E5'], [stackRound(), stackRound(), stackRound()]);
       h.send({ t: 'start' });
       const v = h.view();
       expect(v.seed).toBe(100_003);
-      expect(v.total).toBe(0);
+      expect(v.total).toBe(40);
       const full = playUntil(v, 90_000);
       const spam: Move[] = Array.from({ length: 60 }, (_, t) => [t, stack.HARD]);
-      // A1 and B2 play all round, C3 stops at 60 s, D4 never plays, E5 slams pieces down for a second (tops out first).
-      drive(h, v, [[ps[0], full], [ps[1], full], [ps[2], playUntil(v, 60_000)], [ps[4], spam]], 92_000);
+      drive(h, v, [[ps[0], full], [ps[1], full], [ps[2], playUntil(v, 6_000)], [ps[4], spam]], 40_000);
       const r = h.view();
       expect(r.state).toBe('result');
       const pl = (i: number) => r.players.find((p) => p.id === ps[i].id)!;
-      expect(pl(0).deadMs).toBeNull();
+      expect(pl(0).finishedMs).toBeLessThan(30_000);
+      expect(pl(2).deadMs).toBeGreaterThan(pl(3).deadMs!);
       expect(pl(3).deadMs).toBeGreaterThan(pl(4).deadMs!);
       expect(r.ranking.slice(2)).toEqual([ps[2].id, ps[3].id, ps[4].id]);
-      expect(r.eliminated).toEqual([ps[4].id]);
+      // Three missed the goal, but the final keeps three: the two who topped out first go.
+      expect(r.eliminated).toEqual([ps[3].id, ps[4].id]);
     });
 
-    it('in the final, ends when one player is left stacking', () => {
+    it('the final is a goal race too, closed once everyone has finished or topped out', () => {
       vi.mocked(randomInt).mockReturnValue(3 as never);
       const { ps, host: h } = room(['A1', 'B2', 'C3'], [stackRound(300)]);
       h.send({ t: 'start' });
       const v = h.view();
-      drive(h, v, [[ps[0], playUntil(v, 300_000)], [ps[1], playUntil(v, 60_000)]], 200_000);
+      expect(v.total).toBe(40);
+      drive(h, v, [[ps[0], playUntil(v, 300_000)], [ps[1], playUntil(v, 6_000)]], 40_000);
       const f = h.view();
       expect(f.state).toBe('final');
       expect(f.standings).toEqual([ps[0].id, ps[1].id, ps[2].id]);

@@ -62,8 +62,8 @@ export interface SurvivalDef extends BaseDef {
   goal(diff: DiffKey, seed: number, limitSec: number, isFinal: boolean): number;
   /** Highest action number an input may carry. */
   maxAction(diff: DiffKey): number;
-  /** Rounds before the final thin the field by rank only (Rule B quota), like fights: topping out is losing, not timing out. */
-  quotaOnly?: true;
+  /** The host may set the round's points goal in the lobby (`RoundSpec.goal`). */
+  hostGoal?: true;
 }
 
 /** Shared-floor games: the server runs one match for the whole room and streams snapshots. */
@@ -124,7 +124,9 @@ export const GAMES: { liquid: PuzzleDef; nut: PuzzleDef; runner: SurvivalDef; wh
     advance: (s, inputs, idx, until) => runner.advanceSession(s as runner.Session, inputs, idx, until),
     status(s) {
       const { tick, best, doneAt, run } = s as runner.Session;
-      return { tick, best, doneAt, score: run.score, dead: run.dead, deadTick: run.deadTick };
+      // A goal round's fall is not the end: the runner restarts.
+      const { goal } = s as runner.Session;
+      return { tick, best, doneAt, score: run.score, dead: run.dead && !goal, deadTick: run.deadTick };
     },
     goal: (_diff, _seed, limitSec, isFinal) => (isFinal ? 0 : runner.goalTicks(limitSec)),
     maxAction: () => runner.RESTART,
@@ -134,6 +136,7 @@ export const GAMES: { liquid: PuzzleDef; nut: PuzzleDef; runner: SurvivalDef; wh
     id: 'whack',
     label: 'Rat Smash',
     path: '/games/whack/',
+    hostGoal: true,
     createSession: whack.createSession,
     advance: (s, inputs, idx, until) => whack.advanceSession(s as whack.Session, inputs, idx, until),
     status(s) {
@@ -176,23 +179,26 @@ export const GAMES: { liquid: PuzzleDef; nut: PuzzleDef; runner: SurvivalDef; wh
     },
     snapshot: (m) => sumo.snapshot(m as sumo.Match),
   },
-  // Every round is one life: last one stacking wins, lines break ties.
+  // A race to the points goal on one life: topping out ends the round for that player, ranked below everyone still in.
   stack: {
     kind: 'survival',
     id: 'stack',
     label: 'Block Drop',
     path: '/games/stack/',
-    quotaOnly: true,
-    createSession: (diff, seed) => stack.createRun(diff, seed),
+    hostGoal: true,
+    createSession: (diff, seed, goal) => stack.createRun(diff, seed, goal),
     advance: (s, inputs, idx, until) => stack.advance(s as stack.Run, inputs, idx, until),
     status(s) {
-      const { tick, lines, dead, deadTick } = s as stack.Run;
-      return { tick, best: 0, doneAt: -1, score: lines, dead, deadTick };
+      const { tick, points, goal, doneAt, dead, deadTick } = s as stack.Run;
+      return { tick, best: Math.min(points, goal), doneAt, score: points, dead, deadTick };
     },
-    goal: () => 0,
+    goal: (_diff, _seed, limitSec) => stack.goalFor(limitSec),
     maxAction: () => stack.HARD,
   },
 };
+
+/** The host may set this game's points goal in the lobby. */
+export const hostGoal = (g: GameId) => { const d = GAMES[g]; return d.kind === 'survival' && !!d.hostGoal; };
 
 export function isGameId(x: unknown): x is GameId {
   return x === 'liquid' || x === 'nut' || x === 'runner' || x === 'whack' || x === 'jigsaw' || x === 'sumo' || x === 'stack';
