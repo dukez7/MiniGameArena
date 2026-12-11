@@ -153,6 +153,13 @@ export const playStack = (frame, ms = Infinity) =>
     window.__stack.auto(ms);
   }, ms);
 
+/** Lets Gold Claw's autopilot play for `ms` once the round has started (Infinity: until the round ends). */
+export const playHook = (frame, ms = Infinity) =>
+  frame.evaluate(async (ms) => {
+    while (!window.__hook?.started) await new Promise((r) => setTimeout(r, 50));
+    window.__hook.auto(ms);
+  }, ms);
+
 export const solveNut = (frame, delay = 0) =>
   frame.evaluate(async (delay) => {
     while (!window.__nut) await new Promise((r) => setTimeout(r, 50));

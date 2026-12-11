@@ -26,6 +26,13 @@ describe('parseGameMsg', () => {
     expect(parseGameMsg({ type: 'arena:ready' })).toEqual({ type: 'arena:ready' });
     expect(parseGameMsg({ type: 'arena:progress', moves: [[0, 1]] })).toEqual({ type: 'arena:progress', moves: [[0, 1]] });
     expect(parseGameMsg({ type: 'arena:finish', moves: [] })).toEqual({ type: 'arena:finish', moves: [] });
+    expect(parseGameMsg({ type: 'arena:progress', moves: [], tick: 90 })).toEqual({ type: 'arena:progress', moves: [], tick: 90 });
+    expect(parseGameMsg({ type: 'arena:progress', moves: [], tick: -1 })).toEqual({ type: 'arena:progress', moves: [] });
+    expect(parseGameMsg({ type: 'arena:pointer', p: [0.5, -1.25, 3, 600] })).toEqual({ type: 'arena:pointer', p: [0.5, -1.25, 3, 600] });
+  });
+  it('rejects bad pointer samples', () => {
+    for (const p of [[], [1, 2, 3, 4, 5], [NaN], [1e9], 'x', [Infinity]]) expect(parseGameMsg({ type: 'arena:pointer', p })).toBeNull();
+    expect(parseHostMsg({ type: 'arena:watched', on: 1 })).toEqual({ type: 'arena:watched', on: false });
   });
   it('rejects bad move lists and unknown types', () => {
     expect(parseGameMsg({ type: 'arena:progress', moves: Array(MAX_MOVES + 1).fill([0, 1]) })).toBeNull();

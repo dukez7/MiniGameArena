@@ -1,6 +1,6 @@
 // Block Drop page: embed-only controller and Canvas 2D renderer around the shared simulation.
 import type { DiffKey } from '../liquid/core/types.ts';
-import { onHostMessage, sendToHost, WATCH_LAG_TICKS, WATCH_SKIP_TICKS, watchMode } from '../shared/embed.ts';
+import { isWatched, onHostMessage, sendToHost, WATCH_LAG_TICKS, WATCH_SKIP_TICKS, WATCHED_SEND_MS, watchMode } from '../shared/embed.ts';
 import { followLang, t } from '../shared/i18n.ts';
 import {
   advance, applyInput, autopilot, dropped, H, HARD, LEFT, pieceCells, RIGHT, ROTATE, SHAPES, SOFT, SPEED, step, TICK_MS, W,
@@ -67,7 +67,6 @@ function start(elapsed = 0): void {
 }
 
 function stop(): void {
-  if (watching) return;
   stopped = true;
   flush(true);
 }
@@ -102,10 +101,12 @@ function press(action: number): void {
 
 function flush(force = false): void {
   const now = performance.now();
-  if (!force && (inputs.length === sent || now - lastSendAt < 500)) return;
+  // Watched: report the tick ~10 times a second even without new inputs, so spectators can follow closely.
+  const seen = isWatched();
+  if (!force && ((inputs.length === sent && !seen) || now - lastSendAt < (seen ? WATCHED_SEND_MS : 500))) return;
   sent = inputs.length;
   lastSendAt = now;
-  sendToHost({ type: 'arena:progress', moves: inputs });
+  sendToHost({ type: 'arena:progress', moves: inputs, tick: run!.tick });
 }
 
 function over(): void {
@@ -146,7 +147,7 @@ function replay(now: number): void {
     applied = advance(r, inputs, applied, r.tick + 1);
     if (r.placed !== placed) locked();
   }
-  if (r.dead) sfx.over();
+  if (runOver(r)) over();
 }
 
 // ---------------------------------------------------------------- input

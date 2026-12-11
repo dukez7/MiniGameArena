@@ -86,7 +86,7 @@ const WINDMILL_FROM = 3000;
 const BLADE_R = 3;
 
 /** sin on [0, π] by a Taylor polynomial: plain arithmetic, so every engine gets the same bits (unlike Math.sin). */
-function dsin(a: number): number {
+export function dsin(a: number): number {
   const x = Math.min(a, Math.PI - a);
   const x2 = x * x;
   return x * (1 - (x2 / 6) * (1 - (x2 / 20) * (1 - (x2 / 42) * (1 - x2 / 72))));

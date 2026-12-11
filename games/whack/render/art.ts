@@ -173,6 +173,9 @@ export function drawBomb(g: Graphics): void {
 export const BROOM = 0;
 export const NEWSPAPER = 1;
 export const SLIPPER = 2;
+export const BAT = 3;
+export const HAMMER = 4;
+export const WEAPON_KINDS = 5;
 
 /** Weapons lie along -y from the striking face at the origin, about 150 long. */
 export function drawWeapon(g: Graphics, kind: number): void {
@@ -186,9 +189,27 @@ export function drawWeapon(g: Graphics, kind: number): void {
     g.roundRect(-16, -150, 32, 150, 12).fill(0xe9e6ff);
     for (let y = -138; y < -10; y += 14) g.moveTo(-12, y).lineTo(12, y + 4).stroke({ width: 2, color: 0x8d86c4, alpha: 0.7 });
     g.roundRect(-18, -92, 36, 12, 3).fill(NEON.cyan);
-  } else {
+  } else if (kind === SLIPPER) {
     g.roundRect(-26, -150, 52, 150, 26).fill(NEON.yellow);
     g.roundRect(-20, -144, 40, 138, 20).fill(0xffb03d);
     g.roundRect(-28, -112, 56, 22, 10).fill(NEON.magenta);
+  } else if (kind === BAT) {
+    // Knob, taped grip, then a long taper to the barrel; the barrel's end is the striking face.
+    g.roundRect(-9, -152, 18, 8, 4).fill(0x8a5a2b);
+    g.poly([-5, -146, 5, -146, 7, -96, -7, -96]).fill(0xd9a35b);
+    for (let y = -144; y < -100; y += 7) g.moveTo(-6, y).lineTo(6, y + 4).stroke({ width: 3, color: NEON.magenta });
+    g.poly([-7, -96, 7, -96, 17, -10, 15, -2, -15, -2, -17, -10]).fill(0xe8b56a);
+    g.poly([-4, -90, 1, -90, 7, -12, 0, -6]).fill({ color: 0xfff1c9, alpha: 0.55 });
+    g.roundRect(-17, -40, 34, 6, 3).fill(NEON.cyan);
+    g.ellipse(0, -3, 15, 5).fill(0xb9853f);
+  } else {
+    // Toy mallet: wooden handle, a fat neon head lying across the end.
+    g.roundRect(-5, -150, 10, 112, 5).fill(0xc9a46b);
+    g.roundRect(-7, -150, 14, 20, 6).fill(NEON.cyan);
+    g.roundRect(-40, -44, 80, 44, 14).fill(NEON.magenta);
+    g.roundRect(-40, -44, 80, 16, 10).fill({ color: 0xffffff, alpha: 0.18 });
+    g.roundRect(-46, -46, 12, 48, 6).fill(NEON.yellow);
+    g.roundRect(34, -46, 12, 48, 6).fill(NEON.yellow);
+    g.circle(0, -22, 7).fill(0xffd6f4);
   }
 }

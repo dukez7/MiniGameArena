@@ -9,9 +9,10 @@ import * as whack from './whack/core/sim.ts';
 import * as sumo from './sumo/core/sim.ts';
 import { adjacent, COLS, PIECES } from './jigsaw/core/puzzle.ts';
 import * as stack from './stack/core/sim.ts';
+import * as hook from './hook/core/sim.ts';
 
 export { DIFFS, isDiffKey, type DiffKey };
-export type GameId = 'liquid' | 'nut' | 'runner' | 'whack' | 'jigsaw' | 'sumo' | 'stack';
+export type GameId = 'liquid' | 'nut' | 'runner' | 'whack' | 'jigsaw' | 'sumo' | 'stack' | 'hook';
 export type Move = [number, number];
 
 export interface Puzzle {
@@ -64,6 +65,8 @@ export interface SurvivalDef extends BaseDef {
   maxAction(diff: DiffKey): number;
   /** The host may set the round's points goal in the lobby (`RoundSpec.goal`). */
   hostGoal?: true;
+  /** The round keeps its full clock after the first finisher (no cut to 10 s). */
+  fullClock?: true;
 }
 
 /** Shared-floor games: the server runs one match for the whole room and streams snapshots. */
@@ -82,7 +85,7 @@ export type GameDef = PuzzleDef | SurvivalDef | FightDef;
 
 const inRange = (state: number[][], [a, b]: Move) => a < state.length && b < state.length;
 
-export const GAMES: { liquid: PuzzleDef; nut: PuzzleDef; runner: SurvivalDef; whack: SurvivalDef; jigsaw: PuzzleDef; sumo: FightDef; stack: SurvivalDef } = {
+export const GAMES: { liquid: PuzzleDef; nut: PuzzleDef; runner: SurvivalDef; whack: SurvivalDef; jigsaw: PuzzleDef; sumo: FightDef; stack: SurvivalDef; hook: SurvivalDef } = {
   liquid: {
     kind: 'puzzle',
     id: 'liquid',
@@ -195,6 +198,23 @@ export const GAMES: { liquid: PuzzleDef; nut: PuzzleDef; runner: SurvivalDef; wh
     goal: (_diff, _seed, limitSec) => stack.goalFor(limitSec),
     maxAction: () => stack.HARD,
   },
+  // One mode (diff stored as medium): a race to the points goal, items scheduled from the seed for everyone.
+  hook: {
+    kind: 'survival',
+    id: 'hook',
+    label: 'Gold Claw',
+    path: '/games/hook/',
+    hostGoal: true,
+    fullClock: true,
+    createSession: (_diff, seed, goal, limitSec) => hook.createRun(seed, goal, limitSec),
+    advance: (s, inputs, idx, until) => hook.advance(s as hook.Run, inputs, idx, until),
+    status(s) {
+      const { tick, points, goal, doneAt } = s as hook.Run;
+      return { tick, best: Math.min(points, goal), doneAt, score: points, dead: false, deadTick: -1 };
+    },
+    goal: (_diff, _seed, limitSec) => hook.goalFor(limitSec),
+    maxAction: () => hook.CUT,
+  },
 };
 
 /** The host may set this game's points goal in the lobby. */
@@ -203,7 +223,7 @@ export const watchable = (g: GameId) => GAMES[g].kind !== 'fight';
 export const hostGoal = (g: GameId) => { const d = GAMES[g]; return d.kind === 'survival' && !!d.hostGoal; };
 
 export function isGameId(x: unknown): x is GameId {
-  return x === 'liquid' || x === 'nut' || x === 'runner' || x === 'whack' || x === 'jigsaw' || x === 'sumo' || x === 'stack';
+  return x === 'liquid' || x === 'nut' || x === 'runner' || x === 'whack' || x === 'jigsaw' || x === 'sumo' || x === 'stack' || x === 'hook';
 }
 
 export function isMove(x: unknown): x is Move {

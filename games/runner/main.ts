@@ -1,6 +1,6 @@
 // Neon Runner page: embed-only controller and Canvas 2D renderer around the shared simulation.
 import type { DiffKey } from '../liquid/core/types.ts';
-import { onHostMessage, sendToHost, WATCH_LAG_TICKS, WATCH_SKIP_TICKS, watchMode } from '../shared/embed.ts';
+import { isWatched, onHostMessage, sendToHost, WATCH_LAG_TICKS, WATCH_SKIP_TICKS, WATCHED_SEND_MS, watchMode } from '../shared/embed.ts';
 import { followLang } from '../shared/i18n.ts';
 import {
   advanceSession, applySession, autopilot, BLADE, bladeDir, CEILING, createSession, HUB_Y, WINDMILL, ORB_BONUS, runProgress, DRONE, DUCK, LASER, LASER_HIGH_Y, LASER_LOW_H, LASER_PERIOD, JUMP, PLAYER_W, PLAYER_X, playerH, RELEASE, RESTART, sessionOver, STAND,
@@ -77,7 +77,6 @@ function start(elapsed = 0): void {
 }
 
 function stop(): void {
-  if (watching) return;
   stopped = true;
   flush(true);
 }
@@ -108,10 +107,12 @@ function act(action: number): void {
 /** Sends the input log to the arena (every half second, and at once on a fall or stop). */
 function flush(force = false): void {
   const now = performance.now();
-  if (!force && (inputs.length === sent || now - lastSendAt < 500)) return;
+  // Watched: report the tick ~10 times a second even without new inputs, so spectators can follow closely.
+  const seen = isWatched();
+  if (!force && ((inputs.length === sent && !seen) || now - lastSendAt < (seen ? WATCHED_SEND_MS : 500))) return;
   sent = inputs.length;
   lastSendAt = now;
-  sendToHost({ type: 'arena:progress', moves: inputs });
+  sendToHost({ type: 'arena:progress', moves: inputs, tick: ses!.tick });
 }
 
 /** Crash effect; with a goal the runner may go again, so the restart button shows and the log goes out now. */
@@ -1028,7 +1029,7 @@ onHostMessage((m) => {
     if (!watching || m.from > inputs.length) return;
     inputs.splice(Math.max(m.from, applied), Infinity, ...m.moves.slice(Math.max(0, applied - m.from)));
     feedTick = m.tick;
-  } else stop();
+  } else if (m.type === 'arena:stop') stop();
 });
 if (watching) document.querySelector('footer.dock')?.setAttribute('hidden', '');
 requestAnimationFrame(frame);

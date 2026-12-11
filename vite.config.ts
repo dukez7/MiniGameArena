@@ -9,7 +9,7 @@ export default defineConfig({
     target: 'es2022',
     chunkSizeWarningLimit: 1200,
     rollupOptions: {
-      input: { main: 'index.html', liquid: 'games/liquid/index.html', nut: 'games/nut/index.html', runner: 'games/runner/index.html', whack: 'games/whack/index.html', jigsaw: 'games/jigsaw/index.html', sumo: 'games/sumo/index.html', stack: 'games/stack/index.html' },
+      input: { main: 'index.html', liquid: 'games/liquid/index.html', nut: 'games/nut/index.html', runner: 'games/runner/index.html', whack: 'games/whack/index.html', jigsaw: 'games/jigsaw/index.html', sumo: 'games/sumo/index.html', stack: 'games/stack/index.html', hook: 'games/hook/index.html' },
     },
   },
   worker: { format: 'es' },

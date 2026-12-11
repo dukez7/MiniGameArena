@@ -19,6 +19,8 @@ export class GameFrame {
   private stopped = false;
   /** Spectating: the watched player's inputs so far and the judged tick, replayed to a frame that loads late. */
   private watched: { moves: Move[]; tick: number } | null = null;
+  /** Somebody watches this player: the game then reports more often and shares its pointer. */
+  private seen = false;
   /** Identifies the loaded round so repeated room updates don't reload it. */
   key = '';
 
@@ -40,6 +42,7 @@ export class GameFrame {
         if (this.names) this.post({ type: 'arena:roster', names: this.names, me: this.me });
         if (this.wantStart) this.postStart();
         if (this.watched) this.post({ type: 'arena:feed', from: 0, ...this.watched });
+        if (this.seen) this.post({ type: 'arena:watched', on: true });
       } else this.onMsg(m);
     });
     // Keys pressed while the arena page has focus (after a click outside the game) still reach the game.
@@ -104,6 +107,18 @@ export class GameFrame {
     if (this.ready) this.post({ type: 'arena:feed', from, moves, tick });
   }
 
+  /** Racing: whether anybody watches this player now. */
+  setWatched(on: boolean): void {
+    if (on === this.seen) return;
+    this.seen = on;
+    if (this.ready) this.post({ type: 'arena:watched', on });
+  }
+
+  /** Spectating: the watched player's pointer. */
+  pointer(p: number[]): void {
+    if (this.ready && this.watched) this.post({ type: 'arena:pointer', p });
+  }
+
   tray(r: Rect): void {
     const a = this.trayAt;
     if (a.x === r.x && a.y === r.y && a.w === r.w && a.h === r.h) return;
@@ -127,6 +142,7 @@ export class GameFrame {
     this.wantStart = false;
     this.ready = false;
     this.stopped = false;
+    this.seen = false;
     this.key = '';
   }
 

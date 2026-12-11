@@ -1,5 +1,5 @@
 import './style.css';
-import { onHostMessage, sendToHost, watchMode } from '../shared/embed.ts';
+import { isWatched, onHostMessage, sendPointer, sendToHost, watchMode } from '../shared/embed.ts';
 import { followLang } from '../shared/i18n.ts';
 import { sfx } from './audio/sfx.ts';
 import { generateLevel } from './core/generator.ts';
@@ -59,6 +59,29 @@ const watching = watchMode();
 const locked = () => watching || game.pending || game.won || game.stopped;
 /** Spectating: the watched player's moves still to play on this board. */
 let watchQueue: Move[] = [];
+/** Spectating: the tube the watched player has picked up (-1: none). Playing: the one last told to spectators. */
+let watchSel = -1;
+let sharedSel = -1;
+
+/** Tells spectators which tube this player holds up, when it changes. */
+function shareSel(): void {
+  const s = game.selected ?? -1;
+  if (s === sharedSel || !isWatched()) return;
+  sharedSel = s;
+  sendPointer([s]);
+}
+
+/** Spectating: lifts the tube the watched player holds, once the board is idle. */
+function watchSelect(): void {
+  if (watchQueue.length || game.pending || game.won || game.stopped || scene.animating) return;
+  const want = watchSel >= 0 && watchSel < game.state.length && canSelect(watchSel) ? watchSel : null;
+  if (game.selected === want) return;
+  deselect();
+  if (want === null) return;
+  game.selected = want;
+  scene.select(want, true);
+  sfx.select();
+}
 
 /** Spectating: a new move list; plays the new moves if it only adds some, else (undo, restart) rebuilds the board. */
 function watchFeed(list: Move[]): void {
@@ -76,15 +99,20 @@ function watchRebuild(list: Move[]): void {
   game.state = cloneState(game.initial);
   game.history = list.map(([a, b]) => ({ a, b, n: applyPour(game.state, a, b, game.cap) }));
   game.moves = list.map(([a, b]) => [a, b]);
+  game.selected = null;
   if (!game.pending) scene.setState(game.state, game.cap);
   updateHud();
 }
 
 function watchNext(): void {
-  if (!watchQueue.length || game.pending || game.won || scene.animating) return;
+  if (!watchQueue.length || game.pending || game.won || game.stopped || scene.animating) return;
   // A backlog (frame opened mid-round) is set at once; only the latest pour is animated.
   if (watchQueue.length > 1) watchRebuild([...game.moves, ...watchQueue.splice(0, watchQueue.length - 1)]);
   const [a, b] = watchQueue.shift()!;
+  // The tube already held up pours from where it is, as on the player's screen.
+  if (game.selected === a) game.selected = null;
+  else deselect();
+  watchSel = -1;
   void doPour(a, b);
 }
 
@@ -237,7 +265,10 @@ function win(): void {
 }
 
 function tickTimer(): void {
-  if (watching) watchNext();
+  if (watching) {
+    watchNext();
+    watchSelect();
+  } else shareSel();
   const end = game.won || game.stopped ? game.endedAt : performance.now();
   el.timer.textContent = formatTime(game.pending ? 0 : end - game.startedAt);
   requestAnimationFrame(tickTimer);
@@ -278,7 +309,8 @@ async function boot(): Promise<void> {
     if (m.type === 'arena:load') load(m.diff, m.seed);
     else if (m.type === 'arena:start') start();
     else if (m.type === 'arena:feed') watchFeed(m.moves);
-    else if (!watching) stop();
+    else if (m.type === 'arena:pointer') watchSel = Number.isInteger(m.p[0]) ? m.p[0] : -1;
+    else if (m.type === 'arena:stop') stop();
   });
   sendToHost({ type: 'arena:ready' });
 }

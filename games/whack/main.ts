@@ -3,11 +3,11 @@
 import { Application, Container, Graphics } from 'pixi.js';
 import gsap from 'gsap';
 import type { DiffKey } from '../liquid/core/types.ts';
-import { onHostMessage, sendToHost, WATCH_LAG_TICKS, WATCH_SKIP_TICKS, watchMode } from '../shared/embed.ts';
+import { isWatched, onHostMessage, sendPointer, sendToHost, WATCH_LAG_TICKS, WATCH_SKIP_TICKS, WATCHED_SEND_MS, watchMode } from '../shared/embed.ts';
 import { followLang } from '../shared/i18n.ts';
 import { advanceSession, BOMB, createSession, gridCols, holeCount, popsAt, sessionOver, tap, TICK_MS, type Session, type TapResult } from './core/sim.ts';
 import { sfx } from './audio/sfx.ts';
-import { drawWeapon } from './render/art.ts';
+import { drawWeapon, WEAPON_KINDS } from './render/art.ts';
 import { Board } from './render/Board.ts';
 import { Fx } from './render/Fx.ts';
 
@@ -67,6 +67,8 @@ const watching = watchMode();
 /** Spectating: taps of the watched player received so far, and the tick the server has judged them up to. */
 let fed = 0;
 let feedTick = 0;
+/** Spectating: the watched player's pointer samples [x, y in cells from hole 0, shown 1/0, tick], played at their tick. */
+let pointers: number[][] = [];
 /** Debug only: the autopilot plays until this tick, smashing rats this many ticks after they pop. */
 let autoUntil = -1;
 let autoReact = 15;
@@ -77,6 +79,8 @@ const autoSkip = new Set<number>();
 /** The weapon leans this far when it lands; raised, it turns further back. */
 const TILT = 0.35;
 const RAISED = 1.0;
+/** Following the mouse the weapon only leans back a little, so its striking face stays on the cursor. */
+const HOVER_RAISE = 0.15;
 
 function formatTime(ms: number): string {
   const tenths = Math.floor(ms / 100);
@@ -99,6 +103,7 @@ function load(diff: DiffKey, seed: number, goal: number): void {
   sent = 0;
   fed = 0;
   feedTick = 0;
+  pointers = [];
   started = false;
   locked = false;
   finished = false;
@@ -108,7 +113,7 @@ function load(diff: DiffKey, seed: number, goal: number): void {
   fx.clear();
   board.layout(holeCount(diff), gridCols(diff));
   // The weapon is cosmetic: each player gets a random one per round.
-  sfx.weapon = Math.floor(Math.random() * 3);
+  sfx.weapon = Math.floor(Math.random() * WEAPON_KINDS);
   drawWeapon(weaponArt, sfx.weapon);
   weapon.scale.set((board.cellSize * 0.75) / 150);
   weapon.visible = false;
@@ -129,7 +134,6 @@ function start(elapsed = 0): void {
 }
 
 function stop(): void {
-  if (watching) return;
   locked = true;
   ui.board.classList.remove('armed');
   flush(true);
@@ -161,7 +165,7 @@ function swing(x: number, y: number): void {
   }
   const tl = gsap.timeline();
   tl.to(weapon, { rotation: TILT, duration: 0.07, ease: 'power3.in' });
-  tl.to(weapon, { rotation: TILT + RAISED, duration: 0.22, ease: 'power2.out' });
+  tl.to(weapon, { rotation: TILT + (hover ? HOVER_RAISE : RAISED), duration: 0.22, ease: 'power2.out' });
   if (!hover) tl.to(weapon, { alpha: 0, duration: 0.25 }, '-=0.05');
 }
 
@@ -196,8 +200,9 @@ function smash(hole: number): TapResult | null {
 
 /** Steps the sim to `target`, replaying restored taps and the debug autopilot on the way. */
 function catchUp(target: number): void {
-  while (ses && ses.tick < target) {
-    while (pending.length && pending[0][0] <= ses.tick) {
+  // Taps already known for the current tick go in at once: the last one (the goal) has no later tick to wait for.
+  const taps = () => {
+    while (ses && pending.length && pending[0][0] <= ses.tick) {
       const hole = pending.shift()![1];
       // Watching from mid-round: taps far behind the replay's target count silently.
       const loud = watching && target - ses.tick <= WATCH_SKIP_TICKS;
@@ -207,10 +212,14 @@ function catchUp(target: number): void {
       }
       strike(hole, !loud);
     }
+  };
+  taps();
+  while (ses && ses.tick < target) {
     if (ses.tick < autoUntil && !sessionOver(ses)) autopilot();
     // Past the goal the sim no longer steps itself; the clock still runs for the taps that follow.
     if (sessionOver(ses)) ses.tick++;
     else advanceSession(ses, [], 0, ses.tick + 1);
+    taps();
   }
 }
 
@@ -239,10 +248,12 @@ function finish(quiet = false): void {
 /** Sends the tap log to the arena (every tap at once; the ticker also catches anything left). */
 function flush(force = false): void {
   const now = performance.now();
-  if (!force && (inputs.length === sent || now - lastSendAt < 500)) return;
+  // Watched: report the tick ~10 times a second even without new inputs, so spectators can follow closely.
+  const seen = isWatched();
+  if (!force && ((inputs.length === sent && !seen) || now - lastSendAt < (seen ? WATCHED_SEND_MS : 500))) return;
   sent = inputs.length;
   lastSendAt = now;
-  sendToHost({ type: 'arena:progress', moves: inputs });
+  sendToHost({ type: 'arena:progress', moves: inputs, tick: ses!.tick });
 }
 
 app.canvas.addEventListener('pointerdown', (e) => {
@@ -254,14 +265,36 @@ app.canvas.addEventListener('pointerdown', (e) => {
   const hole = board.holeAt(x, y);
   if (hole >= 0) smash(hole);
 });
+/** Shares where the weapon is, relative to hole 0 in cells, so any board size shows it on the same spot. */
+function sharePointer(x: number, y: number, shown: number): void {
+  if (!ses) return;
+  const o = board.tapPoint(0);
+  sendPointer([(x - o.x) / board.cellSize, (y - o.y) / board.cellSize, shown, ses.tick]);
+}
+
+/** Spectating: moves the weapon to the watched player's pointer as the replay passes each sample. */
+function playPointers(): void {
+  let last: number[] | null = null;
+  while (pointers.length && ses && pointers[0][3] <= ses.tick) last = pointers.shift()!;
+  if (!last) return;
+  const o = board.tapPoint(0);
+  if (last[2] && !gsap.isTweening(weapon)) {
+    aim(o.x + last[0] * board.cellSize, o.y + last[1] * board.cellSize, HOVER_RAISE);
+    weapon.alpha = 1;
+  }
+  if (!gsap.isTweening(weapon)) weapon.visible = !!last[2];
+}
+
 app.canvas.addEventListener('pointermove', (e) => {
   if (!hover || !started || locked || watching) return;
   const r = app.canvas.getBoundingClientRect();
-  if (!gsap.isTweening(weapon)) aim(e.clientX - r.left, e.clientY - r.top, RAISED);
+  if (!gsap.isTweening(weapon)) aim(e.clientX - r.left, e.clientY - r.top, HOVER_RAISE);
   weapon.visible = true;
+  sharePointer(e.clientX - r.left, e.clientY - r.top, 1);
 });
 app.canvas.addEventListener('pointerleave', () => {
   if (hover && !gsap.isTweening(weapon)) weapon.visible = false;
+  if (hover && started && !locked && !watching) sharePointer(0, 0, 0);
 });
 app.renderer.on('resize', () => {
   if (!ses) return;
@@ -285,6 +318,7 @@ app.ticker.add((t) => {
     catchUp(Math.floor(watching ? Math.min(t, feedTick) : t));
     frac = Math.min(1, Math.max(0, t - ses.tick));
     ui.timer.textContent = formatTime(ses.tick * TICK_MS);
+    if (watching) playPointers();
     flush();
   }
   board.sync(ses, frac);
@@ -299,7 +333,9 @@ onHostMessage((m) => {
     pending.push(...m.moves.slice(fed - m.from));
     fed = m.from + m.moves.length;
     feedTick = m.tick;
-  } else stop();
+  } else if (m.type === 'arena:pointer') {
+    if (watching && m.p.length === 4) pointers.push(m.p);
+  } else if (m.type === 'arena:stop') stop();
 });
 if (watching) document.querySelector('footer.dock')?.setAttribute('hidden', '');
 // The listener is registered above, so the arena may now send the seed.

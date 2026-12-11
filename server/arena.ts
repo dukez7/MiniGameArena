@@ -4,7 +4,7 @@ import type { WebSocket } from 'ws';
 import { GAMES, hostGoal, isDiffKey, isGameId, isMove, watchable, type FightDef, type Move, type Puzzle, type SurvivalDef } from '../games/registry.ts';
 import { TICK_MS } from '../games/runner/core/sim.ts';
 import { autopilot as fightAutopilot, IDLE, TICK_MS as FIGHT_TICK_MS, type Input } from '../games/sumo/core/sim.ts';
-import { MAX_MOVES } from '../games/shared/embed.ts';
+import { isPointer, MAX_MOVES } from '../games/shared/embed.ts';
 import { LIMITS, type PlayerView, type RoomState, type RoomView, type RoundSpec, type ServerMsg, type Params } from '../src/net/protocol.ts';
 import type { Key } from '../games/shared/i18n.ts';
 import { eliminate, finalTarget, overallStandings, quota, rankRound, rankSurvival } from './rules.ts';
@@ -25,6 +25,7 @@ const INPUT_AHEAD_TICKS = 30;
 /** A room whose players have all dropped is kept this long so they can reconnect. */
 const EMPTY_ROOM_TTL_MS = 60_000;
 const MAX_INPUTS_PER_SEC = 40;
+const MAX_POINTERS_PER_SEC = 20;
 const FIGHT_POLL_MS = 10;
 
 interface Player {
@@ -45,6 +46,8 @@ interface Player {
   run: object | null;
   inputs: Move[];
   applied: number;
+  /** Timed rounds: the tick this player's page says its input log is complete to (spectators replay up to it). */
+  liveTick: number;
   /** Puzzle rounds: the last move list the server accepted (relayed to spectators). */
   moves: Move[];
   deadMs: number | null;
@@ -52,6 +55,8 @@ interface Player {
   /** Fight rounds: inputs taken in the current one-second window, which started at `inputWindow`. */
   inputWindow: number;
   inputCount: number;
+  pointerWindow: number;
+  pointerCount: number;
   /** Played by the server (no socket); `timed` is its input source in timed rounds, `stopMs` when it lets go in fights. */
   /** Spectating (watchable games): the player whose inputs this one is sent, and how many were sent. */
   watch: string | null;
@@ -99,7 +104,7 @@ interface Conn {
   code: string | null;
 }
 
-const noRun = (): Pick<Player, 'run' | 'inputs' | 'applied' | 'deadMs' | 'score' | 'moves'> => ({ run: null, inputs: [], applied: 0, deadMs: null, score: 0, moves: [] });
+const noRun = (): Pick<Player, 'run' | 'inputs' | 'applied' | 'liveTick' | 'deadMs' | 'score' | 'moves'> => ({ run: null, inputs: [], applied: 0, liveTick: 0, deadMs: null, score: 0, moves: [] });
 
 const newPlayer = (id: string, secret: string, name: string, ws: WebSocket | null, bot = false, avatar: string | null = null): Player => ({
   id,
@@ -114,6 +119,8 @@ const newPlayer = (id: string, secret: string, name: string, ws: WebSocket | nul
   timedOut: false,
   lastRank: 0,
   inputWindow: 0,
+  pointerWindow: 0,
+  pointerCount: 0,
   inputCount: 0,
   watch: null,
   watchSent: 0,
@@ -137,6 +144,7 @@ export function cleanRounds(raw: unknown, imageIds: ReadonlySet<string> = new Se
     const goal = Number.isFinite(r.goal) ? Math.round(r.goal as number) : 0;
     if (hostGoal(r.game) && goal >= 1) spec.goal = Math.min(LIMITS.maxGoal, goal);
     // Xếp hình has one mode; its photo must be one uploaded to this room.
+    if (r.game === 'hook') spec.diff = 'medium';
     if (r.game === 'jigsaw') {
       spec.diff = 'medium';
       if (typeof r.image === 'string' && imageIds.has(r.image)) spec.image = r.image;
@@ -328,6 +336,8 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
 
   /** The first finisher cuts the round to AFTER_FIRST_MS from now. One-life runner rounds have no finishers. */
   const hurry = (room: Room) => {
+    const def = GAMES[room.rounds[room.round].game];
+    if (def.kind === 'survival' && def.fullClock) return;
     const end = Date.now() + AFTER_FIRST_MS;
     if (room.endAt! <= end || !alive(room).some((p) => p.finishedMs !== null)) return;
     room.endAt = end;
@@ -337,13 +347,16 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
 
   const runningCount =(room: Room) => alive(room).filter((p) => p.deadMs === null).length;
 
-  /** Sends each spectator the inputs of the player they watch that they have not had yet, and the judged tick. */
-  const feedWatchers = (room: Room) => {
+  /**
+   * Sends each spectator (of `only`, if given) the inputs of the player they watch that they have not had yet, and the
+   * tick they are complete to: the judged tick, or the later one the player's page reported.
+   */
+  const feedWatchers = (room: Room, only?: Player) => {
     for (const p of room.players.values()) {
       const target = p.watch ? room.players.get(p.watch) : undefined;
-      if (!p.ws || !target) continue;
+      if (!p.ws || !target || (only && target !== only)) continue;
       if (target.run) {
-        const tick = timedGame(room).status(target.run).tick;
+        const tick = Math.max(timedGame(room).status(target.run).tick, target.liveTick);
         send(p.ws, { t: 'feed', id: target.id, from: p.watchSent, moves: target.inputs.slice(p.watchSent), tick });
         p.watchSent = target.inputs.length;
       } else if (p.watchRef !== target.moves) {
@@ -413,7 +426,11 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
   /** Timed rounds: bots play up to the wall clock, as a browser would have sent by now. */
   const feedBots = (room: Room) => {
     const tick = Math.floor((Math.min(Date.now(), room.endAt!) - room.startAt!) / TICK_MS);
-    for (const p of alive(room)) if (p.timed && p.run) p.inputs.push(...p.timed.feed(tick));
+    for (const p of alive(room)) {
+      if (!p.timed || !p.run) continue;
+      p.inputs.push(...p.timed.feed(tick));
+      p.liveTick = tick;
+    }
   };
 
   const steerBots = (room: Room, game: FightDef, m: object) => {
@@ -547,21 +564,23 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
    * Takes a runner's full input log and keeps the new entries. The log only grows and ticks never go back.
    * An input for a tick the server has already judged arrived too late: it takes effect at the judged tick.
    */
-  const takeInputs = (room: Room, p: Player, raw: unknown) => {
-    if (!Array.isArray(raw) || raw.length > MAX_MOVES) return;
+  /** False when the log was refused (from the bad entry on). */
+  const takeInputs = (room: Room, p: Player, raw: unknown): boolean => {
+    if (!Array.isArray(raw) || raw.length > MAX_MOVES) return false;
     const game = timedGame(room);
     const maxAction = game.maxAction(room.rounds[room.round].diff);
     const judged = game.status(p.run!).tick;
     const nowTick = Math.floor((Date.now() - room.startAt!) / TICK_MS);
     let last = p.inputs.length ? p.inputs[p.inputs.length - 1][0] : 0;
     for (const ev of raw.slice(p.inputs.length)) {
-      if (!isMove(ev) || ev[1] > maxAction || ev[0] > nowTick + INPUT_AHEAD_TICKS) return;
+      if (!isMove(ev) || ev[1] > maxAction || ev[0] > nowTick + INPUT_AHEAD_TICKS) return false;
       // Clamp before the order check: a late tap stored at `judged` must not make the client's next late tap look out of order.
       const tick = Math.max(ev[0], judged);
-      if (tick < last) return;
+      if (tick < last) return false;
       last = tick;
       p.inputs.push(tick === ev[0] ? ev : [tick, ev[1]]);
     }
+    return true;
   };
 
   /** Applies moves to a fresh copy of the round's puzzle; null if any move is illegal. */
@@ -708,8 +727,23 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
     progress(conn, msg) {
       const r = racer(conn);
       if (!r) return;
-      if (r.p.run) return takeInputs(r.room, r.p, msg.moves);
-      puzzleProgress(r.room, r.p, msg.moves);
+      if (!r.p.run) return puzzleProgress(r.room, r.p, msg.moves);
+      if (!takeInputs(r.room, r.p, msg.moves) || !Number.isInteger(msg.tick) || (msg.tick as number) < 0) return;
+      // Display only: lets spectators replay right behind the player instead of behind the judge.
+      const nowTick = Math.floor((Date.now() - r.room.startAt!) / TICK_MS);
+      r.p.liveTick = Math.max(r.p.liveTick, Math.min(msg.tick as number, nowTick + INPUT_AHEAD_TICKS));
+      feedWatchers(r.room, r.p);
+    },
+
+    pointer(conn, msg) {
+      const r = racer(conn);
+      if (!r || !isPointer(msg.p)) return;
+      const { room, p } = r;
+      const now = Date.now();
+      if (now - p.pointerWindow >= 1000) [p.pointerWindow, p.pointerCount] = [now, 0];
+      if (++p.pointerCount > MAX_POINTERS_PER_SEC) return;
+      const out: ServerMsg = { t: 'pointer', id: p.id, p: msg.p };
+      for (const w of room.players.values()) if (w.watch === p.id) send(w.ws, out);
     },
 
     watch(conn, msg) {
@@ -733,6 +767,7 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
         // The runner says it fell: its log is complete, so judge it up to now instead of waiting.
         takeInputs(room, p, msg.moves);
         stepRunner(room, p, Date.now() - room.startAt!);
+        feedWatchers(room, p);
         if (p.deadMs === null && p.finishedMs === null) return;
         hurry(room);
         if (survivalDecided(room)) closeRound(room);

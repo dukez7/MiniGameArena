@@ -137,12 +137,16 @@ room.onState = (s) => frame.state(s);
 room.onFeed = (m) => {
   if (frame.key.endsWith(`:watch:${m.id}`)) frame.feed(m.from, m.moves, m.tick);
 };
+room.onPointer = (m) => {
+  if (frame.key.endsWith(`:watch:${m.id}`)) frame.pointer(m.p);
+};
 /** This player's latest move list for the loaded frame, replayed to light each finished colour. */
 let mine: { key: string; moves: Move[] } = { key: '', moves: [] };
 const frame = new GameFrame(el.stage, (m) => {
   if (m.type === 'arena:input') return room.send({ t: 'input', dir: m.dir, dash: m.dash });
+  if (m.type === 'arena:pointer') return room.send({ t: 'pointer', p: m.p });
   if (m.type !== 'arena:ready') mine = { key: frame.key, moves: m.moves };
-  if (m.type === 'arena:progress') room.send({ t: 'progress', moves: m.moves });
+  if (m.type === 'arena:progress') room.send({ t: 'progress', moves: m.moves, ...(m.tick !== undefined ? { tick: m.tick } : {}) });
   else if (m.type === 'arena:finish') room.send({ t: 'finish', moves: m.moves });
 });
 
@@ -201,6 +205,12 @@ const stackGuide = (goal: number) => `<div class="cd-guide">
   <div class="cd-key"><span><kbd>↓</kbd><kbd>Space</kbd></span><b>${t('guide.drop')}</b><em>${t('guide.dropHint')}</em></div>
   <p>${t('guide.goal', { n: goal })} ${t('stack.rule')}</p>
 </div>`;
+/** Controls shown on Gold Claw's countdown screen. */
+const hookGuide = (goal: number) => `<div class="cd-guide">
+  <div class="cd-key"><span><kbd>Space</kbd><kbd>↓</kbd><kbd>${t('guide.tap')}</kbd></span><b>${t('hook.fire')}</b><em>${t('hook.fireHint')}</em></div>
+  <div class="cd-key"><span><kbd>↑</kbd><kbd class="ic">✂</kbd></span><b>${t('hook.cut')}</b><em>${t('hook.cutHint')}</em></div>
+  <p>${t('guide.goal', { n: goal })} ${t('hook.rule')}</p>
+</div>`;
 /** Neon Bumpers: the server runs one match for the whole room; everyone in the room watches it live. */
 const isFight = (r: RoomView) => r.round >= 0 && GAMES[r.rounds[r.round].game].kind === 'fight';
 /** Timed round (Neon Runner, Rat Smash): the server replays an input log live instead of a move list. */
@@ -210,8 +220,9 @@ const isStack = (r: RoomView) => r.round >= 0 && r.rounds[r.round].game === 'sta
 /** One life, ranked by who is still in: the runner final (earlier runner rounds race to a goal) and every sumo round. */
 const isSurvival = (r: RoomView) => (isRunner(r) && r.round === r.rounds.length - 1) || isFight(r);
 const diffLabel = (d: DiffKey) => t(`diff.${d}`);
-// Jigsaw has one mode: no difficulty to show.
-const roundLabel = (s: RoundSpec) => (s.game === 'jigsaw' ? GAMES[s.game].label : `${GAMES[s.game].label} · ${diffLabel(s.diff)}`);
+// Jigsaw and Gold Claw have one mode: no difficulty to show.
+const oneMode = (g: GameId) => g === 'jigsaw' || g === 'hook';
+const roundLabel = (s: RoundSpec) => (oneMode(s.game) ? GAMES[s.game].label : `${GAMES[s.game].label} · ${diffLabel(s.diff)}`);
 
 // ---------------------------------------------------------------- home
 // A fresh example name in the placeholder on every load (a hint only, never used as the name).
@@ -284,7 +295,7 @@ function renderLobby(r: RoomView): void {
         ? `<li class="edit" data-i="${i}">
             <span class="no">${i + 1}</span>
             <button type="button" class="pick" data-k="game" data-act="pick" data-g="${s.game}" aria-label="${t('lobby.gameAria', { game: GAMES[s.game].label })}">${thumb(s.game, 64)}<span class="pick-txt"><b>${GAMES[s.game].label}</b><small>${gameTag(s.game)}</small></span><span class="chev" aria-hidden="true">▾</span></button>
-            ${s.game === 'jigsaw' ? photoButton(r.code, s, i) : `<span class="seg" data-k="diff" role="group" aria-label="${t('lobby.diffAria')}">${(Object.keys(DIFFS) as DiffKey[])
+            ${s.game === 'jigsaw' ? photoButton(r.code, s, i) : s.game === 'hook' ? '<span></span>' : `<span class="seg" data-k="diff" role="group" aria-label="${t('lobby.diffAria')}">${(Object.keys(DIFFS) as DiffKey[])
           .map((d) => `<button type="button" data-act="diff" data-v="${d}" aria-pressed="${d === s.diff}">${diffLabel(d)}</button>`)
           .join('')}</span>`}
             <label class="unit"><input data-k="limitSec" type="number" min="${LIMITS.minLimitSec}" max="${LIMITS.maxLimitSec}" step="10" value="${s.limitSec}" aria-label="${t('lobby.timeAria')}" /><span>${t('lobby.sec')}</span></label>
@@ -404,12 +415,12 @@ picker.addEventListener('click', (e) => {
   const fresh = pickFor >= (room.room?.rounds.length ?? 0);
   editRounds((rs) => {
     // Jigsaw has its own length; leaving it goes back to the difficulty's.
-    const limit = (s: RoundSpec) => (s.game === 'jigsaw' ? LIMITS.jigsawLimitSec : s.game === 'sumo' ? LIMITS.sumoLimitSec : LIMITS.defaultLimitSec[s.diff]);
+    const limit = (s: RoundSpec) => (s.game === 'jigsaw' ? LIMITS.jigsawLimitSec : s.game === 'sumo' ? LIMITS.sumoLimitSec : s.game === 'hook' ? LIMITS.hookLimitSec : LIMITS.defaultLimitSec[s.diff]);
     if (!fresh) {
       const s = rs[pickFor];
       if (!s || s.game === g) return;
       // Keep the host's time unless the round moves into or out of Jigsaw's or Neon Bumpers' own length.
-      if (s.game === 'jigsaw' || g === 'jigsaw' || s.game === 'sumo' || g === 'sumo') s.limitSec = limit({ ...s, game: g });
+      if ([s.game, g].some((x) => x === 'jigsaw' || x === 'sumo' || x === 'hook')) s.limitSec = limit({ ...s, game: g });
       s.game = g;
       return;
     }
@@ -766,7 +777,7 @@ function renderArena(r: RoomView): void {
       : t('arena.finished', { n: racers.filter((p) => p.finishedMs !== null).length, total: racers.length });
   // The host can always get out; the final card has its own button.
   el.btnLeaveArena.hidden = !isHost(r) || r.state === 'final';
-  el.howto.textContent = r.state === 'final' || !spec ? '' : t(`howto.${spec.game}`) + (spec.game === 'runner' ? ' ' + t(isSurvival(r) ? 'runner.finalRule' : 'runner.goalRule') : spec.game === 'whack' && spec.diff === 'hard' ? t('whack.bombRule') : spec.game === 'stack' ? ' ' + t('stack.rule') : '');
+  el.howto.textContent = r.state === 'final' || !spec ? '' : t(`howto.${spec.game}`) + (spec.game === 'runner' ? ' ' + t(isSurvival(r) ? 'runner.finalRule' : 'runner.goalRule') : spec.game === 'whack' && spec.diff === 'hard' ? t('whack.bombRule') : spec.game === 'stack' ? ' ' + t('stack.rule') : spec.game === 'hook' ? ' ' + t('hook.rule') : '');
   // One chip per colour of the puzzle, lit as this player completes them.
   const showColors = live && inRace && r.total > 0 && !isTimed(r) && spec.game !== 'jigsaw';
   el.colorsBox.hidden = !showColors;
@@ -817,6 +828,7 @@ function renderArena(r: RoomView): void {
 /** Players (not bots) spectating this one right now: their pictures in the left panel. */
 function renderEyes(r: RoomView): void {
   const eyes = r.players.filter((p) => p.watch === store.playerId && p.connected && !p.bot);
+  frame.setWatched(eyes.length > 0);
   el.eyes.hidden = !eyes.length;
   if (!eyes.length) return;
   const faces = eyes.slice(0, 6).map((p) => avatar(p).replace(/^<(\w+) class="avatar"/, `<$1 class="avatar" title="${escapeHtml(p.name)}"`)).join('');
@@ -966,7 +978,7 @@ function tick(): void {
     el.countdown.innerHTML = count && spec
       ? count === 'go'
         ? `<small>${t('round', { n: r!.round + 1 })} · ${roundLabel(spec)}</small><span class="go">${t('go')}</span>`
-        : `<small>${t('round', { n: r!.round + 1 })} · ${roundLabel(spec)}</small><span>${count}</span>${spec.game === 'runner' ? runnerGuide(isSurvival(r!)) : spec.game === 'whack' ? whackGuide(r!.total, spec.diff === 'hard') : spec.game === 'sumo' ? sumoGuide() : spec.game === 'stack' ? stackGuide(r!.total) : ''}`
+        : `<small>${t('round', { n: r!.round + 1 })} · ${roundLabel(spec)}</small><span>${count}</span>${spec.game === 'runner' ? runnerGuide(isSurvival(r!)) : spec.game === 'whack' ? whackGuide(r!.total, spec.diff === 'hard') : spec.game === 'sumo' ? sumoGuide() : spec.game === 'stack' ? stackGuide(r!.total) : spec.game === 'hook' ? hookGuide(r!.total) : ''}`
       : '';
   }
   quiet = false;

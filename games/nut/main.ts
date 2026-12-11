@@ -2,7 +2,7 @@ import { generateLevel } from './core/generator.ts';
 import { isBoltDone, topRun } from './core/rules.ts';
 import { solve } from './core/solver.ts';
 import { DIFFS, type DiffKey, type Move } from './core/types.ts';
-import { onHostMessage, sendToHost, watchMode } from '../shared/embed.ts';
+import { isWatched, onHostMessage, sendPointer, sendToHost, watchMode } from '../shared/embed.ts';
 import { followLang } from '../shared/i18n.ts';
 import { Game, type TapResult } from './game.ts';
 import { Animator } from './render/animate.ts';
@@ -37,6 +37,28 @@ const watching = watchMode();
 /** Spectating: the watched player's moves still to play here, and when the next one may start. */
 let watchQueue: Move[] = [];
 let watchAt = 0;
+/** Spectating: the bolt the watched player has lifted nuts from (-1: none). Playing: the one last told to spectators. */
+let watchSel = -1;
+let sharedSel = -1;
+
+/** Tells spectators which bolt this player has lifted nuts from, when it changes. */
+function shareSel(): void {
+  const s = game?.selected ?? -1;
+  if (s === sharedSel || !isWatched()) return;
+  sharedSel = s;
+  sendPointer([s]);
+}
+
+/** Spectating: lifts the nuts the watched player holds up, when no move is waiting. */
+function watchSelect(): void {
+  if (!game || game.phase !== 'playing' || stopped || watchQueue.length) return;
+  const want = watchSel >= 0 && watchSel < game.state.length ? watchSel : null;
+  if (game.selected === want) return;
+  if (game.selected !== null) show(game.tap(game.selected));
+  if (want !== null) show(game.tap(want));
+  // An empty or finished bolt can't be lifted: don't try again every frame.
+  if (game.selected !== want) watchSel = -1;
+}
 
 /** Spectating: a new move list; plays the new moves if it only adds some, else (undo, restart) rebuilds the board. */
 function watchFeed(list: Move[]): void {
@@ -65,14 +87,17 @@ function watchRebuild(list: Move[]): void {
 }
 
 function watchNext(now: number): void {
-  if (game?.phase !== 'playing' || !watchQueue.length || now < watchAt) return;
+  if (game?.phase !== 'playing' || stopped || !watchQueue.length || now < watchAt) return;
   watchAt = now + 450;
   // A backlog (frame opened mid-round) is set at once; only the latest move is animated.
   if (watchQueue.length > 1) watchRebuild([...game.moves(), ...watchQueue.splice(0, watchQueue.length - 1)]);
   const [a, b] = watchQueue.shift()!;
   animator.finish();
-  show(game.tap(a));
+  // Nuts already held up over `a` go from there, as on the player's screen.
+  if (game.selected !== null && game.selected !== a) show(game.tap(game.selected));
+  if (game.selected !== a) show(game.tap(a));
   show(game.tap(b));
+  watchSel = -1;
 }
 
 function formatTime(ms: number): string {
@@ -210,12 +235,16 @@ onHostMessage((m) => {
   if (m.type === 'arena:load') load(m.diff, m.seed);
   else if (m.type === 'arena:start') start();
   else if (m.type === 'arena:feed') watchFeed(m.moves);
-  else if (!watching) stop();
+  else if (m.type === 'arena:pointer') watchSel = Number.isInteger(m.p[0]) ? m.p[0] : -1;
+  else if (m.type === 'arena:stop') stop();
 });
 
 if (watching) document.querySelector('footer.dock')?.setAttribute('hidden', '');
 const tick = () => {
-  if (watching) watchNext(performance.now());
+  if (watching) {
+    watchNext(performance.now());
+    watchSelect();
+  } else shareSel();
   if (game && !stopped) ui.timer.textContent = formatTime(game.elapsedMs());
   requestAnimationFrame(tick);
 };

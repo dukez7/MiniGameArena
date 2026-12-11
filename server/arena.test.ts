@@ -7,6 +7,7 @@ import { advance, autoplay, createRun, goalTicks, RESTART, TICK_MS } from '../ga
 import { autoplay as whackAutoplay, createSession as createWhack, goalFor, holeCount, popsAt, RAT } from '../games/whack/core/sim.ts';
 import { BLAST_R, type Snap } from '../games/sumo/core/sim.ts';
 import * as stack from '../games/stack/core/sim.ts';
+import * as hook from '../games/hook/core/sim.ts';
 import { createArena } from './arena.ts';
 import { randomInt } from 'node:crypto';
 
@@ -304,6 +305,21 @@ describe('arena', () => {
     });
   });
 
+  it('Gold Claw keeps the full clock after the first finisher', () => {
+    const { ps, host: h } = room(['A1', 'B2', 'C3'], [{ game: 'hook', diff: 'medium', limitSec: 120, goal: 20 }, { game: 'hook', diff: 'medium', limitSec: 120, goal: 20 }]);
+    h.send({ t: 'start' });
+    const v = h.view();
+    const endAt = v.endAt!;
+    const log = hook.autoplay(hook.createRun(v.seed!, v.total), Math.floor(100_000 / TICK_MS));
+    for (let ms = 500; h.view().players.find((p) => p.id === ps[0].id)!.finishedMs === null; ms += 500) {
+      expect(ms).toBeLessThan(100_000);
+      at(v, ms);
+      ps[0].send({ t: 'progress', moves: log.filter(([t]) => t * TICK_MS <= ms) });
+    }
+    expect(h.view().state).toBe('playing');
+    expect(h.view().endAt).toBe(endAt);
+  });
+
   describe('Block Drop rounds (race to the points goal, one life)', () => {
     const stackRound = (limitSec = 90): RoundSpec => ({ game: 'stack', diff: 'hard', limitSec, goal: 40 });
     /** Autopilot inputs for this round's seed until `untilMs`, then nothing (the stack tops out on its own). */
@@ -372,6 +388,49 @@ describe('arena', () => {
       expect(moves.length).toBeGreaterThan(0);
       expect(moves).toEqual(full.slice(0, moves.length));
       expect(got.at(-1)!.tick).toBeGreaterThan(got[0].tick);
+    });
+
+    it('feeds a spectator at once up to the tick the player reports, never back and never far ahead', () => {
+      vi.mocked(randomInt).mockReturnValue(3 as never);
+      const { ps, host: h } = room(['A1', 'B2', 'C3'], [stackRound(300), stackRound(300)]);
+      h.send({ t: 'start' });
+      const v = h.view();
+      const full = playUntil(v, 300_000);
+      const spam: Move[] = Array.from({ length: 60 }, (_, t) => [t, stack.HARD]);
+      drive(h, v, [[ps[2], spam]], 4_000);
+      ps[2].send({ t: 'watch', id: ps[0].id });
+      const last = () => ps[2].sent.filter((m): m is Extract<ServerMsg, { t: 'feed' }> => m.t === 'feed').at(-1)!;
+      const log = (ms: number) => full.filter(([t]) => t * TICK_MS < ms);
+      ps[0].send({ t: 'progress', moves: log(3_000), tick: 230 });
+      expect(last().tick).toBe(230);
+      expect(last().moves.length).toBe(log(3_000).length);
+      ps[0].send({ t: 'progress', moves: log(3_000), tick: 200 });
+      expect(last().tick).toBe(230);
+      // The page's clock may run a little ahead of the server's, not far.
+      ps[0].send({ t: 'progress', moves: log(3_000), tick: 9_999 });
+      expect(last().tick).toBeLessThanOrEqual(Math.floor((Date.now() - v.startAt!) / TICK_MS) + 30);
+      const before = last().tick;
+      ps[0].send({ t: 'progress', moves: [...log(3_000), [0, 99]], tick: before + 500 });
+      expect(last().tick).toBe(before);
+    });
+
+    it('relays pointer samples only to the racer\'s spectators, well-formed and at most 20 a second', () => {
+      vi.mocked(randomInt).mockReturnValue(3 as never);
+      const { ps, host: h } = room(['A1', 'B2', 'C3'], [stackRound(300), stackRound(300)]);
+      h.send({ t: 'start' });
+      const v = h.view();
+      const spam: Move[] = Array.from({ length: 60 }, (_, t) => [t, stack.HARD]);
+      drive(h, v, [[ps[2], spam]], 4_000);
+      ps[2].send({ t: 'watch', id: ps[0].id });
+      const ptrs = (p: (typeof ps)[number]) => p.sent.filter((m) => m.t === 'pointer');
+      ps[0].send({ t: 'pointer', p: [0.5, 1.5, -1, 120] });
+      ps[0].send({ t: 'pointer', p: 'x' });
+      ps[0].send({ t: 'pointer', p: [1, 2, 3, 4, 5] });
+      ps[2].send({ t: 'pointer', p: [1] });
+      expect(ptrs(ps[2])).toEqual([{ t: 'pointer', id: ps[0].id, p: [0.5, 1.5, -1, 120] }]);
+      expect(ptrs(ps[1])).toEqual([]);
+      for (let i = 0; i < 40; i++) ps[0].send({ t: 'pointer', p: [i] });
+      expect(ptrs(ps[2]).length).toBe(20);
     });
   });
 
@@ -1094,6 +1153,14 @@ describe('bots', () => {
     const b = bots(host.view())[0];
     expect(b.score).toBeGreaterThan(0);
     expect(b.deadMs).toBeNull();
+  });
+
+  it('hooks gold in Gold Claw, stored as one mode', () => {
+    const { host } = withBots([{ game: 'hook', diff: 'hard', limitSec: 60 }, { game: 'hook', diff: 'easy', limitSec: 60 }], 1);
+    expect(host.view().rounds.map((s) => s.diff)).toEqual(['medium', 'medium']);
+    host.send({ t: 'start' });
+    at(host.view(), 30_000);
+    expect(bots(host.view())[0].score).toBeGreaterThan(0);
   });
 
   it('steers its blob in a fight', () => {

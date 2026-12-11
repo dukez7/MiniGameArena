@@ -78,12 +78,15 @@ export type ClientMsg =
   | { t: 'start' }
   | { t: 'addBot' }
   | { t: 'removeBot'; id: string }
-  | { t: 'progress'; moves: Move[] }
+  /** `tick` (timed games): every input before this tick is in `moves`; spectators may replay up to it. */
+  | { t: 'progress'; moves: Move[]; tick?: number }
   | { t: 'finish'; moves: Move[] }
   /** Fight rounds: dir -1 (idle) or 0..15, dash 0/1. */
   | { t: 'input'; dir: number; dash: 0 | 1 }
   /** Out of the round: watch this player (watchable games). */
   | { t: 'watch'; id: string }
+  /** Watched while racing: a pointer sample for the spectators (never stored or judged). */
+  | { t: 'pointer'; p: number[] }
   | { t: 'reset' };
 
 export type ServerMsg =
@@ -92,8 +95,10 @@ export type ServerMsg =
   | { t: 'left' }
   /** Fight rounds: the live match, 15 times a second. */
   | { t: 'state'; s: Snap }
-  /** Spectating: the watched player's inputs from index `from`, and the tick the server has judged up to. */
+  /** Spectating: the watched player's inputs from index `from`, and the tick every input before which is known (the judged tick, or later as the player reports it). */
   | { t: 'feed'; id: string; from: number; moves: Move[]; tick: number }
+  /** Spectating: a pointer sample of the watched player `id`. */
+  | { t: 'pointer'; id: string; p: number[] }
   /** The host left: the room is gone and everyone goes back home. */
   | { t: 'closed'; key: Key; params?: Params }
   | { t: 'error'; key: Key; params?: Params };
@@ -120,5 +125,6 @@ export const LIMITS = {
   /** Jigsaw has one mode and its own default length. */
   jigsawLimitSec: 240,
   sumoLimitSec: 90,
+  hookLimitSec: 120,
   defaultLimitSec: { easy: 90, medium: 150, hard: 210 } as Record<DiffKey, number>,
 };

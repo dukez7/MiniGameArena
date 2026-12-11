@@ -2,7 +2,7 @@
 import type { Move } from '../registry.ts';
 import { adjacent, COLS, edges, PIECES, ROWS, trayOrder } from './core/puzzle.ts';
 import { drawPieces, hits, PAD, type Edges, type PieceCanvas } from './render/piece.ts';
-import { onHostMessage, sendToHost, watchMode, type Rect } from '../shared/embed.ts';
+import { onHostMessage, sendPointer, sendToHost, watchMode, type Rect } from '../shared/embed.ts';
 import { followLang } from '../shared/i18n.ts';
 import { sfx } from './sfx.ts';
 
@@ -41,6 +41,10 @@ const watching = watchMode();
 /** Spectating: the watched player's joins still to play here (their list only grows), and when the next may. */
 let watchQueue: Move[] = [];
 let watchAt = 0;
+/** Spectating: the watched player's drags arrive, so groups sit where they left them (else glued ones go on their spot). */
+let mirrored = false;
+/** Pointer sample modes: [x, y from the target grid in cells, piece, mode]. */
+const DRAG = 1, DROP = 0, TO_TRAY = 2, HOVER = 3;
 /** Room at the top of the board for the hint line. */
 const HEAD = 34;
 
@@ -52,6 +56,8 @@ function load(newSeed: number, url: string): void {
   groups = [];
   moves = [];
   watchQueue = [];
+  mirrored = false;
+  if (cursor) cursor.hidden = true;
   playing = false;
   ui.gate.hidden = false;
   ui.frame.querySelectorAll('.cluster').forEach((n) => n.remove());
@@ -325,18 +331,40 @@ window.addEventListener('pointermove', (e) => {
       grab(g, e);
     } else press = null;
   }
-  if (!drag || e.pointerId !== drag.id) return;
+  if (!drag || e.pointerId !== drag.id) {
+    if (playing && !watching && e.pointerType === 'mouse') {
+      const [x, y] = frameXY(e);
+      sendPointer([x - gx, y - gy, -1, HOVER]);
+    }
+    return;
+  }
   const [x, y] = frameXY(e);
   drag.g.x = x - drag.dx;
   drag.g.y = y - drag.dy;
   place(drag.g);
+  share(drag.g, DRAG);
 });
+
+/** Tells spectators where group `g` is now (by one of its pieces). */
+function share(g: Group, mode: number): void {
+  sendPointer([g.x - gx, g.y - gy, g.pieces[0], mode]);
+}
+
+/** Drop done: where the group settled, or that a lone piece went back to the tray. */
+function shareDrop(g: Group, piece: number): void {
+  if (groups.includes(g)) share(g, DROP);
+  else sendPointer([0, 0, piece, TO_TRAY]);
+}
 
 function release(e: PointerEvent, cancel: boolean): void {
   if (press && e.pointerId === press.id) {
     const i = press.i;
     press = null;
-    if (!cancel) afterDrop(toFrame(i));
+    if (!cancel) {
+      const g = toFrame(i);
+      afterDrop(g);
+      shareDrop(g, i);
+    }
   }
   if (!drag || e.pointerId !== drag.id) return;
   const { g } = drag;
@@ -345,10 +373,14 @@ function release(e: PointerEvent, cancel: boolean): void {
   document.body.classList.remove('dragging');
   const t = ui.tray.getBoundingClientRect();
   // A lone piece dropped on the tray goes back; glued groups stay on the frame.
-  if (!cancel && g.pieces.length === 1 && e.clientY > t.top && e.clientY < t.bottom && e.clientX > t.left && e.clientX < t.right) return backToTray(g);
+  if (!cancel && g.pieces.length === 1 && e.clientY > t.top && e.clientY < t.bottom && e.clientX > t.left && e.clientX < t.right) {
+    backToTray(g);
+    return shareDrop(g, g.pieces[0]);
+  }
   clamp(g);
   place(g);
   if (!cancel) afterDrop(g);
+  shareDrop(g, g.pieces[0]);
 }
 window.addEventListener('pointerup', (e) => release(e, false));
 window.addEventListener('pointercancel', (e) => release(e, true));
@@ -360,14 +392,51 @@ followLang();
 onHostMessage((m) => {
   if (m.type === 'arena:load') load(m.seed, m.image);
   else if (m.type === 'arena:start') start();
-  else if (m.type === 'arena:stop' && !watching) stop();
-  else if (m.type === 'arena:feed') watchQueue.push(...m.moves.slice(moves.length + watchQueue.length));
+  else if (m.type === 'arena:stop') stop();
+  else if (m.type === 'arena:pointer') {
+    if (watching && m.p.length === 4) watchPointer(m.p);
+  } else if (m.type === 'arena:feed') watchQueue.push(...m.moves.slice(moves.length + watchQueue.length));
   else if (m.type === 'arena:tray') {
     trayAt = m;
     layout();
   }
 });
 sendToHost({ type: 'arena:ready' });
+
+let cursor: HTMLElement | null = null;
+
+/** Spectating: shows the watched player's mouse, or moves the group they drag to where they have it. */
+function watchPointer([x, y, piece, mode]: number[]): void {
+  if (!img || !playing || !Number.isInteger(piece) || piece >= PIECES) return;
+  if (!cursor) {
+    cursor = document.createElement('div');
+    cursor.className = 'peer-cursor';
+    ui.frame.append(cursor);
+  }
+  const { w, h } = span();
+  const [cx, cy] = [gx + x, gy + y];
+  cursor.hidden = mode !== HOVER || cx < 0 || cy < 0 || cx > w || cy > h;
+  if (mode === HOVER) {
+    cursor.style.transform = `translate(${cx * S}px, ${cy * S}px)`;
+    return;
+  }
+  if (piece < 0) return;
+  mirrored = true;
+  let g = groupOf[piece];
+  if (mode === TO_TRAY) {
+    if (g?.pieces.length === 1) backToTray(g);
+    return;
+  }
+  if (g) [g.x, g.y] = [cx, cy];
+  else g = newGroup(piece, cx, cy);
+  clamp(g);
+  place(g);
+  if (mode === DRAG && !g.el.classList.contains('drag')) {
+    ui.frame.append(g.el);
+    g.el.classList.add('drag');
+  } else if (mode !== DRAG) g.el.classList.remove('drag');
+  ui.frame.append(cursor);
+}
 
 /** Spectating: glues the next pair the watched player joined and shows the group where it belongs in the picture. */
 function watchNext(): void {
@@ -385,7 +454,7 @@ function watchJoin(pair: Move): boolean {
   const ga = groupOf[a] ?? toFrame(a), gb = groupOf[b] ?? toFrame(b);
   if (ga === gb) return false;
   merge(ga, gb, pair);
-  [ga.x, ga.y] = [gx, gy];
+  if (!mirrored) [ga.x, ga.y] = [gx, gy];
   place(ga);
   return true;
 }

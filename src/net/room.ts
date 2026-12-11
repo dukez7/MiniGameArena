@@ -11,6 +11,7 @@ export class RoomClient {
   /** Fight rounds: the live match, without re-rendering the arena. */
   onState: (s: Snap) => void = () => {};
   onFeed: (m: Extract<ServerMsg, { t: 'feed' }>) => void = () => {};
+  onPointer: (m: Extract<ServerMsg, { t: 'pointer' }>) => void = () => {};
   /** A dictionary key (see `tr` in games/shared/i18n.ts) and its params. */
   onError: (key: string | undefined, params?: Params) => void = () => {};
 
@@ -94,6 +95,9 @@ export class RoomClient {
         break;
       case 'feed':
         this.onFeed(msg);
+        break;
+      case 'pointer':
+        this.onPointer(msg);
         break;
       case 'left':
         this.room = null;

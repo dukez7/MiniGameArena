@@ -1,8 +1,9 @@
 /** Rat Smash sounds: CC0 files for the hits, a tiny WebAudio synth for the rest (and as the fallback). */
 import { clip, preload } from '../../shared/clip.ts';
 
-/** File prefix per weapon, indexed like BROOM / NEWSPAPER / SLIPPER in render/art.ts. */
+/** File prefix per weapon, indexed like BROOM / NEWSPAPER / SLIPPER in render/art.ts; BAT and HAMMER are synthesized. */
 const WEAPONS = ['broom', 'paper', 'slipper'];
+const BAT = 3;
 
 class Sfx {
   private ctx: AudioContext | null = null;
@@ -77,6 +78,22 @@ class Sfx {
 
   /** A rat is smashed: thwack plus a squeak. */
   hit(): void {
+    if (this.weapon >= WEAPONS.length) {
+      if (!this.ensure()) return;
+      if (this.weapon === BAT) {
+        // Hollow wooden crack.
+        this.noise(0.05, 0.8, 3200);
+        this.tone(620, 0.09, 'triangle', 0.45, 0, 380);
+        this.tone(260, 0.14, 'sine', 0.3, 0.01, 180);
+      } else {
+        // Fat rubbery bonk.
+        this.tone(220, 0.16, 'sine', 0.55, 0, 90);
+        this.tone(440, 0.08, 'triangle', 0.2, 0, 300);
+        this.noise(0.06, 0.4, 900);
+      }
+      this.tone(1400, 0.1, 'square', 0.08, 0.05, 2100);
+      return;
+    }
     if (this.ensure() && clip(this.ctx!, this.master!, `${WEAPONS[this.weapon]}-hit`, 2.5)) {
       this.tone(1400, 0.1, 'square', 0.08, 0.05, 2100);
       return;
@@ -88,6 +105,17 @@ class Sfx {
 
   /** The weapon hits the ground. */
   miss(): void {
+    if (this.weapon >= WEAPONS.length) {
+      if (!this.ensure()) return;
+      if (this.weapon === BAT) {
+        this.noise(0.08, 0.5, 1600);
+        this.tone(180, 0.1, 'triangle', 0.25, 0, 120);
+      } else {
+        this.tone(150, 0.14, 'sine', 0.4, 0, 70);
+        this.noise(0.1, 0.35, 500);
+      }
+      return;
+    }
     if (this.ensure() && clip(this.ctx!, this.master!, `${WEAPONS[this.weapon]}-miss`, 2.5)) return;
     this.noise(0.16, 0.45, 700);
     this.tone(110, 0.14, 'sine', 0.25, 0, 60);

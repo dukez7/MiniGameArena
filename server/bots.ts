@@ -7,6 +7,7 @@ import { COLS, ROWS } from '../games/jigsaw/core/puzzle.ts';
 import * as runner from '../games/runner/core/sim.ts';
 import * as whack from '../games/whack/core/sim.ts';
 import * as stack from '../games/stack/core/sim.ts';
+import * as hook from '../games/hook/core/sim.ts';
 
 const pick = ([lo, hi]: readonly [number, number]) => lo + Math.random() * (hi - lo);
 const TUNE = {
@@ -24,6 +25,8 @@ const TUNE = {
   /** Block Drop: ticks spent looking at each new piece, then ticks between key presses. */
   stackThink: [10, 45],
   stackGap: [3, 8],
+  /** Gold Claw: ticks the claw hangs idle before the bot starts aiming again. */
+  hookIdle: [20, 90],
   /** Neon Bumpers: half the bots steer all round, the rest let go within this share of it. */
   fightStop: [0.2, 0.8],
 } as const;
@@ -52,6 +55,7 @@ export const fightStopMs = (limitMs: number) => (Math.random() < 0.5 ? Infinity 
 export interface TimedBot { feed(untilTick: number): Move[] }
 
 export function timedBot(game: GameId, diff: DiffKey, seed: number, goal: number, limitSec: number): TimedBot {
+  if (game === 'hook') return hookBot(seed, goal, limitSec);
   return game === 'whack' ? whackBot(diff, seed, goal) : game === 'stack' ? stackBot(diff, seed, goal) : runnerBot(diff, seed, goal, limitSec);
 }
 
@@ -73,6 +77,27 @@ function stackBot(diff: DiffKey, seed: number, goal: number): TimedBot {
           nextAt = r.tick + gap;
         }
         stack.step(r);
+      }
+      return log;
+    },
+  };
+}
+
+function hookBot(seed: number, goal: number, limitSec: number): TimedBot {
+  const r = hook.createRun(seed, goal, limitSec);
+  let readyAt = Math.round(pick(TUNE.hookIdle));
+  return {
+    feed(until) {
+      const log: Move[] = [];
+      while (!hook.runOver(r) && r.tick < until) {
+        const a = r.state === hook.IDLE && r.tick < readyAt ? -1 : hook.autopilot(r);
+        if (a >= 0) {
+          log.push([r.tick, a]);
+          hook.applyInput(r, a);
+        }
+        const wasIdle = r.state === hook.IDLE;
+        hook.step(r);
+        if (!wasIdle && r.state === hook.IDLE) readyAt = r.tick + Math.round(pick(TUNE.hookIdle));
       }
       return log;
     },

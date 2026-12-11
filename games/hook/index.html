@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Gold Claw</title>
+  <link rel="icon" href="/icons/hook.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/fonts/fonts.css" />
+  <link rel="stylesheet" href="/games/hook/style.css" />
+</head>
+<body>
+  <main class="board">
+    <canvas id="stage"></canvas>
+    <div class="overlay" id="gate">
+      <p class="gate-wait" data-i18n="g.ready">Chuẩn bị…</p>
+    </div>
+  </main>
+
+  <footer class="dock">
+    <span class="timer" id="timer" aria-live="off">00:00.0</span>
+    <div class="actions">
+      <button class="btn cut" id="btnCut" type="button" title="Cắt dây (↑)" aria-label="Cắt dây (↑)" data-i18n-title="hook.cutKey" data-i18n-aria="hook.cutKey"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.1 8.1 20 20M8.1 15.9 20 4"/></svg><span data-i18n="hook.cut">Cắt dây</span><kbd>↑</kbd></button>
+      <button class="btn fire" id="btnFire" type="button" title="Thả móc (Space)" aria-label="Thả móc (Space)" data-i18n-title="hook.fireKey" data-i18n-aria="hook.fireKey"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v9"/><path d="M12 11c-4 0-6 3-6 6l3 4M12 11c4 0 6 3 6 6l-3 4"/><circle cx="12" cy="11" r="2"/></svg><span data-i18n="hook.fire">Thả móc</span><kbd>Space</kbd></button>
+    </div>
+  </footer>
+
+  <script type="module" src="/games/hook/main.ts"></script>
+</body>
+</html>

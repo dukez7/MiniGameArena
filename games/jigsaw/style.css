@@ -52,6 +52,13 @@ html, body {
 .cluster.drag { filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.7)); }
 .cluster.joined.drag { filter: drop-shadow(0 0 2px var(--ok)) drop-shadow(0 10px 14px rgba(0, 0, 0, 0.7)); }
 .cluster .piece { position: absolute; display: block; }
+/* Spectating: the watched player's mouse. */
+.peer-cursor {
+  position: absolute; left: 0; top: 0; width: 22px; height: 22px; pointer-events: none; z-index: 5;
+  transition: transform 70ms linear;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M3 2l14 9-6.5 1.5L14 19l-2.6 1.2-3.4-6.3L3 18z' fill='%23fff' stroke='%233ef0ff' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat;
+  filter: drop-shadow(0 0 4px rgba(62, 240, 255, 0.8));
+}
 
 /* The felt mat: a mid-tone surface so dark and bright pieces both stand out from it. */
 .tray {
