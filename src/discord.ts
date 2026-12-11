@@ -11,9 +11,10 @@ export interface DiscordLaunch {
   setActivity(details: string, state: string): void;
 }
 
-export function discordName(user: { global_name?: string | null; username: string }): string | null {
+/** Server nickname first, then the Discord display name, then the username. */
+export function discordName(user: { global_name?: string | null; username: string }, nick?: string | null): string | null {
   // 16 UTF-16 units is the server's limit; drop an emoji the cut split in half.
-  const name = (user.global_name || user.username).trim().slice(0, 16).replace(/[\uD800-\uDBFF]$/, '').trim();
+  const name = (nick?.trim() || user.global_name || user.username).trim().slice(0, 16).replace(/[\uD800-\uDBFF]$/, '').trim();
   return name.length >= 2 ? name : null;
 }
 
@@ -53,17 +54,17 @@ export async function startDiscord(): Promise<DiscordLaunch> {
       response_type: 'code',
       state: '',
       prompt: 'none',
-      scope: ['identify', 'rpc.activities.write'],
+      scope: ['identify', 'guilds.members.read', 'rpc.activities.write'],
     });
     const res = await fetch('/api/discord/token', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ code }),
+      body: JSON.stringify({ code, guildId: sdk.guildId }),
     });
     if (!res.ok) return launch;
-    const { access_token } = (await res.json()) as { access_token: string };
+    const { access_token, nick } = (await res.json()) as { access_token: string; nick?: string | null };
     const { user } = await sdk.commands.authenticate({ access_token });
-    launch.name = discordName(user);
+    launch.name = discordName(user, nick);
   } catch {
     // Declined or failed: the player types a name, the room still comes from the instance.
   }

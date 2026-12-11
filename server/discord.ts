@@ -27,6 +27,24 @@ export async function exchangeCode(code: unknown, env: DiscordEnv, fetchFn: type
   }
 }
 
+const validGuild = (id: unknown): id is string => typeof id === 'string' && /^\d{15,22}$/.test(id);
+
+/** The player's nickname in the server the Activity runs in (guilds.members.read); null without one. */
+export async function fetchNick(token: string, guildId: unknown, fetchFn: typeof fetch = fetch, timeoutMs = 5000): Promise<string | null> {
+  if (!validGuild(guildId)) return null;
+  try {
+    const res = await fetchFn(`https://discord.com/api/users/@me/guilds/${guildId}/member`, {
+      headers: { authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) return null;
+    const { nick } = (await res.json()) as { nick?: unknown };
+    return typeof nick === 'string' && nick.trim() ? nick : null;
+  } catch {
+    return null;
+  }
+}
+
 export function registerDiscord(
   app: FastifyInstance,
   env: DiscordEnv = { id: process.env.DISCORD_CLIENT_ID, secret: process.env.DISCORD_CLIENT_SECRET },
@@ -48,10 +66,11 @@ export function registerDiscord(
     env.id ? { clientId: env.id, oauth: Boolean(env.secret) } : reply.code(404).send({ error: 'err.discord' }),
   );
   app.post('/api/discord/token', async (req, reply) => {
-    const code = (req.body as { code?: unknown } | null)?.code;
+    const { code, guildId } = (req.body as { code?: unknown; guildId?: unknown } | null) ?? {};
     if (!validCode(code)) return reply.code(400).send({ error: 'err.discord' });
     if (!allow()) return reply.code(429).send({ error: 'err.discord' }); // the player types a name instead
     const token = await exchangeCode(code, env);
-    return token ? { access_token: token } : reply.code(502).send({ error: 'err.discord' });
+    if (!token) return reply.code(502).send({ error: 'err.discord' });
+    return { access_token: token, nick: await fetchNick(token, guildId) };
   });
 }

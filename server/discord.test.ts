@@ -1,6 +1,6 @@
 import Fastify from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
-import { exchangeCode, registerDiscord } from './discord.ts';
+import { exchangeCode, fetchNick, registerDiscord } from './discord.ts';
 
 const env = { id: 'cid', secret: 'shh' };
 const answer = (ok: boolean, body: object) => vi.fn(async () => ({ ok, json: async () => body }) as Response);
@@ -36,6 +36,26 @@ describe('exchangeCode', () => {
     expect(await exchangeCode('abc', env, answer(false, { access_token: 'tok' }))).toBeNull();
     expect(await exchangeCode('abc', env, answer(true, {}))).toBeNull();
     expect(await exchangeCode('abc', env, vi.fn(async () => Promise.reject(new Error('offline'))))).toBeNull();
+  });
+});
+
+describe('fetchNick', () => {
+  const guild = '123456789012345678';
+  it('asks Discord for the member with the bearer token and returns the nick', async () => {
+    const f = answer(true, { nick: 'Đức', user: {} });
+    expect(await fetchNick('tok', guild, f)).toBe('Đức');
+    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(`https://discord.com/api/users/@me/guilds/${guild}/member`);
+    expect((init.headers as Record<string, string>).authorization).toBe('Bearer tok');
+  });
+
+  it('returns null without a valid guild id, a nick, or a good answer', async () => {
+    const f = answer(true, { nick: 'Đức' });
+    for (const g of [undefined, null, 'abc', '../../x', '1'.repeat(30)]) expect(await fetchNick('tok', g, f)).toBeNull();
+    expect(f).not.toHaveBeenCalled();
+    expect(await fetchNick('tok', guild, answer(true, { nick: null }))).toBeNull();
+    expect(await fetchNick('tok', guild, answer(false, { nick: 'Đức' }))).toBeNull();
+    expect(await fetchNick('tok', guild, vi.fn(async () => Promise.reject(new Error('offline'))))).toBeNull();
   });
 });
 
