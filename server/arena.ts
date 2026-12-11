@@ -17,8 +17,6 @@ const MIN_MS_PER_MOVE = 120;
  * server steps past them; the round also closes this long after its end for the last inputs.
  */
 const GRACE_MS = 1500;
-/** Once someone finishes (puzzle or goal round), the rest get at most this long. */
-const AFTER_FIRST_MS = 10_000;
 const JUDGE_MS = 250;
 /** Inputs may be stamped slightly ahead of the server's clock (client clock offset). */
 const INPUT_AHEAD_TICKS = 30;
@@ -334,17 +332,6 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
     return p.deadMs !== null || p.finishedMs !== null || p.score !== before[0] || p.done !== before[1];
   };
 
-  /** The first finisher cuts the round to AFTER_FIRST_MS from now. One-life runner rounds have no finishers. */
-  const hurry = (room: Room) => {
-    const def = GAMES[room.rounds[room.round].game];
-    if (def.kind === 'survival' && def.fullClock) return;
-    const end = Date.now() + AFTER_FIRST_MS;
-    if (room.endAt! <= end || !alive(room).some((p) => p.finishedMs !== null)) return;
-    room.endAt = end;
-    // The original close timer stays armed, but whichever closeRound runs first clears every timer.
-    later(room, end + (room.puzzle ? 0 : GRACE_MS), () => closeRound(room));
-  };
-
   const runningCount =(room: Room) => alive(room).filter((p) => p.deadMs === null).length;
 
   /**
@@ -374,7 +361,6 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
     let changed = false;
     for (const p of alive(room)) if (stepRunner(room, p, at)) changed = true;
     feedWatchers(room);
-    hurry(room);
     if (survivalDecided(room)) closeRound(room);
     else if (changed) broadcast(room);
   };
@@ -484,7 +470,6 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
     feedWatchers(room);
     p.done = room.puzzle!.total;
     p.doneAt = timeMs;
-    hurry(room);
     if (alive(room).every((x) => x.finishedMs !== null)) closeRound(room);
     else broadcast(room);
     return null;
@@ -769,7 +754,6 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
         stepRunner(room, p, Date.now() - room.startAt!);
         feedWatchers(room, p);
         if (p.deadMs === null && p.finishedMs === null) return;
-        hurry(room);
         if (survivalDecided(room)) closeRound(room);
         else broadcast(room);
         return;

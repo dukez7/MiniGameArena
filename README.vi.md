@@ -25,6 +25,7 @@ tiếng Anh.
 ## Luật chơi
 
 - Mỗi màn chỉ chơi một lần. Nút "Chơi lại" đưa bàn chơi về đầu, nhưng đồng hồ vẫn chạy.
+- Có người xong trước thì đồng hồ vẫn chạy đủ: màn kết thúc khi mọi người xong hoặc hết giờ.
 - Xếp hạng: ai xong trước đứng trên. Người chưa xong xếp theo phần đã hoàn thành; bằng nhau thì ai đạt sớm hơn đứng
   trước.
 - Hết giờ mà chưa xong thì bị loại. Sau mỗi màn, những người cuối bảng cũng bị loại để chung kết còn 3 người, hoặc
@@ -42,8 +43,7 @@ tiếng Anh.
 - Gold Claw: mọi người đào trên cùng một bãi, vật phẩm xuất hiện rồi biến mất theo thời gian. Vàng nhỏ 2 điểm, vàng to
   6 (kéo chậm), kim cương 8, chuột ôm kim cương 10, đá 0. Rương bí ẩn ra trang sức (+15) hoặc đầu lâu (−5). TNT trừ 5
   điểm, nổ lan sang TNT gần đó và làm dây kéo cực chậm trong 6 giây. Cắt dây để bỏ món đang kéo thì mất 1 điểm. 20 giây
-  cuối móc quay nhanh dần. Ai đủ điểm mục tiêu trước thì về đích, kể cả ở chung kết, và đồng hồ không bị rút ngắn khi
-  có người về đích.
+  cuối móc quay nhanh dần. Ai đủ điểm mục tiêu trước thì về đích, kể cả ở chung kết.
 - Người đã bị loại hoặc đã xong màn có thể xem trực tiếp người khác chơi; bấm vào tên trong bảng xếp hạng để đổi người.
   Hình chậm khoảng nửa giây. Ở Rat Smash và Jigsaw thấy cả chuột của người chơi, ở hai game xếp màu thấy ống hoặc bu
   lông họ đang nhấc lên.

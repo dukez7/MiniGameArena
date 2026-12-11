@@ -1,10 +1,10 @@
-// Xếp hình: the host uploads a photo, the round shows it, the first finisher cuts the clock to 10 s, and the idle
-// player is eliminated; the final (no photo: the sample picture) decides the podium.
+// Xếp hình: the host uploads a photo, the round shows it, finishing does not cut the clock, and the
+// idle player is eliminated at the limit; the final (no photo: the sample picture) decides the podium.
 import assert from 'node:assert/strict';
 import { gameFrame, log, podium, shots, solveJigsaw, spectating, withTournament } from './arena.mjs';
 
 const rounds = [
-  { game: 'jigsaw', limit: 120, photo: 'public/thumbs/whack.jpg' },
+  { game: 'jigsaw', limit: 40, photo: 'public/thumbs/whack.jpg' },
   { game: 'jigsaw', limit: 120 },
 ];
 
@@ -23,10 +23,10 @@ await withTournament(process.env.E2E_PORT ?? '3463', async ({ host, bob, cat }) 
     const [m, s] = document.querySelector('#timeLeft').textContent.split(':').map(Number);
     return m * 60 + s;
   });
-  assert.ok(left <= 10, `the first finish cuts the clock to 10 s, Cat sees ${left} s`);
+  assert.ok(left > 15, `the first finish keeps the clock, Cat sees ${left} s`);
   log('round 1 moves', await done.catch(() => 'frame closed'));
   assert.ok(photos.some((u) => /\/api\/room\/\w+\/images\//.test(u)), 'the round loads the uploaded photo');
-  await cat.waitForFunction(() => document.querySelector('#banner')?.textContent.includes('Bạn đã bị loại'), null, { timeout: 30000 });
+  await cat.waitForFunction(() => document.querySelector('#banner')?.textContent.includes('Bạn đã bị loại'), null, { timeout: 45000 });
 
   const [fh2, fb2] = [await gameFrame(host), await gameFrame(bob)];
   const solving = Promise.all([solveJigsaw(fh2), solveJigsaw(fb2, 2000)]).catch(() => 'frame closed');

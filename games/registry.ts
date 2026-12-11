@@ -65,8 +65,6 @@ export interface SurvivalDef extends BaseDef {
   maxAction(diff: DiffKey): number;
   /** The host may set the round's points goal in the lobby (`RoundSpec.goal`). */
   hostGoal?: true;
-  /** The round keeps its full clock after the first finisher (no cut to 10 s). */
-  fullClock?: true;
 }
 
 /** Shared-floor games: the server runs one match for the whole room and streams snapshots. */
@@ -205,7 +203,6 @@ export const GAMES: { liquid: PuzzleDef; nut: PuzzleDef; runner: SurvivalDef; wh
     label: 'Gold Claw',
     path: '/games/hook/',
     hostGoal: true,
-    fullClock: true,
     createSession: (_diff, seed, goal, limitSec) => hook.createRun(seed, goal, limitSec),
     advance: (s, inputs, idx, until) => hook.advance(s as hook.Run, inputs, idx, until),
     status(s) {

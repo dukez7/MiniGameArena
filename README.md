@@ -25,6 +25,7 @@ stay in English.
 ## Rules
 
 - A round is played once. Restart puts the board back to the start, but the clock keeps running.
+- Finishing first doesn't shorten the clock: the round lasts until everyone is done or the time runs out.
 - Ranking: whoever finishes first is on top. Players who haven't finished are ranked by how much they completed; on a
   tie, whoever got there earlier is ahead.
 - Running out of time knocks you out. After each round the last players are also knocked out, so that the final has 3
@@ -45,7 +46,7 @@ stay in English.
   reel in), a diamond 8, a mouse carrying a diamond 10, a rock 0. A mystery chest holds jewels (+15) or a skull (−5).
   TNT costs 5 points, sets off any TNT nearby and slows the winch to a crawl for 6 seconds. Cutting the line drops what
   you are reeling in and costs 1 point. In the last 20 seconds the claw swings faster and faster. First to the target
-  score wins, final included, and the clock doesn't shorten when someone finishes.
+  score wins, final included.
 - Players who are out, or done with the round, can watch another player's game live; click a name in the ranking to
   switch. The view runs about half a second behind. In Rat Smash and Jigsaw it shows the player's mouse, and in the two
   colour puzzles the tube or bolt they picked up.

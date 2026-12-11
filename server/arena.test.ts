@@ -76,6 +76,8 @@ function room(names: string[], rounds: RoundSpec[]) {
 
 /** Moves the clock to `ms` after the current round's startAt. */
 const at = (v: RoomView, ms: number) => vi.advanceTimersByTime(v.startAt! + ms - Date.now());
+/** Moves the clock to the round's end. */
+const toEnd = (v: RoomView) => at(v, v.endAt! - v.startAt!);
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -132,7 +134,7 @@ describe('arena', () => {
     ps[0].send({ t: 'finish', moves });
     ps[1].send({ t: 'finish', moves });
     ps[4].close(); // gone for good: still timed out at endAt
-    at(v, 40_000); // 10 s after the first finish
+    toEnd(v); // the full clock runs out
     const r = host.view();
     expect(r.state).toBe('result');
     // Quota is 1, three timed out, but 5 starters aim for 3 finalists: only 2 of the timeouts go.
@@ -141,14 +143,14 @@ describe('arena', () => {
     expect(r.players.find((p) => p.id === ps[2].id)!.timedOut).toBe(true);
   });
 
-  it('gives everyone else 10 s once the first player finishes', () => {
+  it('keeps the full clock after the first player finishes', () => {
     const { ps, host } = room(['A1', 'B2', 'C3'], [easy('liquid'), easy('liquid'), easy('liquid')]);
     host.send({ t: 'start' });
     const v = host.view();
     at(v, 30_000);
     ps[0].send({ t: 'finish', moves: solution(v) });
-    expect(host.view().endAt).toBe(Date.now() + 10_000);
-    vi.advanceTimersByTime(9_999);
+    expect(host.view().endAt).toBe(v.endAt);
+    at(v, v.endAt! - v.startAt! - 1);
     expect(host.view().state).toBe('playing');
     vi.advanceTimersByTime(1);
     expect(host.view().state).not.toBe('playing');
@@ -215,7 +217,7 @@ describe('arena', () => {
     const moves = solution(v);
     at(v, 30_000);
     ps[0].send({ t: 'finish', moves });
-    at(v, 40_000); // five players time out
+    toEnd(v); // five players time out
     const r = host.view();
     expect(r.eliminated).toHaveLength(2);
     expect(r.players.filter((p) => p.out === null)).toHaveLength(4);
@@ -250,12 +252,12 @@ describe('arena', () => {
       const v = h.view();
       expect(v.total).toBe(goalTicks(60));
       const clean = inputsUntil(v, 60_000);
-      // C3 falls at once, restarts at 5 s and then runs cleanly: done 5 s after the others, inside their 10 s.
+      // C3 falls at once, restarts at 5 s and then runs cleanly: done 5 s after the others.
       const shifted = clean.map(([t, a]) => [t + Math.round(5_000 / TICK_MS), a] as Move);
       const comeback: Move[] = [[Math.round(5_000 / TICK_MS), RESTART], ...shifted];
       // D4 stops playing after 20 s (far from the goal even with orbs) and never restarts; E5 never presses anything.
       drive(v, [[ps[0], clean], [ps[1], clean], [ps[2], comeback], [ps[3], inputsUntil(v, 20_000)]], 500, 61_500);
-      // drive stops as soon as the round closes, 10 s after the first two finish.
+      // drive stops as soon as the round closes.
       const r = h.view();
       expect(r.state).toBe('result');
       const pl = (i: number) => r.players.find((p) => p.id === ps[i].id)!;
@@ -305,7 +307,7 @@ describe('arena', () => {
     });
   });
 
-  it('Gold Claw keeps the full clock after the first finisher', () => {
+  it('keeps the full clock after the first finisher in a goal race (Gold Claw)', () => {
     const { ps, host: h } = room(['A1', 'B2', 'C3'], [{ game: 'hook', diff: 'medium', limitSec: 120, goal: 20 }, { game: 'hook', diff: 'medium', limitSec: 120, goal: 20 }]);
     h.send({ t: 'start' });
     const v = h.view();
@@ -482,7 +484,7 @@ describe('arena', () => {
       at(v, 30_000);
       ps[0].send({ t: 'finish', moves });
       ps[1].send({ t: 'finish', moves });
-      at(v, 40_000);
+      toEnd(v);
       expect(h.view().eliminated).toEqual([ps[2].id]);
       vi.advanceTimersByTime(LIMITS.resultMs);
       const s = h.view();
@@ -657,7 +659,7 @@ describe('arena', () => {
       h.send({ t: 'setFinalists', n: 2 }); // default top 3 would keep all three
       h.send({ t: 'start' });
       const v = h.view();
-      // B2 reacts a little slower, so it still reaches the goal within 10 s of A1. drive stops when the round closes.
+      // B2 reacts a little slower, so it reaches the goal after A1. drive stops when the round closes.
       drive(h, v, [[ps[0], taps(v, 12)], [ps[1], taps(v, 14)]], 62_000);
       const r = h.view();
       expect(r.state).toBe('result');
@@ -760,7 +762,7 @@ describe('arena', () => {
     const moves = solution(v);
     at(v, 30_000);
     for (const p of ps.slice(0, 3)) p.send({ t: 'finish', moves });
-    at(v, 40_000); // Dan times out
+    toEnd(v); // Dan times out
     expect(host.view().eliminated).toEqual([ps[3].id]);
     vi.advanceTimersByTime(10_000);
     v = host.view();
@@ -801,7 +803,7 @@ describe('arena', () => {
     const moves = solution(v);
     at(v, 30_000);
     ps[1].send({ t: 'finish', moves });
-    at(v, 40_000); // 10 s after the first finish
+    toEnd(v); // the full clock runs out
     const f = ps[1].view();
     expect(f.state).toBe('final');
     expect(f.hostId).not.toBe(host.id);
@@ -815,7 +817,7 @@ describe('arena', () => {
     let moves = solution(v);
     at(v, 30_000);
     for (const p of ps.slice(1)) p.send({ t: 'finish', moves });
-    at(v, 40_000); // the host never finishes and times out
+    toEnd(v); // the host never finishes and times out
     expect(host.view().eliminated).toEqual([host.id]);
     vi.advanceTimersByTime(10_000);
     v = host.view();
@@ -1055,7 +1057,7 @@ describe('top N is decided in the last round', () => {
       const v = host.view();
       at(v, 30_000);
       ps[0].send({ t: 'finish', moves: solution(v) });
-      at(v, 40_000); // B2 and C3 time out
+      toEnd(v); // B2 and C3 time out
       const r = host.view();
       expect(r.state).toBe('result');
       expect(r.players.filter((p) => p.out === null).length).toBeGreaterThanOrEqual(finalists ?? 2);
@@ -1072,7 +1074,7 @@ describe('prizes above the player count', () => {
       const v = host.view();
       at(v, 30_000);
       ps[0].send({ t: 'finish', moves: solution(v) });
-      at(v, 41_000); // B2 times out
+      toEnd(v); // B2 times out
       expect(host.view().state).toBe('result');
       vi.advanceTimersByTime(LIMITS.resultMs + 100);
       expect(host.view().state).toBe('countdown');
@@ -1117,7 +1119,7 @@ describe('bots', () => {
     expect(bots(host.view())).toHaveLength(1);
   });
 
-  it('solves a puzzle round move by move, and the first to finish cuts the clock like anyone', () => {
+  it('solves a puzzle round move by move', () => {
     const { host } = withBots([{ game: 'liquid', diff: 'easy', limitSec: 120 }], 2);
     host.send({ t: 'start' });
     const v = host.view();
