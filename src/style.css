@@ -446,7 +446,8 @@ ol { margin: 0; padding: 0; list-style: none; }
 .champ-res b { margin-right: 4px; color: var(--gold); font-size: 22px; font-variant-numeric: tabular-nums; }
 .mine { display: inline-flex; align-items: center; gap: 10px; margin-top: 6px; padding: 6px 14px 6px 6px; border: 1px solid rgba(255, 79, 216, 0.45); border-radius: 999px; background: rgba(255, 79, 216, 0.1); font-size: 15px; }
 .mine b { display: grid; place-items: center; min-width: 34px; height: 34px; padding: 0 8px; border-radius: 999px; background: var(--magenta); color: #1a0716; font-weight: 800; }
-.fs-board { min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); background: rgba(7, 5, 23, 0.55); }
+/* Beside a taller champion the board keeps its own height: board and buttons meet in the middle. */
+.fs-board { align-self: end; max-height: 100%; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); background: rgba(7, 5, 23, 0.55); }
 .fs-head, .fs-rows > li:not(.cut) { display: grid; grid-template-columns: 40px 40px minmax(0, 1fr) var(--track) 130px; align-items: center; column-gap: 12px; padding: 0 18px; }
 .fs-head { flex: none; height: 54px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; }
 .fs-head .fs-rounds { display: flex; justify-content: space-between; }
@@ -491,7 +492,7 @@ ol { margin: 0; padding: 0; list-style: none; }
 .p1 .track b { background: linear-gradient(90deg, var(--cyan), var(--gold)); opacity: 0.9; }
 @keyframes rail-in { from { transform: scaleX(0); } }
 @media (prefers-reduced-motion: reduce) { .track b, .champ-crown { animation: none; } }
-.fs-actions { grid-column: 2; display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 12px; }
+.fs-actions { grid-column: 2; align-self: start; display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 12px; }
 .fs-actions .btn { min-width: 180px; margin: 0; }
 .fs-actions .btn .ic { width: 18px; height: 18px; margin-right: 8px; vertical-align: -0.25em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .fs-actions .hint { margin: 0 auto 0 0; }
@@ -508,6 +509,7 @@ ol { margin: 0; padding: 0; list-style: none; }
   .champ-crown { width: 48px; top: -26px; }
   .fs-hero .champ { font-size: clamp(32px, 6vw, 52px); }
   .fs-hero .mine { grid-column: 1 / -1; justify-self: start; margin-top: 10px; }
+  .fs-board { align-self: start; }
   .fs-actions { grid-column: 1; }
 }
 /* Phones: the result moves under the name so the path keeps its room; the buttons stick to the bottom. */
