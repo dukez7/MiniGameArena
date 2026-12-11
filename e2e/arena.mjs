@@ -95,6 +95,24 @@ export async function gameFrame(page) {
   return h.contentFrame();
 }
 
+/** Waits until `page` spectates (its stage replays another player) and returns the watched game's frame. */
+export async function spectating(page, timeout = 20000) {
+  await page.waitForSelector('.arena.spectate #watchBar:not([hidden])', { timeout });
+  const h = await page.waitForSelector('iframe.game-frame[src*="watch"]', { timeout });
+  return h.contentFrame();
+}
+
+/** With SHOTS set: screenshots of `page` at its size and at 390×844, as `${name}.png` and `${name}-phone.png`. */
+export async function shots(page, name) {
+  if (!process.env.SHOTS) return;
+  await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await sleep(500);
+  await page.screenshot({ path: `${process.env.SHOTS}/${name}-phone.png` });
+  await page.setViewportSize(size);
+}
+
 /** Final standings: names of the prize places (at most three), 1st first. */
 export const podium = (page) =>
   page.$$eval('.fs-rows li.prize .nm-t', (els) => els.slice(0, 3).map((e) => e.textContent.trim()));

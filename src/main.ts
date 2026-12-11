@@ -1,4 +1,4 @@
-import { DIFFS, GAMES, hostGoal, type DiffKey, type GameId, type Move } from '../games/registry.ts';
+import { DIFFS, GAMES, hostGoal, watchable, type DiffKey, type GameId, type Move } from '../games/registry.ts';
 import { NUT_COLORS } from '../games/nut/render/palette.ts';
 import { cssColor, PALETTE } from '../games/liquid/render/palette.ts';
 import { beep, music, musicVol, muted, setMusicVolume, toggleMute } from './audio.ts';
@@ -43,6 +43,8 @@ const el = {
   stage: $('stage'),
   stageMsg: $('stageMsg'),
   winCard: $('winCard'),
+  watchBar: $('watchBar'),
+  eyes: $('eyes'),
   confettiRain: $('confettiRain'),
   countdown: $('countdown'),
   ranking: $('ranking'),
@@ -132,6 +134,9 @@ const store = {
 
 const room = new RoomClient();
 room.onState = (s) => frame.state(s);
+room.onFeed = (m) => {
+  if (frame.key.endsWith(`:watch:${m.id}`)) frame.feed(m.from, m.moves, m.tick);
+};
 /** This player's latest move list for the loaded frame, replayed to light each finished colour. */
 let mine: { key: string; moves: Move[] } = { key: '', moves: [] };
 const frame = new GameFrame(el.stage, (m) => {
@@ -230,7 +235,7 @@ function readName(): string | null {
 let discord: DiscordLaunch | null = null;
 el.btnCreate.addEventListener('click', () => {
   const name = readName();
-  if (name) room.create(store.playerId, store.secret, name, discord?.instanceId).catch((e: Error) => homeErr(e.message));
+  if (name) room.create(store.playerId, store.secret, name, discord?.instanceId, discord?.avatar ?? undefined).catch((e: Error) => homeErr(e.message));
 });
 
 el.joinForm.addEventListener('submit', (e) => {
@@ -242,7 +247,7 @@ el.joinForm.addEventListener('submit', (e) => {
     homeErr('err.codeLen');
     return;
   }
-  room.join(store.playerId, store.secret, name, code).catch((err: Error) => homeErr(err.message));
+  room.join(store.playerId, store.secret, name, code, discord?.avatar ?? undefined).catch((err: Error) => homeErr(err.message));
 });
 el.codeInput.addEventListener('input', () => (el.codeInput.value = el.codeInput.value.replace(/\D/g, '').slice(0, 6)));
 
@@ -257,7 +262,7 @@ function renderLobby(r: RoomView): void {
   const row = (p: PlayerView) => {
     const h = p.id === r.hostId;
     return `<li class="${h ? 'host' : ''}${p.id === store.playerId ? ' me' : ''}${p.connected ? '' : ' off'}${p.bot ? ' bot' : ''}">
-        ${h ? CROWN : p.bot ? BOT : avatar(p.name)}<span class="nm">${escapeHtml(p.name)}</span>${h ? `<small>${t('lobby.host')}</small>` : p.id === store.playerId ? `<small class="you">${t('you')}</small>` : ''}
+        ${h ? CROWN : p.bot ? BOT : avatar(p)}<span class="nm">${escapeHtml(p.name)}</span>${h ? `<small>${t('lobby.host')}</small>` : p.id === store.playerId ? `<small class="you">${t('you')}</small>` : ''}
         ${p.bot && host ? `<button class="bot-x" type="button" data-bot="${escapeHtml(p.id)}" title="${t('lobby.removeBot')}" aria-label="${t('lobby.removeBot')}">×</button>` : ''}
       </li>`;
   };
@@ -537,6 +542,59 @@ function statusOf(r: RoomView, p: PlayerView): string {
   return t('st.playing', { p: pct });
 }
 
+/** Spectating: the player picked in the ranking, the one on screen, and when that one was seen done. */
+let watchPick: string | null = null;
+let watchId: string | null = null;
+let watchDoneAt = 0;
+/** A watched player who is done stays on screen this long: their replay runs ~2 s behind. */
+const WATCH_LINGER_MS = 3000;
+let watchTimer = 0;
+/** This player's own end in the current round (round key, client time): their done card shows this long first. */
+let selfDone = { key: '', at: 0 };
+const DONE_CARD_MS = 3000;
+
+const later = (ms: number) => {
+  clearTimeout(watchTimer);
+  watchTimer = window.setTimeout(() => render(room.room), ms + 20);
+};
+
+/** Whom this player watches: only once they are out of a live watchable round; the leader unless they picked someone. */
+function watchTarget(r: RoomView): string | null {
+  const self = me(r);
+  if (r.state !== 'playing' || !self || !watchable(r.rounds[r.round].game)) return null;
+  if (self.out === null) {
+    if (self.finishedMs === null && self.deadMs === null) return null;
+    const key = `${r.code}:${r.round}`;
+    if (selfDone.key !== key) selfDone = { key, at: Date.now() };
+    const wait = selfDone.at + DONE_CARD_MS - Date.now();
+    if (wait > 0) {
+      later(wait);
+      return null;
+    }
+  }
+  const playing = (id: string | null) => {
+    const p = r.players.find((x) => x.id === id);
+    return !!p && p !== self && p.out === null && p.finishedMs === null && p.deadMs === null && !p.timedOut;
+  };
+  if (playing(watchPick)) return watchPick;
+  if (watchId && r.players.some((p) => p.id === watchId && p.out === null)) {
+    if (playing(watchId)) watchDoneAt = 0;
+    else if (!watchDoneAt) {
+      watchDoneAt = Date.now();
+      later(WATCH_LINGER_MS);
+    }
+    if (playing(watchId) || Date.now() - watchDoneAt < WATCH_LINGER_MS) return watchId;
+  }
+  return r.ranking.find(playing) ?? watchId;
+}
+
+el.rankList.addEventListener('click', (e) => {
+  const id = (e.target as HTMLElement).closest<HTMLElement>('li[data-id]')?.dataset.id;
+  if (!id || !watchId || id === store.playerId || !room.room) return;
+  watchPick = id;
+  render(room.room);
+});
+
 function renderRanking(r: RoomView): void {
   el.rankingTitle.textContent = t('rank.round', { n: r.round + 1 });
   el.rankList.innerHTML = r.ranking
@@ -551,7 +609,7 @@ function renderRanking(r: RoomView): void {
         ? p.deadMs === null ? 100 : Math.round((p.deadMs / limitMs) * 100)
         : p.finishedMs !== null ? 100 : r.total ? Math.round((p.done / r.total) * 100) : 0;
       const done = survival ? p.deadMs === null && r.state === 'result' : p.finishedMs !== null;
-      return `<li class="${id === store.playerId ? 'me' : ''}${out ? ' out' : ''}${done ? ' done' : ''}" style="--p:${pct}%">
+      return `<li data-id="${id}" class="${id === store.playerId ? 'me' : ''}${out ? ' out' : ''}${done ? ' done' : ''}${id === watchId ? ' watched' : ''}" style="--p:${pct}%">
         <span class="rk">${i < 3 && (done || (survival && r.state === 'result')) ? medal(i + 1) : i + 1}</span>
         <span class="nm">${escapeHtml(p.name)}${id === store.playerId ? ` <small class="you">${t('you')}</small>` : ''}${p.connected ? '' : ` <small>${t('rank.offline')}</small>`}</span>
         <span class="st">${statusOf(r, p)}${out ? `<small class="bad">${t('rank.out')}</small>` : ''}</span>
@@ -589,7 +647,9 @@ const TROPHY = `<svg class="trophy" viewBox="0 0 64 64" aria-hidden="true">
   <path d="m32 13 2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.5-4.8 2.5.9-5.4-3.9-3.8 5.4-.8z" fill="#fff"/>
 </svg>`;
 
-function avatar(name: string): string {
+/** The player's Discord picture, or a coloured circle with the first letter of their name. */
+function avatar({ name, avatar: pic }: { name: string; avatar: string | null }): string {
+  if (pic) return `<img class="avatar" src="/api/avatar/${pic}.png" alt="" loading="lazy">`;
   let h = 0;
   for (const ch of name) h = (h * 31 + ch.codePointAt(0)!) >>> 0;
   const initial = [...name.trim()][0]?.toUpperCase() ?? '?';
@@ -642,7 +702,7 @@ function finalCard(r: RoomView): string {
       const cut = place === prizes + 1 ? `<li class="cut">${t('final.prizes', { n: prizes })}</li>` : '';
       const out = p.out !== null || place > prizes;
       return `${cut}<li class="p${Math.min(place, 4)}${p.id === store.playerId ? ' me' : ''}${out ? ' out' : ' prize'}">
-        <span class="pl">${place}</span>${avatar(p.name)}
+        <span class="pl">${place}</span>${avatar(p)}
         <span class="nm"><span class="nm-t">${escapeHtml(p.name)}</span>${p.id === store.playerId ? `<small class="you">${t('you')}</small>` : ''}<small class="sub">${l.main} · ${l.sub}</small></span>
         ${track(p, place, prizes, played)}
         <span class="res">${l.main}<small>${l.sub}</small></span>
@@ -656,7 +716,7 @@ function finalCard(r: RoomView): string {
     <h2 class="sr-only">${t('final.title')}</h2>
     ${champ ? `<header class="fs-hero">
       <span class="kicker">${TROPHY}${t('final.champion')}</span>
-      <div class="crowned">${avatar(champ.name)}${CHAMP_CROWN}</div>
+      <div class="crowned">${avatar(champ)}${CHAMP_CROWN}</div>
       <p class="champ">${escapeHtml(champ.name)}</p>
       <p class="champ-res"><b>${cl!.main}</b> ${cl!.sub}</p>
       ${myPlace ? `<span class="mine"><b>${myPlace}/${ps.length}</b>${t('final.yourPlace')}</span>` : ''}
@@ -709,7 +769,18 @@ function renderArena(r: RoomView): void {
   // The game frame lives only while this player races the current round; a fight is shown to everyone in the room.
   const fight = isFight(r);
   if (fight && r.roster) frame.roster(r.roster.map((id) => r.players.find((p) => p.id === id)?.name ?? ''), r.roster.indexOf(self?.id ?? ''));
-  if (live && (inRace || (fight && !!self)) && r.seed !== null) {
+  const watched = watchTarget(r);
+  if (watched !== watchId) watchDoneAt = 0;
+  watchId = watched;
+  el.arena.classList.toggle('spectate', !!watched);
+  if (watched && r.seed !== null) {
+    const key = `${r.code}:${r.round}:${r.seed}:watch:${watched}`;
+    if (frame.key !== key) {
+      frame.load(key, spec.game, spec.diff, r.seed, r.total && isTimed(r) ? r.total : 0, spec.limitSec, photoUrl(r.code, spec), true);
+      room.send({ t: 'watch', id: watched });
+    }
+    renderWatchBar(r, watched);
+  } else if (live && (inRace || (fight && !!self)) && r.seed !== null) {
     const key = `${r.code}:${r.round}:${r.seed}`;
     if (frame.key !== key) frame.load(key, spec.game, spec.diff, r.seed, r.total && isTimed(r) ? r.total : 0, spec.limitSec, photoUrl(r.code, spec));
     // Done by the server's word: freeze the board behind the win card (timed games keep running until told).
@@ -719,14 +790,34 @@ function renderArena(r: RoomView): void {
   // The ranking stays visible to everyone for the whole round; the final card lists everyone instead.
   const showRank = r.state !== 'final';
   el.ranking.hidden = !showRank;
-  el.arena.classList.toggle('watching', r.state !== 'final' && (!live || !(inRace || fight)) && !raced);
-  el.arena.classList.toggle('racing', live && (inRace || fight));
+  el.arena.classList.toggle('watching', r.state !== 'final' && (!live || !(inRace || fight)) && !raced && !watched);
+  el.arena.classList.toggle('racing', (live && (inRace || fight)) || !!watched);
+  el.watchBar.hidden = !watched;
+  renderEyes(r);
   el.arena.classList.toggle('final', r.state === 'final');
-  el.arena.classList.toggle('jig', live && inRace && spec.game === 'jigsaw');
+  el.arena.classList.toggle('jig', live && inRace && !watched && spec.game === 'jigsaw');
   placeTray();
   if (showRank) renderRanking(r);
   renderStageMsg(r);
-  renderWinCard(r, !(fight && live) && (raced || (live && inRace && (self!.finishedMs !== null || self!.deadMs !== null))) ? self! : null, racers);
+  renderWinCard(r, !watched && !(fight && live) && (raced || (live && inRace && (self!.finishedMs !== null || self!.deadMs !== null))) ? self! : null, racers);
+}
+
+/** Players (not bots) spectating this one right now: their pictures in the left panel. */
+function renderEyes(r: RoomView): void {
+  const eyes = r.players.filter((p) => p.watch === store.playerId && p.connected && !p.bot);
+  el.eyes.hidden = !eyes.length;
+  if (!eyes.length) return;
+  const faces = eyes.slice(0, 6).map((p) => avatar(p).replace(/^<(\w+) class="avatar"/, `<$1 class="avatar" title="${escapeHtml(p.name)}"`)).join('');
+  el.eyes.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span class="faces">${faces}</span><span class="n">${t('eyes.count', { n: eyes.length })}</span>`;
+}
+
+/** Spectating: whom the board shows, this player's own status, and how to switch. */
+function renderWatchBar(r: RoomView, id: string): void {
+  const self = me(r)!;
+  const name = r.players.find((p) => p.id === id)?.name ?? '';
+  const place = t('win.place', { n: r.ranking.indexOf(self.id) + 1, total: r.ranking.length });
+  const mine = self.out !== null ? t('win.out') : place;
+  el.watchBar.innerHTML = `<b>${escapeHtml(t('watch.title', { name }))}</b><span>${mine}</span><small>${t('watch.hint')}</small>`;
 }
 
 /**

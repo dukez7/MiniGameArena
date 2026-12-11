@@ -1,15 +1,16 @@
 // Block Drop page: embed-only controller and Canvas 2D renderer around the shared simulation.
 import type { DiffKey } from '../liquid/core/types.ts';
-import { onHostMessage, sendToHost } from '../shared/embed.ts';
+import { onHostMessage, sendToHost, WATCH_LAG_TICKS, watchMode } from '../shared/embed.ts';
 import { followLang, t } from '../shared/i18n.ts';
 import {
-  applyInput, autopilot, dropped, H, HARD, LEFT, pieceCells, RIGHT, ROTATE, SHAPES, SOFT, SPEED, step, TICK_MS, W,
+  advance, applyInput, autopilot, dropped, H, HARD, LEFT, pieceCells, RIGHT, ROTATE, SHAPES, SOFT, SPEED, step, TICK_MS, W,
   createRun, runOver, type Input, type Run,
 } from './core/sim.ts';
 import { sfx } from './sfx.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const debug = new URLSearchParams(location.search).has('debug');
+const watching = watchMode();
 const ui = {
   canvas: $<HTMLCanvasElement>('stage'),
   gate: $('gate'),
@@ -25,6 +26,9 @@ let started = false;
 let stopped = false;
 let sent = 0;
 let lastSendAt = 0;
+/** Spectating: the tick the server has judged the watched player up to, and how many of their inputs are applied. */
+let feedTick = 0;
+let applied = 0;
 /** Debug only: the autopilot plays until this tick (e2e). */
 let autoUntil = -1;
 let autoQueue: number[] = [];
@@ -45,6 +49,8 @@ function load(diff: DiffKey, seed: number, goal: number): void {
   run = createRun(diff, seed, goal);
   inputs = [];
   sent = 0;
+  feedTick = 0;
+  applied = 0;
   started = false;
   stopped = false;
   autoUntil = -1;
@@ -61,6 +67,7 @@ function start(elapsed = 0): void {
 }
 
 function stop(): void {
+  if (watching) return;
   stopped = true;
   flush(true);
 }
@@ -78,7 +85,7 @@ function locked(): void {
 /** Records and applies one input at the current tick. */
 function press(action: number): void {
   const r = run;
-  if (!r || !started || stopped || runOver(r)) return;
+  if (!r || !started || stopped || watching || runOver(r)) return;
   const before = JSON.stringify(r.cur);
   const placed = r.placed;
   inputs.push([r.tick, action]);
@@ -111,6 +118,7 @@ function over(): void {
 function update(now: number): void {
   const r = run;
   if (!r || !started || stopped || runOver(r)) return;
+  if (watching) return replay(now);
   const target = Math.floor((now - startedAt) / TICK_MS);
   while (r.tick < target && !runOver(r)) {
     if (r.tick < autoUntil) {
@@ -126,6 +134,18 @@ function update(now: number): void {
   }
   if (runOver(r)) over();
   else flush();
+}
+
+/** Spectating: steps the watched run up to the judged tick, a fixed lag behind the clock so it moves smoothly. */
+function replay(now: number): void {
+  const r = run!;
+  const target = Math.min(feedTick, Math.floor((now - startedAt) / TICK_MS) - WATCH_LAG_TICKS);
+  while (r.tick < target && !runOver(r)) {
+    const placed = r.placed;
+    applied = advance(r, inputs, applied, r.tick + 1);
+    if (r.placed !== placed) locked();
+  }
+  if (r.dead) sfx.over();
 }
 
 // ---------------------------------------------------------------- input
@@ -367,10 +387,15 @@ function frame(now: number): void {
 }
 
 followLang();
+if (watching) document.querySelector('footer.dock')?.setAttribute('hidden', '');
 onHostMessage((m) => {
   if (m.type === 'arena:load') load(m.diff, m.seed, m.goal);
   else if (m.type === 'arena:start') start(m.elapsed);
   else if (m.type === 'arena:stop') stop();
+  else if (m.type === 'arena:feed' && watching && m.from <= inputs.length) {
+    inputs.splice(Math.max(m.from, applied), Infinity, ...m.moves.slice(Math.max(0, applied - m.from)));
+    feedTick = m.tick;
+  }
 });
 requestAnimationFrame(frame);
 // The listener is registered above, so the arena may now send the seed.

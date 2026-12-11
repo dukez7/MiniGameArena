@@ -198,6 +198,8 @@ export const GAMES: { liquid: PuzzleDef; nut: PuzzleDef; runner: SurvivalDef; wh
 };
 
 /** The host may set this game's points goal in the lobby. */
+/** Players who are done can watch another player live (the page replays what the server relays); fights show everyone anyway. */
+export const watchable = (g: GameId) => GAMES[g].kind !== 'fight';
 export const hostGoal = (g: GameId) => { const d = GAMES[g]; return d.kind === 'survival' && !!d.hostGoal; };
 
 export function isGameId(x: unknown): x is GameId {

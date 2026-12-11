@@ -45,6 +45,30 @@ export async function fetchNick(token: string, guildId: unknown, fetchFn: typeof
   }
 }
 
+/** A Discord picture key, `userId/avatarHash`; anything else is dropped. */
+export const cleanAvatar = (x: unknown): string | null => (typeof x === 'string' && /^\d{15,22}\/(a_)?[0-9a-f]{32}$/.test(x) ? x : null);
+
+/** Discord pictures already fetched, by `userId/hash`; the oldest go first past the cap. */
+const avatars = new Map<string, Buffer>();
+const MAX_AVATARS = 500;
+
+/** A player's Discord picture (64 px), fetched once from Discord's CDN: the Activity frame may not load other origins. */
+export async function fetchAvatar(key: string, fetchFn: typeof fetch = fetch, timeoutMs = 5000): Promise<Buffer | null> {
+  const hit = avatars.get(key);
+  if (hit) return hit;
+  try {
+    const res = await fetchFn(`https://cdn.discordapp.com/avatars/${key}.png?size=64`, { signal: AbortSignal.timeout(timeoutMs) });
+    if (!res.ok) return null;
+    const png = Buffer.from(await res.arrayBuffer());
+    if (png.length > 256 * 1024) return null;
+    if (avatars.size >= MAX_AVATARS) avatars.delete(avatars.keys().next().value!);
+    avatars.set(key, png);
+    return png;
+  } catch {
+    return null;
+  }
+}
+
 export function registerDiscord(
   app: FastifyInstance,
   env: DiscordEnv = { id: process.env.DISCORD_CLIENT_ID, secret: process.env.DISCORD_CLIENT_SECRET },
@@ -62,6 +86,13 @@ export function registerDiscord(
     }
     return ++used <= perMinute;
   };
+  app.get('/api/avatar/:id/:hash', async (req, reply) => {
+    const { id, hash } = req.params as { id: string; hash: string };
+    const key = `${id}/${hash.replace(/\.png$/, '')}`;
+    const png = cleanAvatar(key) ? await fetchAvatar(key) : null;
+    if (!png) return reply.code(404).send({ error: 'err.discord' });
+    return reply.header('content-type', 'image/png').header('cache-control', 'public, max-age=86400').send(png);
+  });
   app.get('/api/discord/config', async (_req, reply) =>
     env.id ? { clientId: env.id, oauth: Boolean(env.secret) } : reply.code(404).send({ error: 'err.discord' }),
   );

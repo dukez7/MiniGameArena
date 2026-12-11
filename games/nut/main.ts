@@ -1,8 +1,8 @@
 import { generateLevel } from './core/generator.ts';
 import { isBoltDone, topRun } from './core/rules.ts';
 import { solve } from './core/solver.ts';
-import { DIFFS, type DiffKey } from './core/types.ts';
-import { onHostMessage, sendToHost } from '../shared/embed.ts';
+import { DIFFS, type DiffKey, type Move } from './core/types.ts';
+import { onHostMessage, sendToHost, watchMode } from '../shared/embed.ts';
 import { followLang } from '../shared/i18n.ts';
 import { Game, type TapResult } from './game.ts';
 import { Animator } from './render/animate.ts';
@@ -33,6 +33,40 @@ stage.onResize = () => {
 let game: Game | null = null;
 /** Set by the arena when time is up or the round closed; blocks all input. */
 let stopped = false;
+const watching = watchMode();
+/** Spectating: the watched player's moves still to play here, and when the next one may start. */
+let watchQueue: Move[] = [];
+let watchAt = 0;
+
+/** Spectating: a new move list; plays the new moves if it only adds some, else (undo, restart) rebuilds the board. */
+function watchFeed(list: Move[]): void {
+  const shown = [...(game?.moves() ?? []), ...watchQueue];
+  if (list.length >= shown.length && shown.every(([a, b], i) => list[i][0] === a && list[i][1] === b)) {
+    watchQueue.push(...list.slice(shown.length));
+    return;
+  }
+  watchQueue = list.slice();
+  if (game?.phase !== 'playing') return;
+  watchQueue = [];
+  animator.finish();
+  game.restart();
+  for (const [a, b] of list) {
+    game.tap(a);
+    game.tap(b);
+  }
+  board.build(game.state, game.cap);
+  syncDoneRings();
+  refreshButtons();
+}
+
+function watchNext(now: number): void {
+  if (game?.phase !== 'playing' || !watchQueue.length || now < watchAt) return;
+  watchAt = now + 450;
+  const [a, b] = watchQueue.shift()!;
+  animator.finish();
+  show(game.tap(a));
+  show(game.tap(b));
+}
 
 function formatTime(ms: number): string {
   const tenths = Math.floor(ms / 100);
@@ -64,6 +98,7 @@ function reportProgress(): void {
 function load(diff: DiffKey, seed: number): void {
   animator.finish();
   stopped = false;
+  watchQueue = [];
   game = new Game(generateLevel(diff, seed));
   board.build(game.state, game.cap);
   board.setNutsVisible(false);
@@ -119,7 +154,7 @@ function onWin(): void {
 }
 
 function undo(): void {
-  if (!game || stopped) return;
+  if (!game || stopped || watching) return;
   animator.finish();
   sfx.undo();
   const { deselected, reverted } = game.undo();
@@ -136,7 +171,7 @@ function undo(): void {
 }
 
 function restart(): void {
-  if (!game || stopped) return;
+  if (!game || stopped || watching) return;
   animator.finish();
   sfx.undo();
   game.restart();
@@ -153,7 +188,7 @@ function stop(): void {
 }
 
 stage.renderer.domElement.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 || !game || stopped) return;
+  if (e.button !== 0 || !game || stopped || watching) return;
   animator.finish();
   const sel = game.selected;
   const lifted = sel === null ? null : { bolt: sel, count: topRun(game.state[sel]).count };
@@ -167,10 +202,13 @@ followLang();
 onHostMessage((m) => {
   if (m.type === 'arena:load') load(m.diff, m.seed);
   else if (m.type === 'arena:start') start();
-  else stop();
+  else if (m.type === 'arena:feed') watchFeed(m.moves);
+  else if (!watching) stop();
 });
 
+if (watching) document.querySelector('footer.dock')?.setAttribute('hidden', '');
 const tick = () => {
+  if (watching) watchNext(performance.now());
   if (game && !stopped) ui.timer.textContent = formatTime(game.elapsedMs());
   requestAnimationFrame(tick);
 };

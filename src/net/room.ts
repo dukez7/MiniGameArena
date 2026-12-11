@@ -10,6 +10,7 @@ export class RoomClient {
   onRoom: (room: RoomView | null) => void = () => {};
   /** Fight rounds: the live match, without re-rendering the arena. */
   onState: (s: Snap) => void = () => {};
+  onFeed: (m: Extract<ServerMsg, { t: 'feed' }>) => void = () => {};
   /** A dictionary key (see `tr` in games/shared/i18n.ts) and its params. */
   onError: (key: string | undefined, params?: Params) => void = () => {};
 
@@ -17,7 +18,7 @@ export class RoomClient {
   private opening: Promise<void> | null = null;
   private offset = 0;
   private bestRtt = Infinity;
-  private rejoin: { playerId: string; secret: string; name: string; code: string } | null = null;
+  private rejoin: { playerId: string; secret: string; name: string; code: string; avatar?: string } | null = null;
   private retry = 0;
 
   /** Current time on the server's clock, in ms since epoch. */
@@ -91,6 +92,9 @@ export class RoomClient {
       case 'state':
         this.onState(msg.s);
         break;
+      case 'feed':
+        this.onFeed(msg);
+        break;
       case 'left':
         this.room = null;
         this.onRoom(null);
@@ -113,16 +117,16 @@ export class RoomClient {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
   }
 
-  async create(playerId: string, secret: string, name: string, instance?: string): Promise<void> {
+  async create(playerId: string, secret: string, name: string, instance?: string, avatar?: string): Promise<void> {
     await this.open();
-    this.rejoin = { playerId, secret, name, code: '' };
-    this.send({ t: 'create', playerId, secret, name, instance });
+    this.rejoin = { playerId, secret, name, code: '', avatar };
+    this.send({ t: 'create', playerId, secret, name, instance, avatar });
   }
 
-  async join(playerId: string, secret: string, name: string, code: string): Promise<void> {
+  async join(playerId: string, secret: string, name: string, code: string, avatar?: string): Promise<void> {
     await this.open();
-    this.rejoin = { playerId, secret, name, code };
-    this.send({ t: 'join', playerId, secret, name, code });
+    this.rejoin = { playerId, secret, name, code, avatar };
+    this.send({ t: 'join', playerId, secret, name, code, avatar });
   }
 
   leave(): void {

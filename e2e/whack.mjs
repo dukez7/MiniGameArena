@@ -1,7 +1,7 @@
 // Rat Smash: a goal round where an idle player times out and is eliminated, then a final that is also a
 // race to the goal.
 import assert from 'node:assert/strict';
-import { gameFrame, log, playWhack, podium, sleep, withTournament } from './arena.mjs';
+import { gameFrame, log, playWhack, podium, sleep, spectating, withTournament } from './arena.mjs';
 
 // Round 1 has a points goal set by the host; the final is medium, so Juejue (golden rats) pops too.
 const rounds = [{ game: 'whack', limit: 45, goal: 8 }, { game: 'whack', limit: 45, diff: 'medium' }];
@@ -24,7 +24,7 @@ await withTournament(process.env.E2E_PORT ?? '3462', async ({ host, bob, cat }) 
   await host.waitForSelector('#confirmLeave[open]');
   await host.click('#confirmLeave button[value=stay]');
   await host.waitForFunction(() => !document.getElementById('confirmLeave').open);
-  assert.ok(await host.isVisible('#winCard'), 'still in the round after "Ở lại"');
+  assert.ok(await host.isVisible('#arena'), 'still in the round after "Ở lại"');
   await cat.waitForFunction(() => document.querySelector('#banner')?.textContent.includes('Bạn đã bị loại'), null, { timeout: 60000 });
   assert.match(await host.textContent('#banner'), /Bạn đi tiếp/);
   assert.match(await bob.textContent('#banner'), /Bạn đi tiếp/);
@@ -35,6 +35,9 @@ await withTournament(process.env.E2E_PORT ?? '3462', async ({ host, bob, cat }) 
   await fh2.waitForFunction(() => window.__whack?.started);
   assert.ok(await fh2.evaluate(() => window.__whack.session.goal > 8), 'the final computes its own goal');
   await Promise.all([playWhack(fh2, 450), playWhack(fb2, 200)]);
+  // Cat is out and watches: the relayed taps score on Cat's copy of the board.
+  const fc2 = await spectating(cat);
+  await fc2.waitForFunction(() => window.__whack?.session?.score > 0, null, { timeout: 20000 });
   await host.waitForFunction(() => document.querySelector('#stageMsg')?.textContent.includes('Vô địch'), null, { timeout: 60000 });
   assert.deepEqual(await podium(host), ['Bob', 'Host']); // top 2 on the podium
 

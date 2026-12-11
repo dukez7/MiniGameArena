@@ -1,5 +1,5 @@
 import './style.css';
-import { onHostMessage, sendToHost } from '../shared/embed.ts';
+import { onHostMessage, sendToHost, watchMode } from '../shared/embed.ts';
 import { followLang } from '../shared/i18n.ts';
 import { sfx } from './audio/sfx.ts';
 import { generateLevel } from './core/generator.ts';
@@ -55,7 +55,32 @@ const game = {
 };
 
 const scene = new Scene();
-const locked = () => game.pending || game.won || game.stopped;
+const watching = watchMode();
+const locked = () => watching || game.pending || game.won || game.stopped;
+/** Spectating: the watched player's moves still to play on this board. */
+let watchQueue: Move[] = [];
+
+/** Spectating: a new move list; plays the new moves if it only adds some, else (undo, restart) rebuilds the board. */
+function watchFeed(list: Move[]): void {
+  const shown = [...game.moves, ...watchQueue];
+  if (list.length >= shown.length && shown.every(([a, b], i) => list[i][0] === a && list[i][1] === b)) {
+    watchQueue.push(...list.slice(shown.length));
+    return;
+  }
+  watchQueue = [];
+  game.token++;
+  game.state = cloneState(game.initial);
+  game.history = list.map(([a, b]) => ({ a, b, n: applyPour(game.state, a, b, game.cap) }));
+  game.moves = list.map(([a, b]) => [a, b]);
+  if (!game.pending) scene.setState(game.state, game.cap);
+  updateHud();
+}
+
+function watchNext(): void {
+  if (!watchQueue.length || game.pending || game.won || scene.animating) return;
+  const [a, b] = watchQueue.shift()!;
+  void doPour(a, b);
+}
 
 function doneCount(): number {
   return game.state.filter((t) => isTubeDone(t, game.cap)).length;
@@ -86,6 +111,7 @@ function load(diff: DiffKey, seed: number): void {
     endedAt: 0,
   });
   game.token++;
+  watchQueue = [];
   // Empty tubes until start: the puzzle must not be readable before the clock runs.
   scene.setState(
     game.state.map(() => []),
@@ -205,6 +231,7 @@ function win(): void {
 }
 
 function tickTimer(): void {
+  if (watching) watchNext();
   const end = game.won || game.stopped ? game.endedAt : performance.now();
   el.timer.textContent = formatTime(game.pending ? 0 : end - game.startedAt);
   requestAnimationFrame(tickTimer);
@@ -236,6 +263,7 @@ async function boot(): Promise<void> {
     const { solve } = await import('./core/solver.ts');
     Object.assign(window, { __clt: { game, scene, solve } });
   }
+  if (watching) document.querySelector('footer.dock')?.setAttribute('hidden', '');
   syncSound();
   tickTimer();
   updateHud();
@@ -243,7 +271,8 @@ async function boot(): Promise<void> {
   onHostMessage((m) => {
     if (m.type === 'arena:load') load(m.diff, m.seed);
     else if (m.type === 'arena:start') start();
-    else stop();
+    else if (m.type === 'arena:feed') watchFeed(m.moves);
+    else if (!watching) stop();
   });
   sendToHost({ type: 'arena:ready' });
 }

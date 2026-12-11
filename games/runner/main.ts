@@ -1,6 +1,6 @@
 // Neon Runner page: embed-only controller and Canvas 2D renderer around the shared simulation.
 import type { DiffKey } from '../liquid/core/types.ts';
-import { onHostMessage, sendToHost } from '../shared/embed.ts';
+import { onHostMessage, sendToHost, WATCH_LAG_TICKS, watchMode } from '../shared/embed.ts';
 import { followLang } from '../shared/i18n.ts';
 import {
   applySession, autopilot, BLADE, bladeDir, CEILING, createSession, HUB_Y, WINDMILL, ORB_BONUS, runProgress, DRONE, DUCK, LASER, LASER_HIGH_Y, LASER_LOW_H, LASER_PERIOD, JUMP, PLAYER_W, PLAYER_X, playerH, RELEASE, RESTART, sessionOver, STAND,
@@ -38,6 +38,10 @@ let lastSendAt = 0;
 /** Debug only: the autopilot plays until this tick (bots and e2e). */
 let autoUntil = -1;
 let autoQueue: Input[] = [];
+const watching = watchMode();
+/** Spectating: the tick the server has judged the watched player up to, and how many of their inputs are applied. */
+let feedTick = 0;
+let applied = 0;
 
 function formatTime(ms: number): string {
   const tenths = Math.floor(ms / 100);
@@ -55,6 +59,8 @@ function load(diff: DiffKey, seed: number, goal: number, limit: number): void {
   ui.restartBox.hidden = true;
   inputs = [];
   sent = 0;
+  feedTick = 0;
+  applied = 0;
   started = false;
   stopped = false;
   autoQueue = [];
@@ -71,22 +77,28 @@ function start(elapsed = 0): void {
 }
 
 function stop(): void {
+  if (watching) return;
   stopped = true;
   flush(true);
 }
 
 /** Records and applies one input at the current tick; ignores repeats that change nothing. */
 function press(action: number): void {
-  if (!ses || !run || !started || stopped || sessionOver(ses)) return;
+  if (!ses || !run || !started || stopped || watching || sessionOver(ses)) return;
   if (action === RESTART ? !ses.goal || !run.dead : run.dead) return;
   if (action === JUMP && run.jumpHeld) return;
   if (action === RELEASE && !run.jumpHeld) return;
   if (action === DUCK && run.ducking) return;
   if (action === STAND && !run.ducking) return;
   inputs.push([ses.tick, action]);
-  applySession(ses, action);
+  act(action);
+}
+
+/** Applies one input to the session; a restart starts a fresh run. */
+function act(action: number): void {
+  applySession(ses!, action);
   if (action === RESTART) {
-    run = ses.run;
+    run = ses!.run;
     autoQueue = [];
     fx.length = 0;
     ui.restartBox.hidden = true;
@@ -108,7 +120,7 @@ function crash(): void {
   flash = 1;
   sfx.crash();
   burst(PLAYER_X, run!.y + playerH(run!) / 2, ['#3ef0ff', '#ff4fd8', '#ffe23d'], 46, 7);
-  if (ses!.goal) {
+  if (ses!.goal && !watching) {
     ui.restartBox.hidden = false;
     flush(true);
   }
@@ -125,9 +137,12 @@ function over(): void {
 
 function update(now: number): void {
   if (!ses || !run || !started || stopped || sessionOver(ses)) return;
-  const target = Math.floor((now - startedAt) / TICK_MS);
+  const clock = Math.floor((now - startedAt) / TICK_MS);
+  const target = watching ? Math.min(feedTick, clock - WATCH_LAG_TICKS) : clock;
   while (ses.tick < target && !sessionOver(ses)) {
-    if (ses.tick < autoUntil) {
+    if (watching) {
+      while (applied < inputs.length && inputs[applied][0] <= ses.tick) act(inputs[applied++][1]);
+    } else if (ses.tick < autoUntil) {
       if (run.dead) press(RESTART);
       if (!autoQueue.length) autoQueue = autopilot(run);
       while (autoQueue.length && autoQueue[0][0] <= run.tick) press(autoQueue.shift()![1]);
@@ -1004,8 +1019,13 @@ followLang();
 onHostMessage((m) => {
   if (m.type === 'arena:load') load(m.diff, m.seed, m.goal, m.limit);
   else if (m.type === 'arena:start') start(m.elapsed);
-  else stop();
+  else if (m.type === 'arena:feed') {
+    if (!watching || m.from > inputs.length) return;
+    inputs.splice(Math.max(m.from, applied), Infinity, ...m.moves.slice(Math.max(0, applied - m.from)));
+    feedTick = m.tick;
+  } else stop();
 });
+if (watching) document.querySelector('footer.dock')?.setAttribute('hidden', '');
 requestAnimationFrame(frame);
 // The listener is registered above, so the arena may now send the seed.
 sendToHost({ type: 'arena:ready' });

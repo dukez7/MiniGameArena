@@ -2,7 +2,7 @@
 import type { Move } from '../registry.ts';
 import { adjacent, COLS, edges, PIECES, ROWS, trayOrder } from './core/puzzle.ts';
 import { drawPieces, hits, PAD, type Edges, type PieceCanvas } from './render/piece.ts';
-import { onHostMessage, sendToHost, type Rect } from '../shared/embed.ts';
+import { onHostMessage, sendToHost, watchMode, type Rect } from '../shared/embed.ts';
 import { followLang } from '../shared/i18n.ts';
 import { sfx } from './sfx.ts';
 
@@ -37,6 +37,10 @@ let trayAt: Rect = { x: 0, y: 0, w: 0, h: 0 };
 /** Phone layout: the tray is two rows under the board that scroll sideways. */
 let row = false;
 const GAP = 14;
+const watching = watchMode();
+/** Spectating: the watched player's joins still to play here (their list only grows), and when the next may. */
+let watchQueue: Move[] = [];
+let watchAt = 0;
 /** Room at the top of the board for the hint line. */
 const HEAD = 34;
 
@@ -47,6 +51,7 @@ function load(newSeed: number, url: string): void {
   groupOf = Array(PIECES).fill(null);
   groups = [];
   moves = [];
+  watchQueue = [];
   playing = false;
   ui.gate.hidden = false;
   ui.frame.querySelectorAll('.cluster').forEach((n) => n.remove());
@@ -295,14 +300,14 @@ function grab(g: Group, e: PointerEvent): void {
 }
 
 ui.frame.addEventListener('pointerdown', (e) => {
-  if (!playing || drag) return;
+  if (!playing || drag || watching) return;
   const cv = pieceAt(e.clientX, e.clientY, ui.frame);
   const g = cv && groupOf[cv.piece];
   if (g) grab(g, e);
 });
 
 ui.tray.addEventListener('pointerdown', (e) => {
-  if (!playing || drag) return;
+  if (!playing || drag || watching) return;
   const cv = pieceAt(e.clientX, e.clientY, ui.tray);
   if (cv) press = { i: cv.piece, x: e.clientX, y: e.clientY, id: e.pointerId, mouse: e.pointerType === 'mouse' };
 });
@@ -355,13 +360,31 @@ followLang();
 onHostMessage((m) => {
   if (m.type === 'arena:load') load(m.seed, m.image);
   else if (m.type === 'arena:start') start();
-  else if (m.type === 'arena:stop') stop();
+  else if (m.type === 'arena:stop' && !watching) stop();
+  else if (m.type === 'arena:feed') watchQueue.push(...m.moves.slice(moves.length + watchQueue.length));
   else if (m.type === 'arena:tray') {
     trayAt = m;
     layout();
   }
 });
 sendToHost({ type: 'arena:ready' });
+
+/** Spectating: glues the next pair the watched player joined and shows the group where it belongs in the picture. */
+function watchNext(): void {
+  const now = performance.now();
+  if (!img || !playing || !watchQueue.length || now < watchAt) return;
+  watchAt = now + 300;
+  const pair = watchQueue.shift()!;
+  const [a, b] = pair;
+  const ga = groupOf[a] ?? toFrame(a), gb = groupOf[b] ?? toFrame(b);
+  if (ga === gb) return;
+  merge(ga, gb, pair);
+  [ga.x, ga.y] = [gx, gy];
+  place(ga);
+  sfx.snap();
+  ui.count.textContent = `${moves.length} / ${PIECES - 1}`;
+}
+if (watching) setInterval(watchNext, 50);
 
 if (debug) {
   const ready = () => new Promise<void>((r) => { const t = () => (img && playing ? r() : setTimeout(t, 50)); t(); });

@@ -6,6 +6,8 @@ export interface DiscordLaunch {
   instanceId: string;
   /** Discord display name, or null when OAuth is off, declined or failed. */
   name: string | null;
+  /** Discord picture as `userId/avatarHash`; null without OAuth or a custom picture. */
+  avatar: string | null;
   openLink(url: string): void;
   /** Rich Presence on the player's profile; does nothing without the rpc.activities.write grant. */
   setActivity(details: string, state: string): void;
@@ -24,7 +26,7 @@ const within = <T>(ms: number, p: Promise<T>) =>
 /** Handshake with the Discord client, then (if the server has the secret) fetch the player's Discord name. */
 export async function startDiscord(): Promise<DiscordLaunch> {
   const queryInstance = new URLSearchParams(location.search).get('instance_id') ?? '';
-  const plain: DiscordLaunch = { instanceId: queryInstance, name: null, openLink: (url) => window.open(url, '_blank'), setActivity: () => {} };
+  const plain: DiscordLaunch = { instanceId: queryInstance, name: null, avatar: null, openLink: (url) => window.open(url, '_blank'), setActivity: () => {} };
   const config = await fetch('/api/discord/config')
     .then((res) => (res.ok ? (res.json() as Promise<{ clientId: string; oauth: boolean }>) : null))
     .catch(() => null);
@@ -41,6 +43,7 @@ export async function startDiscord(): Promise<DiscordLaunch> {
   const launch: DiscordLaunch = {
     instanceId: sdk.instanceId || queryInstance,
     name: null,
+    avatar: null,
     openLink: (url) => void sdk.commands.openExternalLink({ url }).catch(() => {}),
     setActivity: (details, state) =>
       void sdk.commands.setActivity({ activity: { type: 0, details, state, timestamps: { start } } }).catch(() => {}),
@@ -65,6 +68,7 @@ export async function startDiscord(): Promise<DiscordLaunch> {
     const { access_token, nick } = (await res.json()) as { access_token: string; nick?: string | null };
     const { user } = await sdk.commands.authenticate({ access_token });
     launch.name = discordName(user, nick);
+    launch.avatar = user.avatar ? `${user.id}/${user.avatar}` : null;
   } catch {
     // Declined or failed: the player types a name, the room still comes from the instance.
   }

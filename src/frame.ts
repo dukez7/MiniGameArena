@@ -1,5 +1,5 @@
 // Hosts one game iframe and speaks the arena:* postMessage protocol with it.
-import { GAMES, type DiffKey, type GameId } from '../games/registry.ts';
+import { GAMES, type DiffKey, type GameId, type Move } from '../games/registry.ts';
 import { parseGameMsg, type GameMsg, type HostMsg, type Rect } from '../games/shared/embed.ts';
 import type { Snap } from '../games/sumo/core/sim.ts';
 
@@ -17,6 +17,8 @@ export class GameFrame {
   private ready = false;
   /** arena:stop was sent for this round; it is sent once. */
   private stopped = false;
+  /** Spectating: the watched player's inputs so far and the judged tick, replayed to a frame that loads late. */
+  private watched: { moves: Move[]; tick: number } | null = null;
   /** Identifies the loaded round so repeated room updates don't reload it. */
   key = '';
 
@@ -37,6 +39,7 @@ export class GameFrame {
         if (this.puzzle) this.post({ type: 'arena:load', ...this.puzzle });
         if (this.names) this.post({ type: 'arena:roster', names: this.names, me: this.me });
         if (this.wantStart) this.postStart();
+        if (this.watched) this.post({ type: 'arena:feed', from: 0, ...this.watched });
       } else this.onMsg(m);
     });
     // Keys pressed while the arena page has focus (after a click outside the game) still reach the game.
@@ -51,14 +54,16 @@ export class GameFrame {
   }
 
   /** `image`: Xếp hình's photo URL; other games ignore it. */
-  load(key: string, game: GameId, diff: DiffKey, seed: number, goal: number, limit: number, image = ''): void {
+  load(key: string, game: GameId, diff: DiffKey, seed: number, goal: number, limit: number, image = '', watch = false): void {
     this.destroy();
     this.key = key;
     this.puzzle = { diff, seed, goal, limit, image };
     const f = document.createElement('iframe');
     f.className = 'game-frame';
     f.title = GAMES[game].label;
-    f.src = GAMES[game].path + (new URLSearchParams(location.search).has('debug') ? '?debug' : '');
+    const q = [new URLSearchParams(location.search).has('debug') && 'debug', watch && 'watch'].filter(Boolean).join('&');
+    f.src = GAMES[game].path + (q ? '?' + q : '');
+    if (watch) this.watched = { moves: [], tick: 0 };
     this.frame = f;
     this.host.append(f);
   }
@@ -91,6 +96,15 @@ export class GameFrame {
     if (this.ready) this.post({ type: 'arena:state', s });
   }
 
+  /** Spectating: inputs `moves` of the watched player starting at index `from`. */
+  feed(from: number, moves: Move[], tick: number): void {
+    const w = this.watched;
+    if (!w || from > w.moves.length) return;
+    w.moves.splice(from, Infinity, ...moves);
+    w.tick = tick;
+    if (this.ready) this.post({ type: 'arena:feed', from, moves, tick });
+  }
+
   tray(r: Rect): void {
     const a = this.trayAt;
     if (a.x === r.x && a.y === r.y && a.w === r.w && a.h === r.h) return;
@@ -109,6 +123,7 @@ export class GameFrame {
     this.frame = null;
     this.puzzle = null;
     this.names = null;
+    this.watched = null;
     this.me = -1;
     this.wantStart = false;
     this.ready = false;

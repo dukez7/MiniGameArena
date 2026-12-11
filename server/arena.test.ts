@@ -153,6 +153,39 @@ describe('arena', () => {
     expect(host.view().state).not.toBe('playing');
   });
 
+  it('sends a finisher who watches a puzzle player their move list, at once and on each change', () => {
+    const { ps, host } = room(['A1', 'B2', 'C3'], [easy('liquid'), easy('liquid'), easy('liquid')]);
+    host.send({ t: 'start' });
+    const v = host.view();
+    at(v, 30_000);
+    const sol = solution(v);
+    ps[1].send({ t: 'progress', moves: sol.slice(0, 2) });
+    ps[2].send({ t: 'watch', id: ps[1].id });
+    ps[0].send({ t: 'finish', moves: sol });
+    ps[0].send({ t: 'watch', id: ps[1].id });
+    ps[1].send({ t: 'progress', moves: sol.slice(0, 3) });
+    const feeds = ps[0].sent.filter((m): m is Extract<ServerMsg, { t: 'feed' }> => m.t === 'feed');
+    expect(feeds.map((f) => f.moves)).toEqual([sol.slice(0, 2), sol.slice(0, 3)]);
+    expect(feeds.every((f) => f.id === ps[1].id && f.from === 0)).toBe(true);
+    expect(ps[2].sent.some((m) => m.t === 'feed')).toBe(false);
+  });
+
+  it('shows whom a player watches while the round is played, and keeps only well-formed Discord pictures', () => {
+    const { ps, host, code } = room(['A1', 'B2', 'C3'], [easy('liquid'), easy('liquid'), easy('liquid')]);
+    const pic = '123456789012345678/0123456789abcdef0123456789abcdef';
+    ps[1].send({ t: 'join', playerId: ps[1].id, secret: ps[1].secret, name: ps[1].name, code, avatar: pic });
+    ps[2].send({ t: 'join', playerId: ps[2].id, secret: ps[2].secret, name: ps[2].name, code, avatar: '../x' });
+    const pv = (i: number) => host.view().players.find((p) => p.id === ps[i].id)!;
+    expect([pv(1).avatar, pv(2).avatar]).toEqual([pic, null]);
+    host.send({ t: 'start' });
+    const v = host.view();
+    at(v, 30_000);
+    ps[0].send({ t: 'finish', moves: solution(v) });
+    ps[0].send({ t: 'watch', id: ps[1].id });
+    expect(pv(0).watch).toBe(ps[1].id);
+    expect(pv(2).watch).toBeNull();
+  });
+
   it('lets the host pick how many players reach the final', () => {
     const { ps, host } = room(['A1', 'B2', 'C3', 'D4', 'E5', 'F6'], [easy('liquid'), easy('liquid')]);
     ps[1].send({ t: 'setFinalists', n: 2 }); // not the host: ignored
@@ -275,8 +308,8 @@ describe('arena', () => {
     const stackRound = (limitSec = 90): RoundSpec => ({ game: 'stack', diff: 'hard', limitSec, goal: 40 });
     /** Autopilot inputs for this round's seed until `untilMs`, then nothing (the stack tops out on its own). */
     const playUntil = (v: RoomView, untilMs: number) => stack.autoplay(stack.createRun('hard', v.seed!, v.total), Math.floor(untilMs / TICK_MS));
-    const drive = (h: { view(): RoomView }, v: RoomView, players: [ReturnType<typeof room>['ps'][number], Move[]][], toMs: number) => {
-      for (let ms = 500; ms <= toMs; ms += 500) {
+    const drive = (h: { view(): RoomView }, v: RoomView, players: [ReturnType<typeof room>['ps'][number], Move[]][], toMs: number, fromMs = 500) => {
+      for (let ms = fromMs; ms <= toMs; ms += 500) {
         at(v, ms);
         if (h.view().state !== 'playing') return;
         for (const [p, log] of players) p.send({ t: 'progress', moves: log.filter(([t]) => t * TICK_MS <= ms) });
@@ -315,6 +348,30 @@ describe('arena', () => {
       const f = h.view();
       expect(f.state).toBe('final');
       expect(f.standings).toEqual([ps[0].id, ps[1].id, ps[2].id]);
+    });
+
+    it('relays a player\'s inputs to someone who topped out and watches them, but not to a racer', () => {
+      vi.mocked(randomInt).mockReturnValue(3 as never);
+      const { ps, host: h } = room(['A1', 'B2', 'C3'], [stackRound(300), stackRound(300)]);
+      h.send({ t: 'start' });
+      const v = h.view();
+      const full = playUntil(v, 300_000);
+      const spam: Move[] = Array.from({ length: 60 }, (_, t) => [t, stack.HARD]);
+      const feeds = (p: (typeof ps)[number]) => p.sent.filter((m): m is Extract<ServerMsg, { t: 'feed' }> => m.t === 'feed');
+      drive(h, v, [[ps[0], full], [ps[2], spam]], 1_000);
+      ps[1].send({ t: 'watch', id: ps[0].id });
+      ps[2].send({ t: 'watch', id: ps[0].id });
+      drive(h, v, [[ps[0], full]], 4_000, 1_500);
+      expect(h.view().players.find((p) => p.id === ps[2].id)!.deadMs).not.toBeNull();
+      ps[2].send({ t: 'watch', id: ps[0].id });
+      drive(h, v, [[ps[0], full]], 10_000, 4_500);
+      expect(feeds(ps[1])).toEqual([]);
+      const got = feeds(ps[2]);
+      expect(got.length).toBeGreaterThan(10);
+      const moves = got.reduce<Move[]>((all, f) => [...all.slice(0, f.from), ...f.moves], []);
+      expect(moves.length).toBeGreaterThan(0);
+      expect(moves).toEqual(full.slice(0, moves.length));
+      expect(got.at(-1)!.tick).toBeGreaterThan(got[0].tick);
     });
   });
 

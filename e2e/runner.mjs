@@ -1,7 +1,7 @@
 // Neon Runner: before the final, a race to one unbroken run (restarts allowed); the final is one life and ends
 // as soon as one runner is left.
 import assert from 'node:assert/strict';
-import { gameFrame, log, playRunner, podium, sleep, withTournament } from './arena.mjs';
+import { gameFrame, log, playRunner, podium, sleep, spectating, withTournament } from './arena.mjs';
 
 const rounds = [{ game: 'runner', limit: 30 }, { game: 'runner', limit: 120 }];
 await withTournament(process.env.E2E_PORT ?? '3460', async ({ host, bob, cat }) => {
@@ -24,6 +24,9 @@ await withTournament(process.env.E2E_PORT ?? '3460', async ({ host, bob, cat }) 
   const [fh2, fb2] = [await gameFrame(host), await gameFrame(bob)];
   const t0 = Date.now();
   await Promise.all([playRunner(fh2), playRunner(fb2, 8000)]);
+  // Cat is out and watches the final run.
+  const fc2 = await spectating(cat);
+  await fc2.waitForFunction(() => window.__runner?.session?.tick > 60, null, { timeout: 20000 });
   await host.waitForFunction(() => document.querySelector('#stageMsg')?.textContent.includes('Vô địch'), null, { timeout: 40000 });
   const tookMs = Date.now() - t0;
   log('final decided after', Math.round(tookMs / 1000), 's');

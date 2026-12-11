@@ -1,6 +1,6 @@
 import Fastify from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
-import { exchangeCode, fetchNick, registerDiscord } from './discord.ts';
+import { cleanAvatar, exchangeCode, fetchAvatar, fetchNick, registerDiscord } from './discord.ts';
 
 const env = { id: 'cid', secret: 'shh' };
 const answer = (ok: boolean, body: object) => vi.fn(async () => ({ ok, json: async () => body }) as Response);
@@ -96,4 +96,28 @@ it('gives up on a Discord call that hangs', async () => {
   const hang = vi.fn((_u: string, init: RequestInit) => new Promise<Response>((_, reject) => init.signal?.addEventListener('abort', () => reject(new Error('aborted')))));
   const p = exchangeCode('abc', env, hang as unknown as typeof fetch, 50);
   expect(await p).toBeNull();
+});
+
+describe('avatars', () => {
+  const key = '123456789012345678/0123456789abcdef0123456789abcdef';
+
+  it('accepts only a user id and an avatar hash', () => {
+    expect(cleanAvatar(key)).toBe(key);
+    expect(cleanAvatar('123456789012345678/a_0123456789abcdef0123456789abcdef')).not.toBeNull();
+    for (const bad of [undefined, 5, '', '12/0123456789abcdef0123456789abcdef', `${key}/x`, '../../etc/passwd']) expect(cleanAvatar(bad)).toBeNull();
+  });
+
+  it('fetches a picture from the Discord CDN once and serves it from memory after', async () => {
+    const f = vi.fn(async () => ({ ok: true, arrayBuffer: async () => new Uint8Array([137, 80, 78, 71]).buffer }) as Response);
+    expect(await fetchAvatar(key, f)).toEqual(Buffer.from([137, 80, 78, 71]));
+    expect(await fetchAvatar(key, f)).toEqual(Buffer.from([137, 80, 78, 71]));
+    expect(f).toHaveBeenCalledTimes(1);
+    expect((f.mock.calls[0] as unknown[])[0]).toBe(`https://cdn.discordapp.com/avatars/${key}.png?size=64`);
+  });
+
+  it('answers 404 for a malformed key without calling Discord', async () => {
+    const app = Fastify();
+    registerDiscord(app, env);
+    expect((await app.inject({ url: '/api/avatar/12/abc.png' })).statusCode).toBe(404);
+  });
 });

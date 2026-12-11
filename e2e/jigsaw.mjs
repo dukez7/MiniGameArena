@@ -1,7 +1,7 @@
 // Xếp hình: the host uploads a photo, the round shows it, the first finisher cuts the clock to 10 s, and the idle
 // player is eliminated; the final (no photo: the sample picture) decides the podium.
 import assert from 'node:assert/strict';
-import { gameFrame, log, podium, solveJigsaw, withTournament } from './arena.mjs';
+import { gameFrame, log, podium, shots, solveJigsaw, spectating, withTournament } from './arena.mjs';
 
 const rounds = [
   { game: 'jigsaw', limit: 120, photo: 'public/thumbs/whack.jpg' },
@@ -29,7 +29,12 @@ await withTournament(process.env.E2E_PORT ?? '3463', async ({ host, bob, cat }) 
   await cat.waitForFunction(() => document.querySelector('#banner')?.textContent.includes('Bạn đã bị loại'), null, { timeout: 30000 });
 
   const [fh2, fb2] = [await gameFrame(host), await gameFrame(bob)];
-  log('final moves', await Promise.all([solveJigsaw(fh2), solveJigsaw(fb2, 2000)]).catch(() => 'frame closed'));
+  const solving = Promise.all([solveJigsaw(fh2), solveJigsaw(fb2, 2000)]).catch(() => 'frame closed');
+  // Cat is out and watches the final: the pieces the leader glues come together on Cat's screen.
+  const watched = await spectating(cat);
+  await watched.waitForFunction(() => window.__jigsaw?.moves.length > 0, null, { timeout: 8000 });
+  await shots(cat, 'watch-jigsaw');
+  log('final moves', await solving);
   await host.waitForFunction(() => document.querySelector('#stageMsg')?.textContent.includes('Vô địch'), null, { timeout: 30000 });
   assert.deepEqual(await podium(host), ['Host', 'Bob']); // top 2 on the podium
 }, rounds);

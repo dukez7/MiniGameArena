@@ -1,7 +1,7 @@
 // Room hub and tournament state machine. Adapted from Cyber Liquid Tubes' rooms.ts.
 import { randomInt, randomUUID } from 'node:crypto';
 import type { WebSocket } from 'ws';
-import { GAMES, hostGoal, isDiffKey, isGameId, isMove, type FightDef, type Move, type Puzzle, type SurvivalDef } from '../games/registry.ts';
+import { GAMES, hostGoal, isDiffKey, isGameId, isMove, watchable, type FightDef, type Move, type Puzzle, type SurvivalDef } from '../games/registry.ts';
 import { TICK_MS } from '../games/runner/core/sim.ts';
 import { autopilot as fightAutopilot, IDLE, TICK_MS as FIGHT_TICK_MS, type Input } from '../games/sumo/core/sim.ts';
 import { MAX_MOVES } from '../games/shared/embed.ts';
@@ -9,6 +9,7 @@ import { LIMITS, type PlayerView, type RoomState, type RoomView, type RoundSpec,
 import type { Key } from '../games/shared/i18n.ts';
 import { eliminate, finalTarget, overallStandings, quota, rankRound, rankSurvival } from './rules.ts';
 import { fightStopMs, puzzlePace, solvePuzzle, timedBot, type TimedBot } from './bots.ts';
+import { cleanAvatar } from './discord.ts';
 
 const MIN_MS_PER_MOVE = 120;
 /**
@@ -31,6 +32,7 @@ interface Player {
   /** Known only to the player's own browser; required to take the seat back over. */
   secret: string;
   name: string;
+  avatar: string | null;
   ws: WebSocket | null;
   out: number | null;
   finishedMs: number | null;
@@ -43,12 +45,19 @@ interface Player {
   run: object | null;
   inputs: Move[];
   applied: number;
+  /** Puzzle rounds: the last move list the server accepted (relayed to spectators). */
+  moves: Move[];
   deadMs: number | null;
   score: number;
   /** Fight rounds: inputs taken in the current one-second window, which started at `inputWindow`. */
   inputWindow: number;
   inputCount: number;
   /** Played by the server (no socket); `timed` is its input source in timed rounds, `stopMs` when it lets go in fights. */
+  /** Spectating (watchable games): the player whose inputs this one is sent, and how many were sent. */
+  watch: string | null;
+  watchSent: number;
+  /** Puzzle rounds: the target's move list last sent to this spectator. */
+  watchRef: Move[] | null;
   bot: boolean;
   timed: TimedBot | null;
   stopMs: number;
@@ -90,12 +99,13 @@ interface Conn {
   code: string | null;
 }
 
-const noRun = (): Pick<Player, 'run' | 'inputs' | 'applied' | 'deadMs' | 'score'> => ({ run: null, inputs: [], applied: 0, deadMs: null, score: 0 });
+const noRun = (): Pick<Player, 'run' | 'inputs' | 'applied' | 'deadMs' | 'score' | 'moves'> => ({ run: null, inputs: [], applied: 0, deadMs: null, score: 0, moves: [] });
 
-const newPlayer = (id: string, secret: string, name: string, ws: WebSocket | null, bot = false): Player => ({
+const newPlayer = (id: string, secret: string, name: string, ws: WebSocket | null, bot = false, avatar: string | null = null): Player => ({
   id,
   secret,
   name,
+  avatar,
   ws,
   out: null,
   finishedMs: null,
@@ -105,6 +115,9 @@ const newPlayer = (id: string, secret: string, name: string, ws: WebSocket | nul
   lastRank: 0,
   inputWindow: 0,
   inputCount: 0,
+  watch: null,
+  watchSent: 0,
+  watchRef: null,
   bot,
   timed: null,
   stopMs: Infinity,
@@ -187,6 +200,8 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
         id: p.id,
         name: p.name,
         connected: !!p.ws || p.bot,
+        avatar: p.avatar,
+        watch: room.state === 'playing' && p.ws ? p.watch : null,
         bot: p.bot,
         out: p.out,
         finishedMs: p.finishedMs,
@@ -263,6 +278,7 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
     room.endAt = room.startAt + spec.limitSec * 1000;
     room.nextAt = null;
     room.eliminated = [];
+    for (const p of room.players.values()) p.watch = null;
     for (const p of alive(room)) {
       Object.assign(p, { finishedMs: null, done: 0, doneAt: 0, timedOut: false, ...noRun() });
       if (game.kind === 'survival') p.run = game.createSession(spec.diff, room.seed, room.goal, spec.limitSec);
@@ -321,6 +337,22 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
 
   const runningCount =(room: Room) => alive(room).filter((p) => p.deadMs === null).length;
 
+  /** Sends each spectator the inputs of the player they watch that they have not had yet, and the judged tick. */
+  const feedWatchers = (room: Room) => {
+    for (const p of room.players.values()) {
+      const target = p.watch ? room.players.get(p.watch) : undefined;
+      if (!p.ws || !target) continue;
+      if (target.run) {
+        const tick = timedGame(room).status(target.run).tick;
+        send(p.ws, { t: 'feed', id: target.id, from: p.watchSent, moves: target.inputs.slice(p.watchSent), tick });
+        p.watchSent = target.inputs.length;
+      } else if (p.watchRef !== target.moves) {
+        send(p.ws, { t: 'feed', id: target.id, from: 0, moves: target.moves, tick: 0 });
+        p.watchRef = target.moves;
+      }
+    }
+  };
+
   /** Periodic survival check: judge everyone GRACE_MS behind real time; end the round when it is decided. */
   const judge = (room: Room) => {
     if (room.state !== 'playing') return;
@@ -328,6 +360,7 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
     const at = Date.now() - room.startAt! - GRACE_MS;
     let changed = false;
     for (const p of alive(room)) if (stepRunner(room, p, at)) changed = true;
+    feedWatchers(room);
     hurry(room);
     if (survivalDecided(room)) closeRound(room);
     else if (changed) broadcast(room);
@@ -413,6 +446,8 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
   const puzzleProgress = (room: Room, p: Player, moves: unknown) => {
     const res = replayDone(room, moves);
     if (!res) return;
+    p.moves = moves as Move[];
+    feedWatchers(room);
     // Best progress counts: a restart doesn't lose what was already reached.
     if (res.done > p.done) {
       p.done = res.done;
@@ -428,6 +463,8 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
     const timeMs = Date.now() - room.startAt!;
     if (timeMs < res.count * MIN_MS_PER_MOVE) return 'err.badTime';
     p.finishedMs = timeMs;
+    p.moves = moves as Move[];
+    feedWatchers(room);
     p.done = room.puzzle!.total;
     p.doneAt = timeMs;
     hurry(room);
@@ -544,6 +581,7 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
 
     create(conn, msg) {
       const name = cleanName(msg.name);
+      const avatar = cleanAvatar(msg.avatar);
       const instance = typeof msg.instance === 'string' && msg.instance.length <= 64 ? msg.instance : '';
       if (!name || !validIds(msg)) return send(conn.ws, { t: 'error', key: 'err.badName' });
       const shared = instance && instances.get(instance);
@@ -572,7 +610,7 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
         roster: [],
         fightInputs: [],
       };
-      room.players.set(msg.playerId, newPlayer(msg.playerId, msg.secret, name, conn.ws));
+      room.players.set(msg.playerId, newPlayer(msg.playerId, msg.secret, name, conn.ws, false, avatar));
       rooms.set(room.code, room);
       if (instance) {
         room.instance = instance;
@@ -585,6 +623,7 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
 
     join(conn, msg) {
       const name = cleanName(msg.name);
+      const avatar = cleanAvatar(msg.avatar);
       const code = typeof msg.code === 'string' ? msg.code.trim() : '';
       const room = rooms.get(code);
       if (!name || !validIds(msg)) return send(conn.ws, { t: 'error', key: 'err.badName' });
@@ -598,10 +637,11 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
         if (existing.ws && existing.ws !== conn.ws) existing.ws.close(4000, 'replaced');
         existing.ws = conn.ws;
         existing.name = name;
+        existing.avatar = avatar;
       } else {
         if (room.state !== 'lobby') return send(conn.ws, { t: 'error', key: 'err.inProgress' });
         if (room.players.size >= LIMITS.maxPlayers) return send(conn.ws, { t: 'error', key: 'err.roomFull', params: { n: LIMITS.maxPlayers } });
-        room.players.set(msg.playerId, newPlayer(msg.playerId, msg.secret, name, conn.ws));
+        room.players.set(msg.playerId, newPlayer(msg.playerId, msg.secret, name, conn.ws, false, avatar));
       }
       if (conn.code && conn.code !== code) leave(conn);
       conn.playerId = msg.playerId;
@@ -670,6 +710,19 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
       if (!r) return;
       if (r.p.run) return takeInputs(r.room, r.p, msg.moves);
       puzzleProgress(r.room, r.p, msg.moves);
+    },
+
+    watch(conn, msg) {
+      const room = roomOf(conn);
+      const p = room && conn.playerId ? room.players.get(conn.playerId) : undefined;
+      if (!room || !p || room.state !== 'playing' || racing(room, p)) return;
+      const target = typeof msg.id === 'string' ? room.players.get(msg.id) : undefined;
+      if (!watchable(room.rounds[room.round].game) || !target || target.out !== null || target === p) return;
+      p.watch = target.id;
+      p.watchSent = 0;
+      p.watchRef = null;
+      feedWatchers(room);
+      broadcast(room);
     },
 
     finish(conn, msg) {

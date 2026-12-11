@@ -14,7 +14,9 @@ export type HostMsg =
   | { type: 'arena:roster'; names: string[]; me: number }
   | { type: 'arena:state'; s: Snap }
   /** Fight rounds: the round's winner (blob index), sent when it closes. */
-  | { type: 'arena:winner'; i: number };
+  | { type: 'arena:winner'; i: number }
+  /** Spectating: the watched player's inputs from index `from`, and the tick the server has judged up to. */
+  | { type: 'arena:feed'; from: number; moves: Move[]; tick: number };
 /** Where, in the game page, the arena wants Jigsaw's tray (CSS px); w = 0: the game lays itself out. */
 export type Rect = { x: number; y: number; w: number; h: number };
 export type GameMsg = { type: 'arena:ready' } | { type: 'arena:progress'; moves: Move[] } | { type: 'arena:finish'; moves: Move[] } | { type: 'arena:input'; dir: number; dash: 0 | 1 };
@@ -38,6 +40,7 @@ export function parseHostMsg(data: unknown): HostMsg | null {
     const ok = typeof tick === 'number' && typeof r === 'number' && nums(b, 4, MAX_BLOBS) && nums(k, 6, MAX_BOMBS);
     return ok ? { type: 'arena:state', s: { tick, r, b, k } } : null;
   }
+  if (data.type === 'arena:feed') return isSeed(data.from) && isSeed(data.tick) && isMoves(data.moves) ? { type: 'arena:feed', from: data.from, moves: data.moves, tick: data.tick } : null;
   if (data.type === 'arena:winner') return Number.isInteger(data.i) && (data.i as number) >= 0 && (data.i as number) < MAX_BLOBS ? { type: 'arena:winner', i: data.i as number } : null;
   if (data.type === 'arena:roster') {
     const { names, me } = data;
@@ -68,9 +71,14 @@ export function parseGameMsg(data: unknown): GameMsg | null {
   return null;
 }
 
-/** Posts to the arena page; a no-op when the game is not framed. */
+/** Spectating: the page replays another player's round (the arena loads it with `?watch`) and takes no input. */
+export const watchMode = () => new URLSearchParams(location.search).has('watch');
+/** Ticks a watched timed game stays behind the clock, so the relayed inputs are in before their tick (the server judges 1.5 s back). */
+export const WATCH_LAG_TICKS = 110;
+
+/** Posts to the arena page; a no-op when the game is not framed, and only `ready` while spectating. */
 export function sendToHost(msg: GameMsg): void {
-  if (window.parent === window) return;
+  if (window.parent === window || (msg.type !== 'arena:ready' && watchMode())) return;
   window.parent.postMessage(msg, location.origin);
 }
 

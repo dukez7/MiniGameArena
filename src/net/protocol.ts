@@ -19,6 +19,10 @@ export interface PlayerView {
   id: string;
   name: string;
   connected: boolean;
+  /** Discord picture as `userId/avatarHash`; null: the letter avatar. */
+  avatar: string | null;
+  /** While a round is played: the player this one spectates. */
+  watch: string | null;
   /** Played by the server; the host can add and remove bots in the lobby. */
   bot: boolean;
   /** Round index the player was eliminated in; null while still in. */
@@ -65,8 +69,9 @@ export interface RoomView {
 export type ClientMsg =
   | { t: 'ping'; c: number }
   /** `instance`: Discord Activity launch id; a create for a launch that already has a room joins it. */
-  | { t: 'create'; playerId: string; secret: string; name: string; instance?: string }
-  | { t: 'join'; playerId: string; secret: string; name: string; code: string }
+  /** `avatar`: Discord `userId/avatarHash`, served through `/api/avatar/…`. */
+  | { t: 'create'; playerId: string; secret: string; name: string; instance?: string; avatar?: string }
+  | { t: 'join'; playerId: string; secret: string; name: string; code: string; avatar?: string }
   | { t: 'leave' }
   | { t: 'setRounds'; rounds: RoundSpec[] }
   | { t: 'setFinalists'; n: number | null }
@@ -77,6 +82,8 @@ export type ClientMsg =
   | { t: 'finish'; moves: Move[] }
   /** Fight rounds: dir -1 (idle) or 0..15, dash 0/1. */
   | { t: 'input'; dir: number; dash: 0 | 1 }
+  /** Out of the round: watch this player (watchable games). */
+  | { t: 'watch'; id: string }
   | { t: 'reset' };
 
 export type ServerMsg =
@@ -85,6 +92,8 @@ export type ServerMsg =
   | { t: 'left' }
   /** Fight rounds: the live match, 15 times a second. */
   | { t: 'state'; s: Snap }
+  /** Spectating: the watched player's inputs from index `from`, and the tick the server has judged up to. */
+  | { t: 'feed'; id: string; from: number; moves: Move[]; tick: number }
   /** The host left: the room is gone and everyone goes back home. */
   | { t: 'closed'; key: Key; params?: Params }
   | { t: 'error'; key: Key; params?: Params };

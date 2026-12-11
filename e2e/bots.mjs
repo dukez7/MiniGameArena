@@ -37,7 +37,7 @@ async function bot(name, i) {
   await page.waitForSelector('#lobby:not([hidden])', { timeout: 60000 });
   log(name, 'joined room', code);
   for (;;) {
-    const h = await page.waitForSelector('iframe.game-frame', { timeout: 0 });
+    const h = await page.waitForSelector('iframe.game-frame:not([src*="watch"])', { timeout: 0 });
     const src = await h.getAttribute('src');
     const frame = await h.contentFrame();
     // Think for 15-50% of the round's clock so bots finish inside short limits too.

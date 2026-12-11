@@ -3,7 +3,7 @@
 import { Application, Container, Graphics } from 'pixi.js';
 import gsap from 'gsap';
 import type { DiffKey } from '../liquid/core/types.ts';
-import { onHostMessage, sendToHost } from '../shared/embed.ts';
+import { onHostMessage, sendToHost, WATCH_LAG_TICKS, watchMode } from '../shared/embed.ts';
 import { followLang } from '../shared/i18n.ts';
 import { advanceSession, BOMB, createSession, gridCols, holeCount, popsAt, sessionOver, tap, TICK_MS, type Session, type TapResult } from './core/sim.ts';
 import { sfx } from './audio/sfx.ts';
@@ -63,6 +63,10 @@ let locked = false;
 let finished = false;
 let sent = 0;
 let lastSendAt = 0;
+const watching = watchMode();
+/** Spectating: taps of the watched player received so far, and the tick the server has judged them up to. */
+let fed = 0;
+let feedTick = 0;
 /** Debug only: the autopilot plays until this tick, smashing rats this many ticks after they pop. */
 let autoUntil = -1;
 let autoReact = 15;
@@ -91,8 +95,10 @@ function load(diff: DiffKey, seed: number, goal: number): void {
   // A reload mid-round gets this round's taps back, so the page and the server's log agree again.
   logKey = `${diff}:${seed}:${goal}`;
   const saved = JSON.parse(sessionStorage.getItem('whack.log') ?? 'null') as { key: string; inputs: [number, number][] } | null;
-  pending = saved?.key === logKey ? saved.inputs : [];
+  pending = !watching && saved?.key === logKey ? saved.inputs : [];
   sent = 0;
+  fed = 0;
+  feedTick = 0;
   started = false;
   locked = false;
   finished = false;
@@ -117,12 +123,13 @@ function start(elapsed = 0): void {
   startedAt = performance.now() - elapsed;
   ui.gate.hidden = true;
   ui.board.classList.add('armed');
-  catchUp(nowTick());
+  catchUp(watching ? 0 : nowTick());
   sent = 0;
   flush(true);
 }
 
 function stop(): void {
+  if (watching) return;
   locked = true;
   ui.board.classList.remove('armed');
   flush(true);
@@ -172,7 +179,7 @@ function strike(hole: number, quiet = false): TapResult | null {
   const res = tap(ses, hole);
   if (!quiet) {
     board.onResult(res, hole);
-    sessionStorage.setItem('whack.log', JSON.stringify({ key: logKey, inputs }));
+    if (!watching) sessionStorage.setItem('whack.log', JSON.stringify({ key: logKey, inputs }));
     flush(true);
   }
   showScore();
@@ -190,7 +197,14 @@ function smash(hole: number): TapResult | null {
 /** Steps the sim to `target`, replaying restored taps and the debug autopilot on the way. */
 function catchUp(target: number): void {
   while (ses && ses.tick < target) {
-    while (pending.length && pending[0][0] <= ses.tick) strike(pending.shift()![1], true);
+    while (pending.length && pending[0][0] <= ses.tick) {
+      const hole = pending.shift()![1];
+      if (watching) {
+        const pt = board.tapPoint(hole);
+        swing(pt.x, pt.y);
+      }
+      strike(hole, !watching);
+    }
     if (ses.tick < autoUntil && !sessionOver(ses)) autopilot();
     // Past the goal the sim no longer steps itself; the clock still runs for the taps that follow.
     if (sessionOver(ses)) ses.tick++;
@@ -230,7 +244,7 @@ function flush(force = false): void {
 }
 
 app.canvas.addEventListener('pointerdown', (e) => {
-  if (!ses || !started || locked) return;
+  if (!ses || !started || locked || watching) return;
   const r = app.canvas.getBoundingClientRect();
   const x = e.clientX - r.left;
   const y = e.clientY - r.top;
@@ -239,7 +253,7 @@ app.canvas.addEventListener('pointerdown', (e) => {
   if (hole >= 0) smash(hole);
 });
 app.canvas.addEventListener('pointermove', (e) => {
-  if (!hover || !started || locked) return;
+  if (!hover || !started || locked || watching) return;
   const r = app.canvas.getBoundingClientRect();
   if (!gsap.isTweening(weapon)) aim(e.clientX - r.left, e.clientY - r.top, RAISED);
   weapon.visible = true;
@@ -265,8 +279,8 @@ app.ticker.add((t) => {
   if (!ses) return;
   let frac = 0;
   if (started && !locked) {
-    const t = (performance.now() - startedAt) / TICK_MS;
-    catchUp(Math.floor(t));
+    const t = (performance.now() - startedAt) / TICK_MS - (watching ? WATCH_LAG_TICKS : 0);
+    catchUp(Math.floor(watching ? Math.min(t, feedTick) : t));
     frac = Math.min(1, Math.max(0, t - ses.tick));
     ui.timer.textContent = formatTime(ses.tick * TICK_MS);
     flush();
@@ -278,8 +292,14 @@ followLang();
 onHostMessage((m) => {
   if (m.type === 'arena:load') load(m.diff, m.seed, m.goal);
   else if (m.type === 'arena:start') start(m.elapsed);
-  else stop();
+  else if (m.type === 'arena:feed') {
+    if (!watching || m.from > fed) return;
+    pending.push(...m.moves.slice(fed - m.from));
+    fed = m.from + m.moves.length;
+    feedTick = m.tick;
+  } else stop();
 });
+if (watching) document.querySelector('footer.dock')?.setAttribute('hidden', '');
 // The listener is registered above, so the arena may now send the seed.
 sendToHost({ type: 'arena:ready' });
 
