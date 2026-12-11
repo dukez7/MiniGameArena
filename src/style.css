@@ -430,11 +430,11 @@ ol { margin: 0; padding: 0; list-style: none; }
   margin: auto;
   display: grid;
   grid-template-columns: minmax(280px, 0.8fr) minmax(0, 1.5fr);
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
   column-gap: clamp(28px, 4vw, 72px);
   row-gap: 20px;
 }
-.fs-hero { grid-row: 1 / 3; align-self: center; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.fs-hero { align-self: center; justify-self: center; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
 .fs-hero .kicker { display: flex; align-items: center; gap: 10px; color: var(--gold); font-weight: 600; font-size: 15px; }
 .fs-hero .trophy { width: 30px; height: 30px; filter: drop-shadow(0 0 10px var(--gold-r)); }
 .crowned { position: relative; width: 132px; height: 132px; margin: 40px 0 4px; }
@@ -446,8 +446,9 @@ ol { margin: 0; padding: 0; list-style: none; }
 .champ-res b { margin-right: 4px; color: var(--gold); font-size: 22px; font-variant-numeric: tabular-nums; }
 .mine { display: inline-flex; align-items: center; gap: 10px; margin-top: 6px; padding: 6px 14px 6px 6px; border: 1px solid rgba(255, 79, 216, 0.45); border-radius: 999px; background: rgba(255, 79, 216, 0.1); font-size: 15px; }
 .mine b { display: grid; place-items: center; min-width: 34px; height: 34px; padding: 0 8px; border-radius: 999px; background: var(--magenta); color: #1a0716; font-weight: 800; }
-/* Beside a taller champion the board keeps its own height: board and buttons meet in the middle. */
-.fs-board { align-self: end; max-height: 100%; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); background: rgba(7, 5, 23, 0.55); }
+/* Board and buttons are one column, centred on the same line as the champion. */
+.fs-side { grid-column: -2; align-self: center; max-height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 20px; }
+.fs-board { min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); background: rgba(7, 5, 23, 0.55); }
 .fs-head, .fs-rows > li:not(.cut) { display: grid; grid-template-columns: 40px 40px minmax(0, 1fr) var(--track) 130px; align-items: center; column-gap: 12px; padding: 0 18px; }
 .fs-head { flex: none; height: 54px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; }
 .fs-head .fs-rounds { display: flex; justify-content: space-between; }
@@ -492,7 +493,7 @@ ol { margin: 0; padding: 0; list-style: none; }
 .p1 .track b { background: linear-gradient(90deg, var(--cyan), var(--gold)); opacity: 0.9; }
 @keyframes rail-in { from { transform: scaleX(0); } }
 @media (prefers-reduced-motion: reduce) { .track b, .champ-crown { animation: none; } }
-.fs-actions { grid-column: 2; align-self: start; display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 12px; }
+.fs-actions { flex: none; display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 12px; }
 .fs-actions .btn { min-width: 180px; margin: 0; }
 .fs-actions .btn .ic { width: 18px; height: 18px; margin-right: 8px; vertical-align: -0.25em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .fs-actions .hint { margin: 0 auto 0 0; }
@@ -501,22 +502,22 @@ ol { margin: 0; padding: 0; list-style: none; }
 .stage > .lang-btn { right: 58px; }
 /* Narrow or portrait: the champion becomes a band above the board. */
 @media (max-width: 1100px), (max-aspect-ratio: 1/1) {
-  .fs { width: min(760px, 100%); grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; row-gap: 18px; }
-  .fs-hero { grid-row: auto; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 22px; row-gap: 4px; align-items: center; }
+  .fs { width: min(760px, 100%); grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); row-gap: 18px; }
+  .fs-hero { grid-row: auto; justify-self: stretch; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 22px; row-gap: 4px; align-items: center; }
   .fs-hero > :not(.crowned) { grid-column: 2; }
   .crowned { grid-row: 1 / 4; grid-column: 1; width: 96px; height: 96px; margin: 18px 0 0; }
   .crowned .avatar { font-size: 44px; }
   .champ-crown { width: 48px; top: -26px; }
   .fs-hero .champ { font-size: clamp(32px, 6vw, 52px); }
   .fs-hero .mine { grid-column: 1 / -1; justify-self: start; margin-top: 10px; }
-  .fs-board { align-self: start; }
-  .fs-actions { grid-column: 1; }
+  .fs-side { align-self: start; gap: 18px; }
 }
 /* Phones: the result moves under the name so the path keeps its room; the buttons stick to the bottom. */
 @media (max-width: 560px) {
   .arena.final .stage-msg { padding: 60px 12px 0; }
   .fs { --track: min(calc(var(--n) * 30px), 140px); row-gap: 14px; }
-  .fs-hero { column-gap: 16px; }
+  .fs-hero { justify-self: center; column-gap: 16px; }
+  .fs-hero .mine { justify-self: center; }
   .crowned { width: 72px; height: 72px; margin-top: 14px; }
   .crowned .avatar { font-size: 32px; box-shadow: 0 0 0 3px var(--void), 0 0 0 5px var(--gold), 0 0 36px var(--gold-r); }
   .champ-crown { width: 38px; top: -21px; }
@@ -540,8 +541,9 @@ ol { margin: 0; padding: 0; list-style: none; }
 /* Short landscape (phones on their side, small laptop windows): side by side again, compact. */
 @media (max-height: 560px) and (min-aspect-ratio: 1/1) {
   .arena.final .stage-msg { padding: 52px 14px 12px; }
-  .fs { width: 100%; height: 100%; grid-template-columns: 200px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; column-gap: 20px; row-gap: 8px; }
-  .fs-hero { grid-row: 1 / 3; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+  .fs { width: 100%; height: 100%; grid-template-columns: 200px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); column-gap: 20px; }
+  .fs-hero { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+  .fs-side { gap: 8px; }
   .crowned { width: 64px; height: 64px; margin: 18px 0 0; }
   .crowned .avatar { font-size: 28px; box-shadow: 0 0 0 3px var(--void), 0 0 0 5px var(--gold), 0 0 30px var(--gold-r); }
   .champ-crown { width: 34px; top: -19px; }
@@ -558,7 +560,6 @@ ol { margin: 0; padding: 0; list-style: none; }
   .fs-rows .avatar { width: 30px; height: 30px; font-size: 14px; }
   .fs-rows .nm { font-size: 14px; }
   .fs-rows .pl { font-size: 16px; }
-  .fs-actions { grid-column: 2; }
   .fs-actions .btn { min-width: 140px; height: 38px; padding: 0 16px; font-size: 14px; }
 }
 

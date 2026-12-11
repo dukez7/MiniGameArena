@@ -661,6 +661,7 @@ function finalCard(r: RoomView): string {
       <p class="champ-res"><b>${cl!.main}</b> ${cl!.sub}</p>
       ${myPlace ? `<span class="mine"><b>${myPlace}/${ps.length}</b>${t('final.yourPlace')}</span>` : ''}
     </header>` : ''}
+    <div class="fs-side">
     <div class="fs-board">
       <div class="fs-head${played > 5 ? ' many' : ''}"><span></span><span></span><span>${t('final.player')}</span><span class="fs-rounds">${heads}</span><span class="res">${t('final.result')}</span></div>
       <ol class="fs-rows">${rows}</ol>
@@ -669,6 +670,7 @@ function finalCard(r: RoomView): string {
       ${isHost(r) ? '' : `<p class="hint">${t('final.wait')}</p>`}
       <button class="btn" id="btnLeaveFinal" type="button"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg>${t('leave')}</button>
       ${isHost(r) ? `<button class="btn primary" id="btnReset" type="button">${t('final.new')}</button>` : ''}
+    </div>
     </div>
   </section>`;
 }
