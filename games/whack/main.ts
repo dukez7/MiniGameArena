@@ -83,6 +83,8 @@ const autoSkip = new Set<number>();
 const READY = 2.23;
 /** On impact the handle points right and a little up, the head's end on the cursor. */
 const STRIKE = 1.15;
+/** The whole weapon sits this far left of the cursor, in cells. */
+const NUDGE = 0.15;
 /** The point of the weapon's art that lands on the cursor. */
 let hit = { x: 0, y: -8 };
 
@@ -150,7 +152,7 @@ function stop(): void {
 function handFor(x: number, y: number): [number, number] {
   const k = weapon.scale.y, dx = hit.x - weapon.pivot.x, dy = hit.y - weapon.pivot.y;
   const c = Math.cos(STRIKE), n = Math.sin(STRIKE);
-  return [x - k * (dx * c - dy * n), y - k * (dx * n + dy * c)];
+  return [x - board.cellSize * NUDGE - k * (dx * c - dy * n), y - k * (dx * n + dy * c)];
 }
 
 function hold(x: number, y: number): void {

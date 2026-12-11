@@ -267,6 +267,15 @@ function toFrame(i: number): Group {
   return g;
 }
 
+/** Smaller groups above bigger ones, so a dropped picture never hides a loose piece under it. */
+function restack(): void {
+  const size = new Map<Element, number>(groups.map((g) => [g.el, g.pieces.length]));
+  const order = [...ui.frame.children].filter((el) => size.has(el));
+  order.sort((a, b) => size.get(b)! - size.get(a)!);
+  for (const el of order) ui.frame.append(el);
+  if (cursor) ui.frame.append(cursor);
+}
+
 function backToTray(g: Group): void {
   groupOf[g.pieces[0]] = null;
   g.el.remove();
@@ -363,6 +372,7 @@ function release(e: PointerEvent, cancel: boolean): void {
     if (!cancel) {
       const g = toFrame(i);
       afterDrop(g);
+      restack();
       shareDrop(g, i);
     }
   }
@@ -380,6 +390,7 @@ function release(e: PointerEvent, cancel: boolean): void {
   clamp(g);
   place(g);
   if (!cancel) afterDrop(g);
+  restack();
   shareDrop(g, g.pieces[0]);
 }
 window.addEventListener('pointerup', (e) => release(e, false));
@@ -434,7 +445,10 @@ function watchPointer([x, y, piece, mode]: number[]): void {
   if (mode === DRAG && !g.el.classList.contains('drag')) {
     ui.frame.append(g.el);
     g.el.classList.add('drag');
-  } else if (mode !== DRAG) g.el.classList.remove('drag');
+  } else if (mode !== DRAG) {
+    g.el.classList.remove('drag');
+    restack();
+  }
   ui.frame.append(cursor);
 }
 
@@ -446,6 +460,7 @@ function watchNext(): void {
   // A backlog (frame opened mid-round) is glued at once; only the latest join is shown live.
   while (watchQueue.length > 1) watchJoin(watchQueue.shift()!);
   if (watchJoin(watchQueue.shift()!)) sfx.snap();
+  restack();
   ui.count.textContent = `${moves.length} / ${PIECES - 1}`;
 }
 
