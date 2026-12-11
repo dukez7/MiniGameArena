@@ -180,11 +180,12 @@ function bombTap(s: Session, i: number): TapResult {
 
 /** Steps `s` to `untilTick`, applying taps `[tick, hole]` from `idx` on; returns the next input index. */
 export function advanceSession(s: Session, inputs: readonly (readonly [number, number])[], idx: number, untilTick: number): number {
-  while (!sessionOver(s) && s.tick < untilTick) {
+  for (;;) {
+    // Taps at untilTick itself apply too: the goal-reaching tap ends the session without another tick.
     while (idx < inputs.length && inputs[idx][0] <= s.tick && !sessionOver(s)) tap(s, inputs[idx++][1]);
+    if (sessionOver(s) || s.tick >= untilTick) return idx;
     s.tick++;
   }
-  return idx;
 }
 
 /** Points to reach: 60% of the rats that pop before the limit, at least 5. */

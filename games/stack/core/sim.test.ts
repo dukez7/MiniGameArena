@@ -107,6 +107,15 @@ describe('stack sim', () => {
     expect(live.lines).toBeGreaterThan(5);
   });
 
+  it('a replay up to the tick of a goal-reaching slam reaches the goal', () => {
+    const live = createRun('medium', 99, 3);
+    const log = autoplay(live, 60 * 60);
+    expect(live.doneAt).toBe(log.at(-1)![0]);
+    const replay = createRun('medium', 99, 3);
+    advance(replay, log, 0, live.doneAt);
+    expect(replay.doneAt).toBe(live.doneAt);
+  });
+
   it('the autopilot survives a minute on every difficulty', () => {
     for (const diff of ['easy', 'medium', 'hard'] as const) {
       const r = createRun(diff, 1234);

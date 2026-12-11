@@ -61,8 +61,7 @@ export class GameFrame {
     const f = document.createElement('iframe');
     f.className = 'game-frame';
     f.title = GAMES[game].label;
-    const q = [new URLSearchParams(location.search).has('debug') && 'debug', watch && 'watch'].filter(Boolean).join('&');
-    f.src = GAMES[game].path + (q ? '?' + q : '');
+    f.src = GAMES[game].path + (new URLSearchParams(location.search).has('debug') ? '?debug' : '') + (watch ? '#watch' : '');
     if (watch) this.watched = { moves: [], tick: 0 };
     this.frame = f;
     this.host.append(f);

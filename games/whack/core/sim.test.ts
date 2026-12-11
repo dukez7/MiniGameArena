@@ -220,4 +220,13 @@ describe('whack sim', () => {
       expect(replay.score).toBe(live.score);
     }
   });
+
+  it('a replay up to the tick of the goal-reaching tap reaches the goal', () => {
+    const live = createSession('easy', 999999, 5);
+    const log = autoplay(live, sec(60), 15);
+    expect(live.doneAt).toBe(log.at(-1)![0]);
+    const replay = createSession('easy', 999999, 5);
+    advanceSession(replay, log, 0, live.doneAt);
+    expect(replay.doneAt).toBe(live.doneAt);
+  });
 });

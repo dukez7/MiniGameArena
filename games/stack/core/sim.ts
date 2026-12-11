@@ -191,11 +191,12 @@ export function step(r: Run): void {
 
 /** Steps `r` up to `untilTick` applying inputs from `idx` on; returns the next input index. */
 export function advance(r: Run, inputs: readonly Input[], idx: number, untilTick: number): number {
-  while (!runOver(r) && r.tick < untilTick) {
+  for (;;) {
+    // Inputs at untilTick itself apply too: a slam there can end the run without another step.
     while (idx < inputs.length && inputs[idx][0] <= r.tick) applyInput(r, inputs[idx++][1]);
+    if (runOver(r) || r.tick >= untilTick) return idx;
     step(r);
   }
-  return idx;
 }
 
 // ---------------------------------------------------------------- autopilot (bots, e2e, debug)

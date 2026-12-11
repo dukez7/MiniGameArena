@@ -71,8 +71,9 @@ export function parseGameMsg(data: unknown): GameMsg | null {
   return null;
 }
 
-/** Spectating: the page replays another player's round (the arena loads it with `?watch`) and takes no input. */
-export const watchMode = () => new URLSearchParams(location.search).has('watch');
+/** Spectating: the page replays another player's round (the arena loads it with `#watch`) and takes no input. */
+// A hash, not a query: Discord's proxy drops the connection on `?watch`, and a hash never reaches it.
+export const watchMode = () => location.hash === '#watch';
 /** Ticks a watched timed game stays behind the clock, so the relayed inputs are in before their tick (the server judges 1.5 s back). */
 export const WATCH_LAG_TICKS = 110;
 /** A watched replay this far behind (a frame opened mid-round) skips ahead without effects or sounds. */
