@@ -611,7 +611,7 @@ function renderRanking(r: RoomView): void {
       const done = survival ? p.deadMs === null && r.state === 'result' : p.finishedMs !== null;
       return `<li data-id="${id}" class="${id === store.playerId ? 'me' : ''}${out ? ' out' : ''}${done ? ' done' : ''}${id === watchId ? ' watched' : ''}" style="--p:${pct}%">
         <span class="rk">${i < 3 && (done || (survival && r.state === 'result')) ? medal(i + 1) : i + 1}</span>
-        <span class="nm">${escapeHtml(p.name)}${id === store.playerId ? ` <small class="you">${t('you')}</small>` : ''}${p.connected ? '' : ` <small>${t('rank.offline')}</small>`}</span>
+        <span class="nm"><span class="nm-t">${escapeHtml(p.name)}</span>${id === store.playerId ? `<small class="you">${t('you')}</small>` : ''}${p.connected ? '' : `<small>${t('rank.offline')}</small>`}</span>
         <span class="st">${statusOf(r, p)}${out ? `<small class="bad">${t('rank.out')}</small>` : ''}</span>
       </li>`;
     })

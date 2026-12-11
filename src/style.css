@@ -382,7 +382,9 @@ img.avatar { object-fit: cover; background: var(--panel-2); }
 .rank-list .rk { font-weight: 800; color: var(--muted); text-align: center; line-height: 0; }
 .rank-list .rk:not(:has(svg)) { line-height: normal; }
 .rank-list .medal { width: 20px; height: 25px; }
-.rank-list .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank-list .nm { display: flex; align-items: center; min-width: 0; white-space: nowrap; }
+.rank-list .nm-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rank-list .nm small { flex: none; }
 .rank-list .st { text-align: right; font-variant-numeric: tabular-nums; font-size: 14px; display: flex; flex-direction: column; }
 .rank-list small { color: var(--muted); font-size: 12px; }
 /* Your own row: tinted, with an accent bar and a glow, so you find yourself at a glance. */
