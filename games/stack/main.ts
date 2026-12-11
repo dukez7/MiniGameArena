@@ -317,7 +317,7 @@ function render(now: number): void {
 
   if (!r.dead) {
     const visible = (cells: [number, number][]) => cells.filter(([, y]) => y >= 0);
-    drawPiece(visible(pieceCells(dropped(r))), COLORS[r.cur.k], s, ox, oy, true);
+    if (r.diff !== 'hard') drawPiece(visible(pieceCells(dropped(r))), COLORS[r.cur.k], s, ox, oy, true);
     drawPiece(visible(pieceCells(r.cur)), COLORS[r.cur.k], s, ox, oy);
   }
 
