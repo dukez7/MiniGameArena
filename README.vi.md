@@ -20,6 +20,7 @@ tiếng Anh.
 | Jigsaw | Ghép lại ảnh của chủ phòng từ 25 mảnh. Mảnh khớp nhau sẽ tự dính lại. | Một mức |
 | Neon Bumpers | Cả phòng trên một sàn đấu co dần. Húc người khác văng ra ngoài và né bom. | Dễ, Trung bình, Khó |
 | Block Drop | Xếp khối rơi, xoá hàng để đạt điểm mục tiêu trước người khác. | Dễ, Trung bình, Khó |
+| Gold Claw | Thả móc đung đưa để kéo vàng và kim cương lên. Ai đủ điểm mục tiêu trước thì thắng. | Một mức |
 
 ## Luật chơi
 
@@ -38,13 +39,20 @@ tiếng Anh.
   khi nổ. Chỉ có lướt mới thoát ra được.
 - Block Drop: ai đủ điểm mục tiêu trước thì về đích, kể cả ở chung kết. Xoá 1, 2, 3, 4 hàng cùng lúc được 1, 3, 5, 8
   điểm. Khối chạm đỉnh là hết màn, ai chạm đỉnh sớm nhất xếp cuối. Tốc độ rơi tuỳ độ khó và cố định suốt màn.
-- Người bị loại vẫn xem bảng xếp hạng trực tiếp đến hết giải.
+- Gold Claw: mọi người đào trên cùng một bãi, vật phẩm xuất hiện rồi biến mất theo thời gian. Vàng nhỏ 2 điểm, vàng to
+  6 (kéo chậm), kim cương 8, chuột ôm kim cương 10, đá 0. Rương bí ẩn ra trang sức (+15) hoặc đầu lâu (−5). TNT trừ 5
+  điểm, nổ lan sang TNT gần đó và làm dây kéo cực chậm trong 6 giây. Cắt dây để bỏ món đang kéo thì mất 1 điểm. 20 giây
+  cuối móc quay nhanh dần. Ai đủ điểm mục tiêu trước thì về đích, kể cả ở chung kết, và đồng hồ không bị rút ngắn khi
+  có người về đích.
+- Người đã bị loại hoặc đã xong màn có thể xem trực tiếp người khác chơi; bấm vào tên trong bảng xếp hạng để đổi người.
+  Hình chậm khoảng nửa giây. Ở Rat Smash và Jigsaw thấy cả chuột của người chơi, ở hai game xếp màu thấy ống hoặc bu
+  lông họ đang nhấc lên.
 
 ## Công nghệ
 
 - TypeScript cho toàn bộ dự án, Vite để build client, Vitest để kiểm thử.
 - Đồ hoạ: PixiJS (WebGL) cho Cyber Liquid Tubes và Rat Smash, Three.js cho Nut Sort, Canvas 2D API cho Neon Runner,
-  Neon Bumpers, Block Drop và các mảnh Jigsaw. GSAP làm hiệu ứng chuyển động cho Rat Smash.
+  Neon Bumpers, Block Drop, Gold Claw và các mảnh Jigsaw. GSAP làm hiệu ứng chuyển động cho Rat Smash.
 - Server: Node.js với Fastify, `@fastify/websocket` cho các phòng và `@fastify/static` để phục vụ bản build.
 - Server quản lý cả giải: chọn seed cho từng màn, giữ đồng hồ, chạy lại nước đi hoặc thao tác của từng người để kiểm
   tra, rồi xếp hạng và loại. Đề puzzle sinh ra từ seed, còn các game tính giờ là mô phỏng tất định, nên server và trình

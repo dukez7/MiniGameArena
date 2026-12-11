@@ -20,6 +20,7 @@ stay in English.
 | Jigsaw | Rebuild the host's photo from 25 pieces. Pieces that fit snap together. | One level |
 | Neon Bumpers | The whole room on one shrinking floor. Bump the others off and dodge the bombs. | Easy, Medium, Hard |
 | Block Drop | Falling blocks: clear rows to reach the target score first. | Easy, Medium, Hard |
+| Gold Claw | Drop a swinging claw and haul up gold and diamonds. First to the target score wins. | One level |
 
 ## Rules
 
@@ -40,13 +41,20 @@ stay in English.
 - Block Drop: first to the target score wins, final included. Clearing 1, 2, 3 or 4 rows at once scores 1, 3, 5 or 8
   points. Topping out ends your round, and whoever tops out first ranks last. The fall speed depends on the difficulty
   and never changes.
-- Knocked-out players keep watching the live ranking until the end.
+- Gold Claw: everyone mines the same field, and items come and go over time. Small gold is worth 2, big gold 6 (slow to
+  reel in), a diamond 8, a mouse carrying a diamond 10, a rock 0. A mystery chest holds jewels (+15) or a skull (−5).
+  TNT costs 5 points, sets off any TNT nearby and slows the winch to a crawl for 6 seconds. Cutting the line drops what
+  you are reeling in and costs 1 point. In the last 20 seconds the claw swings faster and faster. First to the target
+  score wins, final included, and the clock doesn't shorten when someone finishes.
+- Players who are out, or done with the round, can watch another player's game live; click a name in the ranking to
+  switch. The view runs about half a second behind. In Rat Smash and Jigsaw it shows the player's mouse, and in the two
+  colour puzzles the tube or bolt they picked up.
 
 ## Technology
 
 - TypeScript everywhere, Vite for the client build, Vitest for tests.
 - Rendering: PixiJS (WebGL) for Cyber Liquid Tubes and Rat Smash, Three.js for Nut Sort, the Canvas 2D API for Neon
-  Runner, Neon Bumpers, Block Drop and the Jigsaw pieces. GSAP animates Rat Smash.
+  Runner, Neon Bumpers, Block Drop, Gold Claw and the Jigsaw pieces. GSAP animates Rat Smash.
 - Server: Node.js with Fastify, `@fastify/websocket` for the rooms and `@fastify/static` for the built client.
 - The server owns the tournament. It picks each round's seed, keeps the clock, replays every player's moves or inputs
   to check them, and ranks and eliminates. Puzzles are generated from the seed and the timed games are deterministic
