@@ -1,4 +1,4 @@
-// Neon Stack: every round is one life. Round 1: a player who slams pieces to the top is out by rank (quota);
+// Block Drop: every round is one life. Round 1: a player who slams pieces to the top is out by rank (quota);
 // the final ends as soon as one player is left stacking.
 import assert from 'node:assert/strict';
 import { gameFrame, log, playStack, podium, sleep, withTournament } from './arena.mjs';

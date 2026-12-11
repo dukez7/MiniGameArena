@@ -10,8 +10,9 @@ màn (game, độ khó, thời gian) rồi bắt đầu. Cả phòng chơi cùng
 - Neon Runner: chạy vô tận, nhảy và cúi để né chướng ngại vật.
 - Rat Smash: đập chuột khi chúng ngóc đầu lên khỏi lỗ.
 - Jigsaw: ghép lại bức ảnh chủ phòng tải lên, cắt thành 20 mảnh.
+- Block Drop: xếp khối rơi cho kín hàng, trụ lâu hơn mọi người.
 
-Bốn game đầu có ba độ khó: Dễ, Trung bình, Khó. Jigsaw chỉ có một mức.
+Jigsaw chỉ có một mức, các game khác có ba độ khó: Dễ, Trung bình, Khó.
 
 Giao diện có tiếng Việt và tiếng Anh, đổi bằng nút VI/EN cạnh nút âm thanh. Tên game giữ tiếng Anh ở cả hai ngôn ngữ.
 
@@ -29,6 +30,9 @@ Giao diện có tiếng Việt và tiếng Anh, đổi bằng nút VI/EN cạnh 
   bom: đập trúng −3 điểm.
 - Jigsaw: chủ phòng tải ảnh lên cho từng màn (không tải thì dùng ảnh mẫu). Kéo mảnh từ khay lên khung; hai mảnh
   cạnh nhau đặt đúng chỗ sẽ dính lại và sáng xanh. Không xoay mảnh.
+- Block Drop: mỗi màn chỉ có một mạng, khối chạm đỉnh là bị loại khỏi màn. Cứ 15 giây khối lại rơi nhanh hơn. Ai trụ lâu
+  nhất đứng đầu; hết giờ mà còn chơi thì xếp theo số hàng đã xoá. Sau mỗi màn trước chung kết, người bị loại là những
+  người cuối bảng theo số suất cần loại, kể cả khi chưa ai đầy bàn.
 - Người bị loại vẫn xem được bảng xếp hạng trực tiếp đến hết giải.
 - Nếu chủ phòng rời phòng, phòng đóng và mọi người quay về màn hình chính.
 
@@ -47,7 +51,7 @@ npm run build && npm start   # bản production trên PORT (mặc định 3000)
 ```
 
 Link mời có dạng `/?room=123456`. Thêm `?debug` để các game mở hook kiểm thử (`window.__clt`, `window.__nut`,
-`window.__runner`, `window.__whack`).
+`window.__runner`, `window.__whack`, `window.__stack`).
 
 Công nghệ: TypeScript, Vite, PixiJS, Three.js, GSAP, Fastify và WebSocket.
 

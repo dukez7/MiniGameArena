@@ -180,7 +180,7 @@ export const GAMES: { liquid: PuzzleDef; nut: PuzzleDef; runner: SurvivalDef; wh
   stack: {
     kind: 'survival',
     id: 'stack',
-    label: 'Neon Stack',
+    label: 'Block Drop',
     path: '/games/stack/',
     quotaOnly: true,
     createSession: (diff, seed) => stack.createRun(diff, seed),

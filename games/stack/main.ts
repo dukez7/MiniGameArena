@@ -1,4 +1,4 @@
-// Neon Stack page: embed-only controller and Canvas 2D renderer around the shared simulation.
+// Block Drop page: embed-only controller and Canvas 2D renderer around the shared simulation.
 import type { DiffKey } from '../liquid/core/types.ts';
 import { onHostMessage, sendToHost } from '../shared/embed.ts';
 import { followLang, t } from '../shared/i18n.ts';

@@ -6,7 +6,7 @@ import { chromium } from 'playwright-core';
 import { readFileSync } from 'node:fs';
 // Re-read every round, so how long bots last can change while they sit in a running tournament.
 const tune = () => JSON.parse(readFileSync(new URL('./bots-tune.json', import.meta.url), 'utf8'));
-import { playRunner, playSumo, playWhack, solveJigsaw, solveLiquid, solveNut } from './arena.mjs';
+import { playRunner, playStack, playSumo, playWhack, solveJigsaw, solveLiquid, solveNut } from './arena.mjs';
 
 const args = process.argv.slice(2);
 // An invite link carries the room code itself.
@@ -60,6 +60,12 @@ async function bot(name, i) {
     if (src.includes('/sumo')) {
       // Half the bots steer the whole round, the rest let go at a random time and drift off the shrinking floor.
       await playSumo(frame, Math.random() < 0.5 ? Infinity : limit * (0.2 + Math.random() * 0.6)).catch((e) => log(name, 'sumo:', e.message.split('\n')[0]));
+      await page.waitForFunction(() => !document.querySelector('iframe.game-frame'), null, { timeout: 0 }).catch(() => {});
+      continue;
+    }
+    if (src.includes('/stack')) {
+      // Block Drop: half the bots stack all round, the rest stop at a random time and top out.
+      await playStack(frame, Math.random() < 0.5 ? Infinity : limit * (0.2 + Math.random() * 0.6)).catch((e) => log(name, 'stack:', e.message.split('\n')[0]));
       await page.waitForFunction(() => !document.querySelector('iframe.game-frame'), null, { timeout: 0 }).catch(() => {});
       continue;
     }

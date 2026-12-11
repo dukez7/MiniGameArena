@@ -189,7 +189,7 @@ const sumoGuide = () => `<div class="cd-guide">
   <div class="cd-key"><span><kbd>Space</kbd><kbd>${t('sumo.dash')}</kbd></span><b>${t('guide.dash')}</b><em>${t('guide.dashHint')}</em></div>
   <p>${t('sumo.rule')}</p>
 </div>`;
-/** Controls shown on Neon Stack's countdown screen. */
+/** Controls shown on Block Drop's countdown screen. */
 const stackGuide = () => `<div class="cd-guide">
   <div class="cd-key"><span><kbd>←</kbd><kbd>→</kbd><kbd class="ic">◀</kbd><kbd class="ic">▶</kbd></span><b>${t('guide.move')}</b></div>
   <div class="cd-key"><span><kbd>↑</kbd><kbd class="ic">⟳</kbd></span><b>${t('guide.rotate')}</b><em>${t('guide.rotateHint')}</em></div>

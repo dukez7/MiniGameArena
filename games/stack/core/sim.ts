@@ -1,4 +1,4 @@
-// Neon Stack: a deterministic 60 Hz falling-blocks sim shared by the page, the server judge and the bots.
+// Block Drop: a deterministic 60 Hz falling-blocks sim shared by the page, the server judge and the bots.
 // One life per round: the run ends when a new piece cannot spawn. Integer math only, so replays match everywhere.
 import { mulberry32 } from '../../liquid/core/generator.ts';
 import type { DiffKey } from '../../liquid/core/types.ts';

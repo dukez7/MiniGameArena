@@ -129,7 +129,7 @@ export const playRunner = (frame, ms = Infinity) =>
     window.__runner.auto(ms);
   }, ms);
 
-/** Lets Neon Stack's autopilot play for `ms` once the round has started (Infinity: until the round ends). */
+/** Lets Block Drop's autopilot play for `ms` once the round has started (Infinity: until the round ends). */
 export const playStack = (frame, ms = Infinity) =>
   frame.evaluate(async (ms) => {
     while (!window.__stack?.started) await new Promise((r) => setTimeout(r, 50));

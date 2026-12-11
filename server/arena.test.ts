@@ -271,7 +271,7 @@ describe('arena', () => {
     });
   });
 
-  describe('Neon Stack rounds (one life every round)', () => {
+  describe('Block Drop rounds (one life every round)', () => {
     const stackRound = (limitSec = 90): RoundSpec => ({ game: 'stack', diff: 'hard', limitSec });
     /** Autopilot inputs for this round's seed until `untilMs`, then nothing (the stack tops out on its own). */
     const playUntil = (v: RoomView, untilMs: number) => stack.autoplay(stack.createRun('hard', v.seed!), Math.floor(untilMs / TICK_MS));
@@ -1028,7 +1028,7 @@ describe('bots', () => {
     }
   });
 
-  it('stacks pieces and clears lines in Neon Stack', () => {
+  it('stacks pieces and clears lines in Block Drop', () => {
     const { host } = withBots([{ game: 'stack', diff: 'easy', limitSec: 60 }, { game: 'stack', diff: 'easy', limitSec: 60 }], 1);
     host.send({ t: 'start' });
     at(host.view(), 40_000);

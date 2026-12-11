@@ -1,4 +1,4 @@
-/** Neon Stack sounds: small WebAudio synth blips; follows the arena's mute toggle (same origin). */
+/** Block Drop sounds: small WebAudio synth blips; follows the arena's mute toggle (same origin). */
 const ctx = new AudioContext();
 
 const on = (): boolean => {

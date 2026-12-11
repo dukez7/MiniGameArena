@@ -21,7 +21,7 @@ const TUNE = {
   finalStop: [0.5, 1],
   whackReactMs: [250, 420],
   whackHitRate: [0.66, 0.85],
-  /** Neon Stack: ticks spent looking at each new piece, then ticks between key presses. */
+  /** Block Drop: ticks spent looking at each new piece, then ticks between key presses. */
   stackThink: [10, 45],
   stackGap: [3, 8],
   /** Neon Bumpers: half the bots steer all round, the rest let go within this share of it. */
