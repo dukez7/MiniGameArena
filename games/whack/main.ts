@@ -3,7 +3,7 @@
 import { Application, Container, Graphics } from 'pixi.js';
 import gsap from 'gsap';
 import type { DiffKey } from '../liquid/core/types.ts';
-import { onHostMessage, sendToHost, WATCH_LAG_TICKS, watchMode } from '../shared/embed.ts';
+import { onHostMessage, sendToHost, WATCH_LAG_TICKS, WATCH_SKIP_TICKS, watchMode } from '../shared/embed.ts';
 import { followLang } from '../shared/i18n.ts';
 import { advanceSession, BOMB, createSession, gridCols, holeCount, popsAt, sessionOver, tap, TICK_MS, type Session, type TapResult } from './core/sim.ts';
 import { sfx } from './audio/sfx.ts';
@@ -199,11 +199,13 @@ function catchUp(target: number): void {
   while (ses && ses.tick < target) {
     while (pending.length && pending[0][0] <= ses.tick) {
       const hole = pending.shift()![1];
-      if (watching) {
+      // Watching from mid-round: taps far behind the replay's target count silently.
+      const loud = watching && target - ses.tick <= WATCH_SKIP_TICKS;
+      if (loud) {
         const pt = board.tapPoint(hole);
         swing(pt.x, pt.y);
       }
-      strike(hole, !watching);
+      strike(hole, !loud);
     }
     if (ses.tick < autoUntil && !sessionOver(ses)) autopilot();
     // Past the goal the sim no longer steps itself; the clock still runs for the taps that follow.

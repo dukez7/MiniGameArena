@@ -75,6 +75,8 @@ export function parseGameMsg(data: unknown): GameMsg | null {
 export const watchMode = () => new URLSearchParams(location.search).has('watch');
 /** Ticks a watched timed game stays behind the clock, so the relayed inputs are in before their tick (the server judges 1.5 s back). */
 export const WATCH_LAG_TICKS = 110;
+/** A watched replay this far behind (a frame opened mid-round) skips ahead without effects or sounds. */
+export const WATCH_SKIP_TICKS = 30;
 
 /** Posts to the arena page; a no-op when the game is not framed, and only `ready` while spectating. */
 export function sendToHost(msg: GameMsg): void {

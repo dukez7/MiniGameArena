@@ -1,6 +1,6 @@
 // Block Drop page: embed-only controller and Canvas 2D renderer around the shared simulation.
 import type { DiffKey } from '../liquid/core/types.ts';
-import { onHostMessage, sendToHost, WATCH_LAG_TICKS, watchMode } from '../shared/embed.ts';
+import { onHostMessage, sendToHost, WATCH_LAG_TICKS, WATCH_SKIP_TICKS, watchMode } from '../shared/embed.ts';
 import { followLang, t } from '../shared/i18n.ts';
 import {
   advance, applyInput, autopilot, dropped, H, HARD, LEFT, pieceCells, RIGHT, ROTATE, SHAPES, SOFT, SPEED, step, TICK_MS, W,
@@ -140,6 +140,7 @@ function update(now: number): void {
 function replay(now: number): void {
   const r = run!;
   const target = Math.min(feedTick, Math.floor((now - startedAt) / TICK_MS) - WATCH_LAG_TICKS);
+  if (target - r.tick > WATCH_SKIP_TICKS) applied = advance(r, inputs, applied, target - 1);
   while (r.tick < target && !runOver(r)) {
     const placed = r.placed;
     applied = advance(r, inputs, applied, r.tick + 1);
