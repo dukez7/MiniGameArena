@@ -1,0 +1,55 @@
+# MiniGame Arena
+
+[English](README.md) | Tiếng Việt
+
+Giải đấu loại trực tiếp gồm các mini game chơi trên trình duyệt. Chủ phòng tạo phòng, gửi mã 6 số cho bạn bè rồi chọn
+các màn (game, độ khó, thời gian). Sau khi đếm ngược, cả phòng chơi cùng một đề, cùng lúc. Người cuối bảng mỗi màn bị
+loại, đến chung kết thì phân định bục vinh quang.
+
+Phòng có từ 2 đến 16 người, mỗi giải tối đa 10 màn. Giao diện có tiếng Việt và tiếng Anh (nút VI/EN); tên game giữ
+tiếng Anh.
+
+## Game
+
+| Game | Cách chơi | Độ khó |
+|---|---|---|
+| Cyber Liquid Tubes | Rót nước qua lại cho đến khi mỗi ống chỉ còn một màu. | Dễ, Trung bình, Khó |
+| Nut Sort | Chuyển đai ốc 3D giữa các bu lông cho đến khi mỗi bu lông chỉ còn một màu. | Dễ, Trung bình, Khó |
+| Neon Runner | Chạy vô tận: nhảy và cúi để né drone, cột, cổng laser, đường hầm và cối xay laser. | Dễ, Trung bình, Khó |
+| Rat Smash | Đập chuột khi chúng ngóc đầu khỏi lỗ. Chuột vàng được nhiều điểm, bom bị trừ điểm. | Dễ, Trung bình, Khó |
+| Jigsaw | Ghép lại ảnh của chủ phòng từ 25 mảnh. Mảnh khớp nhau sẽ tự dính lại. | Một mức |
+| Neon Bumpers | Cả phòng trên một sàn đấu co dần. Húc người khác văng ra ngoài và né bom. | Dễ, Trung bình, Khó |
+| Block Drop | Xếp khối rơi, xoá hàng để đạt điểm mục tiêu trước người khác. | Dễ, Trung bình, Khó |
+
+## Luật chơi
+
+- Mỗi màn chỉ chơi một lần. Nút "Chơi lại" đưa bàn chơi về đầu, nhưng đồng hồ vẫn chạy.
+- Xếp hạng: ai xong trước đứng trên. Người chưa xong xếp theo phần đã hoàn thành; bằng nhau thì ai đạt sớm hơn đứng
+  trước.
+- Hết giờ mà chưa xong thì bị loại. Sau mỗi màn, những người cuối bảng cũng bị loại để chung kết còn 3 người, hoặc
+  đúng số người nhận giải mà chủ phòng chọn.
+- Neon Runner: ở các màn trước chung kết, chạy một mạch không ngã đến đích; ngã thì chạy lại từ đầu. Chung kết chỉ có
+  một mạng, người trụ lại cuối cùng vô địch.
+- Rat Smash: đập trúng chuột +1, đập trượt −1, điểm không xuống dưới 0. Từ độ Trung bình có chuột vàng (+3, thụt xuống
+  nhanh gấp đôi) và bom (−3); ở độ Khó một quả bom có thể kích nổ các quả bom bên cạnh. Đủ điểm mục tiêu là về đích, kể
+  cả ở chung kết. Chủ phòng đặt điểm mục tiêu, để trống thì game lấy 60% số chuột thường xuất hiện trong màn.
+- Jigsaw: chủ phòng tải ảnh lên cho từng màn (không tải thì dùng ảnh mẫu). Kéo mảnh từ khay lên khung; không xoay mảnh.
+- Neon Bumpers: rơi khỏi sàn là hết màn. Bom rơi xuống suốt trận, độ Khó có thêm bom hút kéo người chơi lại gần cho đến
+  khi nổ. Chỉ có lướt mới thoát ra được.
+- Block Drop: ai đủ điểm mục tiêu trước thì về đích, kể cả ở chung kết. Xoá 1, 2, 3, 4 hàng cùng lúc được 1, 3, 5, 8
+  điểm. Khối chạm đỉnh là hết màn, ai chạm đỉnh sớm nhất xếp cuối. Tốc độ rơi tuỳ độ khó và cố định suốt màn.
+- Người bị loại vẫn xem bảng xếp hạng trực tiếp đến hết giải.
+
+## Công nghệ
+
+- TypeScript cho toàn bộ dự án, Vite để build client, Vitest để kiểm thử.
+- Đồ hoạ: PixiJS (WebGL) cho Cyber Liquid Tubes và Rat Smash, Three.js cho Nut Sort, Canvas 2D API cho Neon Runner,
+  Neon Bumpers, Block Drop và các mảnh Jigsaw. GSAP làm hiệu ứng chuyển động cho Rat Smash.
+- Server: Node.js với Fastify, `@fastify/websocket` cho các phòng và `@fastify/static` để phục vụ bản build.
+- Server quản lý cả giải: chọn seed cho từng màn, giữ đồng hồ, chạy lại nước đi hoặc thao tác của từng người để kiểm
+  tra, rồi xếp hạng và loại. Đề puzzle sinh ra từ seed, còn các game tính giờ là mô phỏng tất định, nên server và trình
+  duyệt cho cùng một kết quả từ cùng một chuỗi thao tác.
+- Game của mỗi màn chạy trong một iframe cùng origin và trao đổi với trang arena qua `postMessage`.
+- API trình duyệt: WebSocket, Web Audio (hiệu ứng âm thanh và nhạc nền), `localStorage` (danh tính người chơi và ngôn
+  ngữ), Canvas và WebGL.
+- Playwright điều khiển Edge cho các bài kiểm thử end-to-end.
