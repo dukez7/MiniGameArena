@@ -147,7 +147,10 @@ const frame = new GameFrame(el.stage, (m) => {
   if (m.type === 'arena:pointer') return room.send({ t: 'pointer', p: m.p });
   if (m.type !== 'arena:ready') mine = { key: frame.key, moves: m.moves };
   if (m.type === 'arena:progress') room.send({ t: 'progress', moves: m.moves, ...(m.tick !== undefined ? { tick: m.tick } : {}) });
-  else if (m.type === 'arena:finish') room.send({ t: 'finish', moves: m.moves });
+  else if (m.type === 'arena:finish') {
+    finishedAt = Date.now();
+    room.send({ t: 'finish', moves: m.moves });
+  }
 });
 
 // Jigsaw on a landscape screen: the game's tray fills the right column between the round info and the ranking.
@@ -1021,6 +1024,10 @@ function renderRain(r: RoomView | null): void {
 
 /** A fight that just ended keeps its frame this long, so the winner's crown and confetti play before the result. */
 const FIGHT_LINGER_MS = 4000;
+/** Long enough for Liquid's last pour and tube-complete effect, the longest final animation. */
+const FINISH_LINGER_MS = 2000;
+/** When this player's game last reported its finish: the last animation started then. */
+let finishedAt = 0;
 let lingerUntil = 0;
 let lingerTimer = 0;
 let shown: RoomView | null = null;
@@ -1050,7 +1057,11 @@ function render(r: RoomView | null): void {
     const i = was.roster?.indexOf(r.ranking[0]) ?? -1;
     if (winner && winner.deadMs === null && i >= 0) frame.winner(i);
   }
-  if (r && r.code === was?.code && Date.now() < lingerUntil && (r.state === 'result' || r.state === 'final')) {
+  // This player just finished (or fell): the game reported it before its last move's animation, so let that play first.
+  const a = was && me(was), b = r && me(r);
+  if (r && was && was.code === r.code && was.round === r.round && was.state === 'playing' && !isFight(was) && frame.key
+    && a && b && a.finishedMs === null && a.deadMs === null && (b.finishedMs !== null || b.deadMs !== null)) lingerUntil = Math.max(lingerUntil, finishedAt + FINISH_LINGER_MS);
+  if (r && r.code === was?.code && Date.now() < lingerUntil && r.state !== 'lobby') {
     clearTimeout(lingerTimer);
     lingerTimer = window.setTimeout(() => render(room.room), lingerUntil - Date.now() + 20);
     shown = r;

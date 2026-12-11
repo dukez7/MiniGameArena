@@ -52,7 +52,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   border-color: #fff3a8;
   box-shadow: 0 0 18px rgba(255, 214, 61, 0.45), inset 0 -3px 0 rgba(120, 70, 0, 0.35);
 }
-.btn.fire:active { background: linear-gradient(180deg, #ffe066, #e0a215); transform: translateY(1px); }
+.btn.fire:active { background: linear-gradient(180deg, #ffe066, #e0a215); }
 .btn kbd { font: 600 11px var(--font); padding: 1px 5px; border-radius: 5px; border: 1px solid currentColor; opacity: 0.6; }
 @media (max-width: 480px) {
   .timer { display: none; }
@@ -61,3 +61,8 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .btn.fire { flex: 2; height: 54px; min-width: 0; }
   .btn kbd { display: none; }
 }
+
+/* Every button sinks, brightens and rings on press, then springs back on release. */
+button:not(:disabled) { transition: transform 0.28s cubic-bezier(0.3, 1.9, 0.5, 1), filter 0.2s, box-shadow 0.35s, background 0.15s, border-color 0.15s, color 0.15s, opacity 0.2s; }
+button:not(:disabled):active { transform: scale(0.92); filter: brightness(1.18); box-shadow: 0 0 0 6px rgba(61, 232, 255, 0.35), 0 0 18px rgba(61, 232, 255, 0.45); transition: transform 0.06s ease-out, filter 0.06s, box-shadow 0.06s; }
+@media (prefers-reduced-motion: reduce) { button:not(:disabled):active { transform: none; } }

@@ -5,7 +5,7 @@ import { gameFrame, log, podium, shots, solveLiquid, solveNut, spectating, withT
 await withTournament(process.env.E2E_PORT ?? '3458', async ({ host, bob, cat }) => {
   const [fh, fb] = [await gameFrame(host), await gameFrame(bob)];
   await gameFrame(cat);
-  const bobSolve = solveLiquid(fb, 1500);
+  const bobSolve = solveLiquid(fb, 4000);
   const hostMoves = await solveLiquid(fh);
   await host.waitForSelector('#ranking:not([hidden]) .rank-list li', { timeout: 10000 });
   // Bob and Cat still race, so the finished card waits on the others and shows the host's rank.

@@ -53,3 +53,8 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .actions { justify-content: space-between; }
   .btn.icon, .btn.drop { flex: 1; width: auto; height: 50px; }
 }
+
+/* Every button sinks, brightens and rings on press, then springs back on release. */
+button:not(:disabled) { transition: transform 0.28s cubic-bezier(0.3, 1.9, 0.5, 1), filter 0.2s, box-shadow 0.35s, background 0.15s, border-color 0.15s, color 0.15s, opacity 0.2s; }
+button:not(:disabled):active { transform: scale(0.92); filter: brightness(1.18); box-shadow: 0 0 0 6px rgba(61, 232, 255, 0.35), 0 0 18px rgba(61, 232, 255, 0.45); transition: transform 0.06s ease-out, filter 0.06s, box-shadow 0.06s; }
+@media (prefers-reduced-motion: reduce) { button:not(:disabled):active { transform: none; } }

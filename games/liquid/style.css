@@ -193,7 +193,6 @@ dl, dd { margin: 0; }
   transition: border-color 0.15s, background 0.15s, transform 0.1s;
 }
 .btn:hover:not(:disabled) { border-color: var(--cyan); background: var(--panel-2); }
-.btn:active:not(:disabled) { transform: scale(0.96); }
 .btn:disabled { opacity: 0.35; cursor: default; }
 .btn .ico { font-size: 18px; line-height: 1; }
 .btn.accent { border-color: rgba(255, 79, 216, 0.6); }
@@ -582,3 +581,8 @@ body.in-room .howto { display: none; }
 .btn.icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .btn.icon.off { text-decoration: none; }
 .btn.icon.off .wave { display: none; }
+
+/* Every button sinks, brightens and rings on press, then springs back on release. */
+button:not(:disabled) { transition: transform 0.28s cubic-bezier(0.3, 1.9, 0.5, 1), filter 0.2s, box-shadow 0.35s, background 0.15s, border-color 0.15s, color 0.15s, opacity 0.2s; }
+button:not(:disabled):active { transform: scale(0.92); filter: brightness(1.18); box-shadow: 0 0 0 6px rgba(61, 232, 255, 0.35), 0 0 18px rgba(61, 232, 255, 0.45); transition: transform 0.06s ease-out, filter 0.06s, box-shadow 0.06s; }
+@media (prefers-reduced-motion: reduce) { button:not(:disabled):active { transform: none; } }
