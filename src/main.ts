@@ -180,6 +180,27 @@ const isHost = (r: RoomView) => r.hostId === store.playerId;
 const photoUrl = (code: string, s: RoundSpec) => (s.game !== 'jigsaw' ? '' : s.image ? `/api/room/${code}/images/${s.image}` : '/thumbs/liquid.jpg');
 const gameTag = (g: GameId) => t(`tag.${GAMES[g].kind}`);
 const thumb = (g: GameId, w: number) => `<img src="/thumbs/${g}.jpg" alt="" width="${w}" height="${(w * 5) / 8}" />`;
+const keys = (...k: string[]) => k.map((x) => `<kbd>${x}</kbd>`).join('');
+/** Mouse, touch and on-screen buttons: drawn apart from keyboard keys. */
+const taps = (...k: string[]) => k.map((x) => `<kbd class="tap">${x}</kbd>`).join('');
+const UNDO_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>';
+const RESTART_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>';
+/** The arena panel's how-to-play: one row per basic control. */
+function howto(game: GameId, oneLife: boolean): string {
+  const row = (label: Key, chips: string, hint?: Key) => `<li><b>${t(label)}</b>${chips}${hint ? `<small>${t(hint)}</small>` : ''}</li>`;
+  const click = taps(t('howto.click'));
+  const rows: Record<GameId, string[]> = {
+    liquid: [row('howto.pick', click), row('howto.pour', click, 'howto.otherTube'), row('g.undo', keys('Z') + taps(UNDO_ICON)), row('g.restart', keys('R') + taps(RESTART_ICON))],
+    nut: [row('howto.pick', click), row('howto.shift', click, 'howto.otherBolt'), row('g.undo', taps(UNDO_ICON)), row('g.restart', taps(RESTART_ICON))],
+    runner: [row('guide.jump', keys('Space', '↑'), 'guide.jumpHint'), row('guide.duck', keys('Ctrl', '↓')), ...(oneLife ? [] : [row('howto.rerun', keys('R', 'Enter'), 'howto.afterFall')])],
+    whack: [row('howto.smash', click, 'howto.onRat')],
+    sumo: [row('guide.move', keys('WASD', '←↑↓→')), row('howto.dash', keys('Space'))],
+    jigsaw: [row('howto.place', taps(t('howto.drag')), 'howto.toFrame')],
+    stack: [row('guide.move', keys('←', '→')), row('guide.rotate', keys('↑')), row('howto.soft', keys('↓')), row('howto.hard', keys('Space'))],
+    hook: [row('hook.fire', keys('Space', '↓') + click), row('hook.cut', keys('↑'), 'hook.cutHint')],
+  };
+  return rows[game].join('');
+}
 /** Controls shown on the runner's countdown screen. */
 const runnerGuide = (final: boolean) => `<div class="cd-guide">
   <div class="cd-key"><span><kbd>Space</kbd><kbd>↑</kbd><kbd>${t('guide.tap')}</kbd><kbd class="ic">▲</kbd></span><b>${t('guide.jump')}</b><em>${t('guide.jumpHint')}</em></div>
@@ -777,7 +798,8 @@ function renderArena(r: RoomView): void {
       : t('arena.finished', { n: racers.filter((p) => p.finishedMs !== null).length, total: racers.length });
   // The host can always get out; the final card has its own button.
   el.btnLeaveArena.hidden = !isHost(r) || r.state === 'final';
-  el.howto.textContent = r.state === 'final' || !spec ? '' : t(`howto.${spec.game}`) + (spec.game === 'runner' ? ' ' + t(isSurvival(r) ? 'runner.finalRule' : 'runner.goalRule') : spec.game === 'whack' && spec.diff === 'hard' ? t('whack.bombRule') : spec.game === 'stack' ? ' ' + t('stack.rule') : spec.game === 'hook' ? ' ' + t('hook.rule') : '');
+  const guide = r.state === 'final' || !spec ? '' : howto(spec.game, isSurvival(r));
+  if (el.howto.dataset.k !== guide) [el.howto.dataset.k, el.howto.innerHTML] = [guide, guide];
   // One chip per colour of the puzzle, lit as this player completes them.
   const showColors = live && inRace && r.total > 0 && !isTimed(r) && spec.game !== 'jigsaw';
   el.colorsBox.hidden = !showColors;
