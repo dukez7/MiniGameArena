@@ -374,15 +374,20 @@ function watchNext(): void {
   const now = performance.now();
   if (!img || !playing || !watchQueue.length || now < watchAt) return;
   watchAt = now + 300;
-  const pair = watchQueue.shift()!;
+  // A backlog (frame opened mid-round) is glued at once; only the latest join is shown live.
+  while (watchQueue.length > 1) watchJoin(watchQueue.shift()!);
+  if (watchJoin(watchQueue.shift()!)) sfx.snap();
+  ui.count.textContent = `${moves.length} / ${PIECES - 1}`;
+}
+
+function watchJoin(pair: Move): boolean {
   const [a, b] = pair;
   const ga = groupOf[a] ?? toFrame(a), gb = groupOf[b] ?? toFrame(b);
-  if (ga === gb) return;
+  if (ga === gb) return false;
   merge(ga, gb, pair);
   [ga.x, ga.y] = [gx, gy];
   place(ga);
-  sfx.snap();
-  ui.count.textContent = `${moves.length} / ${PIECES - 1}`;
+  return true;
 }
 if (watching) setInterval(watchNext, 50);
 

@@ -68,6 +68,10 @@ function watchFeed(list: Move[]): void {
     return;
   }
   watchQueue = [];
+  watchRebuild(list);
+}
+
+function watchRebuild(list: Move[]): void {
   game.token++;
   game.state = cloneState(game.initial);
   game.history = list.map(([a, b]) => ({ a, b, n: applyPour(game.state, a, b, game.cap) }));
@@ -78,6 +82,8 @@ function watchFeed(list: Move[]): void {
 
 function watchNext(): void {
   if (!watchQueue.length || game.pending || game.won || scene.animating) return;
+  // A backlog (frame opened mid-round) is set at once; only the latest pour is animated.
+  if (watchQueue.length > 1) watchRebuild([...game.moves, ...watchQueue.splice(0, watchQueue.length - 1)]);
   const [a, b] = watchQueue.shift()!;
   void doPour(a, b);
 }

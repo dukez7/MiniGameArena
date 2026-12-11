@@ -48,6 +48,11 @@ function watchFeed(list: Move[]): void {
   watchQueue = list.slice();
   if (game?.phase !== 'playing') return;
   watchQueue = [];
+  watchRebuild(list);
+}
+
+function watchRebuild(list: Move[]): void {
+  if (!game) return;
   animator.finish();
   game.restart();
   for (const [a, b] of list) {
@@ -62,6 +67,8 @@ function watchFeed(list: Move[]): void {
 function watchNext(now: number): void {
   if (game?.phase !== 'playing' || !watchQueue.length || now < watchAt) return;
   watchAt = now + 450;
+  // A backlog (frame opened mid-round) is set at once; only the latest move is animated.
+  if (watchQueue.length > 1) watchRebuild([...game.moves(), ...watchQueue.splice(0, watchQueue.length - 1)]);
   const [a, b] = watchQueue.shift()!;
   animator.finish();
   show(game.tap(a));
