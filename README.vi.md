@@ -61,3 +61,8 @@ tiếng Anh.
 - API trình duyệt: WebSocket, Web Audio (hiệu ứng âm thanh và nhạc nền), `localStorage` (danh tính người chơi và ngôn
   ngữ), Canvas và WebGL.
 - Playwright điều khiển Edge cho các bài kiểm thử end-to-end.
+
+## Thêm game mới
+
+Muốn làm game mới cho Arena thì đọc [docs/ADDING_A_GAME.md](docs/ADDING_A_GAME.md): cấu trúc một game, cách game
+trao đổi với Arena, cách viết test và những gì cần để chạy được trong Discord.

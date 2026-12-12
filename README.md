@@ -64,3 +64,8 @@ stay in English.
 - Browser APIs: WebSocket, Web Audio (sound effects and music), `localStorage` (player identity and language),
   Canvas and WebGL.
 - Playwright drives Edge for the end-to-end tests.
+
+## Adding a game
+
+To build a new game for the arena, read [docs/ADDING_A_GAME.md](docs/ADDING_A_GAME.md) (in Vietnamese). It covers how
+a game is laid out, how it talks to the arena, how to test it, and what it needs to run inside Discord.
