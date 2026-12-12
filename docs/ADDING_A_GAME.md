@@ -115,9 +115,60 @@ chọn game) và luật chơi ngắn.
 - [ ] `src/net/protocol.ts`: thời gian mặc định riêng trong `LIMITS` nếu game cần.
 - [ ] `server/bots.ts`: cho bot chơi được game mới (một hàm `autopilot` trong `core/` là đủ để bắt đầu).
 - [ ] `Dockerfile`: thêm dòng `COPY games/<id>/core ./games/<id>/core`.
-- [ ] Test: `core/*.test.ts` cho logic; một bài trong `server/arena.test.ts` chứng minh server chấm đúng một màn chơi
-  thật; một script `e2e/<id>.mjs` nếu game có điều khiển riêng.
+- [ ] Test: xem mục [Test](#test).
 - [ ] README.md và README.vi.md: thêm một dòng vào bảng game và luật chơi.
+
+## Test
+
+Mỗi game mới cần ba lớp test. Hai lớp đầu là bắt buộc.
+
+1. Test logic, `games/<id>/core/sim.test.ts` (Vitest). Tối thiểu phải có:
+   - cùng seed thì ra cùng màn chơi, seed khác thì ra màn khác;
+   - chạy lại cùng một chuỗi thao tác hai lần, kết quả giống hệt nhau (điểm, tick xong màn);
+   - từng luật tính điểm, thắng, thua; mỗi luật một bài test nhỏ;
+   - thao tác sai hoặc ngoài phạm vi không làm hỏng trạng thái.
+
+   Mẫu: [games/hook/core/sim.test.ts](../games/hook/core/sim.test.ts).
+2. Test server chấm điểm, trong [server/arena.test.ts](../server/arena.test.ts). Tạo phòng có một màn của game mới,
+   dùng `autopilot` hoặc `autoplay` trong `core/` để sinh chuỗi thao tác, gửi lên qua `progress`/`finish`, rồi kiểm tra
+   server ghi nhận người chơi xong màn và xếp hạng đúng. Nên có thêm một bài cho người chơi đứng yên tới hết giờ (bị
+   loại). Tìm `Gold Claw` hoặc `Block Drop` trong file đó để xem mẫu.
+3. Test e2e, `e2e/<id>.mjs` (Playwright, Edge). Chơi một giải thật với ba người qua `withTournament` trong
+   [e2e/arena.mjs](../e2e/arena.mjs): bấm phím và nút thật ít nhất một lần, cho autopilot của trang chơi nốt qua
+   `window.__<id>.auto(ms)` (chỉ có khi mở `?debug`), kiểm tra người đứng yên bị loại và giải kết thúc có bục nhận
+   giải. Thêm một hàm `play<Tên>` vào `e2e/arena.mjs` và nối script vào lệnh `e2e` trong `package.json`. Mẫu:
+   [e2e/hook.mjs](../e2e/hook.mjs).
+
+Chạy test:
+
+```
+npm test                 # Vitest, vài giây
+npx vite build
+node e2e/<id>.mjs        # chỉ script của game mới, khoảng 1 phút
+```
+
+## Chạy được trong Discord
+
+Arena chạy cả trên web lẫn trong Discord dưới dạng Activity. Phần kết nối với Discord (đăng nhập, tên, ảnh đại diện,
+những người mở cùng một Activity vào chung một phòng) nằm ở trang Arena, game không phải làm gì thêm. Nhưng Discord mở trang qua proxy của nó và
+chạy trong một khung bị giới hạn, nên game phải tuân theo vài điều:
+
+- Chỉ tải tài nguyên từ chính server của Arena. Font, hình, âm thanh, thư viện từ CDN hay domain khác đều bị chặn.
+  Đóng gói hết vào repo hoặc cài qua npm để Vite build vào `dist/`.
+- Dùng đường dẫn tương đối hoặc bắt đầu bằng `/` (ví dụ `/thumbs/x.jpg`, `/api/...`). Không ghi cứng
+  `http://localhost` hay tên miền.
+- Không thêm tham số query mới vào URL của trang game. Proxy của Discord cắt kết nối khi gặp `?watch`, nên chế độ xem
+  dùng hash `#watch`. Cần truyền gì thì dùng hash, hoặc tốt hơn là truyền qua `arena:load`.
+- Không mở cửa sổ mới (`window.open`), không chuyển trang. Liên kết ngoài phải đi qua Arena.
+- Khung có thể bị thu nhỏ bất cứ lúc nào, kể cả về 0 px khi người chơi thu Activity thành cửa sổ nhỏ. Vòng vẽ phải bỏ
+  qua khung hình khi kích thước bằng 0 (xem `games/runner/main.ts`: một vòng lặp chia cho tỉ lệ 0 từng làm treo trang).
+  Luật chơi không được phụ thuộc kích thước màn hình.
+- Phải chơi được bằng chạm trên điện thoại: Discord trên mobile không có bàn phím. Mỗi phím cần có nút tương ứng ở
+  thanh điều khiển dưới cùng.
+- Âm thanh chỉ bật sau lần chạm hoặc bấm phím đầu tiên của người chơi (trình duyệt chặn tự phát).
+
+Muốn thử trong Discord thật thì báo chủ repo để deploy lên server thử. Trên máy, kiểm tra trên web ở khung 390×844 là
+đủ cho hầu hết lỗi.
 
 ## Kiểm tra trước khi gửi
 
@@ -136,6 +187,3 @@ hình điện thoại 390×844.
 
 Tạo nhánh riêng từ `main` (ví dụ `game/<id>`), commit bằng tiếng Anh, rồi mở pull request hoặc gửi nhánh cho chủ repo.
 Comment trong code cũng viết bằng tiếng Anh và giữ thật ít.
-
-Không dùng tài nguyên tải từ domain khác (font, hình, CDN): bản chạy trong Discord chặn mọi origin ngoài server của
-Arena. Đóng gói hết vào repo hoặc cài qua npm.
