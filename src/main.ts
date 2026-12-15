@@ -201,7 +201,7 @@ function howto(game: GameId, oneLife: boolean): string {
     jigsaw: [row('howto.place', taps(t('howto.drag')), 'howto.toFrame')],
     stack: [row('guide.move', keys('←', '→')), row('guide.rotate', keys('↑')), row('howto.soft', keys('↓')), row('howto.hard', keys('Space'))],
     hook: [row('hook.fire', keys('Space', '↓') + click), row('hook.cut', keys('↑'), 'hook.cutHint')],
-    tower: [row('tower.drop', keys('Space') + click, 'tower.dropHint'), ...(oneLife ? [] : [row('tower.rebuild', keys('R'), 'howto.afterFall')])],
+    tower: [row('tower.drop', keys('Space') + click, 'tower.dropHint'), ...(oneLife ? [] : [row('tower.rebuild', keys('R'), 'tower.afterMiss')])],
   };
   return rows[game].join('');
 }
@@ -239,7 +239,7 @@ const hookGuide = (goal: number) => `<div class="cd-guide">
 /** Controls shown on Sky Tower's countdown screen. */
 const towerGuide = (goal: number) => `<div class="cd-guide">
   <div class="cd-key"><span><kbd>Space</kbd><kbd>${t('guide.tap')}</kbd></span><b>${t('tower.drop')}</b><em>${t('tower.dropHint')}</em></div>
-  ${goal ? `<div class="cd-key"><span><kbd>R</kbd><kbd class="ic">⟳</kbd></span><b>${t('tower.rebuild')}</b><em>${t('howto.afterFall')}</em></div>` : ''}
+  ${goal ? `<div class="cd-key"><span><kbd>R</kbd><kbd class="ic">⟳</kbd></span><b>${t('tower.rebuild')}</b><em>${t('tower.afterMiss')}</em></div>` : ''}
   <p>${goal ? `${t('tower.goalLine', { n: goal })} ${t('tower.rule')}` : t('tower.finalRule')}</p>
 </div>`;
 /** Neon Bumpers: the server runs one match for the whole room; everyone in the room watches it live. */
@@ -575,8 +575,8 @@ function statusOf(r: RoomView, p: PlayerView): string {
   if (r.state === 'countdown') return t('st.ready');
   if (isSurvival(r)) {
     if (isFight(r)) return p.deadMs !== null ? t('st.out', { t: formatTime(p.deadMs) }) : `${t(r.state === 'playing' ? 'st.onFloor' : 'st.survived')} · ${p.score} KO`;
-    if (p.deadMs !== null) return t('st.fell', { t: formatTime(p.deadMs) });
-    return `${t(r.state === 'playing' ? 'st.running' : 'st.survived')} · ${isTower(r) ? t('tower.floors', { n: p.score }) : `${p.score} ⚡`}`;
+    if (p.deadMs !== null) return t(isTower(r) ? 'tower.stMissed' : 'st.fell', { t: formatTime(p.deadMs) });
+    return `${t(r.state !== 'playing' ? 'st.survived' : isTower(r) ? 'tower.stBuilding' : 'st.running')} · ${isTower(r) ? t('tower.floors', { n: p.score }) : `${p.score} ⚡`}`;
   }
   const pct = r.total ? Math.round((p.done / r.total) * 100) : 0;
   if (p.finishedMs !== null) return formatTime(p.finishedMs);
@@ -717,7 +717,7 @@ function finalLine(r: RoomView, p: PlayerView): { main: string; sub: string } {
   if (isSurvival(r)) {
     return p.deadMs === null
       ? { main: t('final.lasted'), sub: t(isFight(r) ? 'final.kos' : isTower(r) ? 'tower.floors' : 'final.orbs', { n: p.score }) }
-      : { main: formatTime(p.deadMs), sub: t(isFight(r) ? 'final.offFloor' : 'final.fell') };
+      : { main: formatTime(p.deadMs), sub: t(isFight(r) ? 'final.offFloor' : isTower(r) ? 'tower.finalMissed' : 'final.fell') };
   }
   if (p.finishedMs !== null) return { main: formatTime(p.finishedMs), sub: t('final.final') };
   if (p.deadMs !== null) return { main: formatTime(p.deadMs), sub: t('final.toppedOut') };
