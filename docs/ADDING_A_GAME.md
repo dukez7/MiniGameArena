@@ -24,7 +24,9 @@ bên dưới. Hai game Cyber Liquid Tubes và Nut Sort đã được đưa vào 
 - có độ khó không, mỗi mức khác nhau ở đâu.
 
 Cách 2: tự làm theo khuôn của Arena để merge được luôn. Xem phần còn lại của tài liệu. Hai game nhỏ gọn nhất để làm
-mẫu là [games/stack/](../games/stack/) (Block Drop) và [games/hook/](../games/hook/) (Gold Claw).
+mẫu là [games/stack/](../games/stack/) (Block Drop) và [games/hook/](../games/hook/) (Gold Claw). Muốn làm game 3D thì
+xem [games/tower/](../games/tower/) (Sky Tower, Three.js): phần vẽ nằm riêng trong `scene.ts`, còn `main.ts` vẫn theo
+đúng khuôn của Block Drop.
 
 ## Server tự chấm điểm
 
@@ -48,11 +50,18 @@ Mỗi game thuộc một trong ba loại, khai báo trong [games/registry.ts](..
 | Loại | Dùng cho | Phải viết | Ví dụ |
 |---|---|---|---|
 | `puzzle` | Giải đố từng nước | `create(diff, seed)`, `apply(state, move, cap)`, `doneCount(state, cap)` | liquid, nut, jigsaw |
-| `survival` | Chơi theo thời gian, mỗi người một bàn | `createSession`, `advance`, `status`, `goal`, `maxAction` | runner, whack, stack, hook |
+| `survival` | Chơi theo thời gian, mỗi người một bàn | `createSession`, `advance`, `status`, `goal`, `maxAction` | runner, whack, stack, hook, tower |
 | `fight` | Cả phòng chung một sân, server chạy trận | `createMatch`, `step`, `aliveCount`, `tick`, `blob`, `snapshot` | sumo |
 
 Phần lớn game mới sẽ rơi vào `survival` (đua tới điểm mục tiêu) hoặc `puzzle`. `fight` phức tạp hơn nhiều, nên hỏi
 trước khi làm.
+
+Game `survival` có thêm hai tuỳ chọn:
+
+- `hostGoal: true`: chủ phòng được tự đặt mục tiêu trong sảnh (Rat Smash, Block Drop, Gold Claw, Sky Tower).
+- `byScore: true`: khi `goal` trả về 0 (vòng một mạng), người chơi được xếp theo điểm trước, thời gian trụ sau. Khi
+  chỉ còn một người, vòng chỉ kết thúc lúc người đó đã dẫn điểm. Sky Tower dùng tuỳ chọn này để người treo máy không
+  thể vô địch chỉ vì trụ lâu hơn.
 
 ## Cấu trúc thư mục
 
@@ -166,6 +175,10 @@ chạy trong một khung bị giới hạn, nên game phải tuân theo vài đi
 - Phải chơi được bằng chạm trên điện thoại: Discord trên mobile không có bàn phím. Mỗi phím cần có nút tương ứng ở
   thanh điều khiển dưới cùng.
 - Âm thanh chỉ bật sau lần chạm hoặc bấm phím đầu tiên của người chơi (trình duyệt chặn tự phát).
+- Game dùng WebGL: trên điện thoại, chuyển sang app khác có thể làm trang mất WebGL context. Bắt sự kiện
+  `webglcontextlost` để ngừng vẽ, và khi có `webglcontextrestored` thì tạo lại những gì là render target (ví dụ
+  environment map). Discord cũng có thể giới hạn khung không được focus còn 30 Hz, nên đừng coi đó là máy yếu mà tự
+  giảm chất lượng. Xem `games/tower/scene.ts`.
 
 Muốn thử trong Discord thật thì báo chủ repo để deploy lên server thử. Trên máy, kiểm tra trên web ở khung 390×844 là
 đủ cho hầu hết lỗi.
