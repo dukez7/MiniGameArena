@@ -7,7 +7,7 @@ import { autopilot as fightAutopilot, IDLE, TICK_MS as FIGHT_TICK_MS, type Input
 import { isPointer, MAX_MOVES } from '../games/shared/embed.ts';
 import { LIMITS, type PlayerView, type RoomState, type RoomView, type RoundSpec, type ServerMsg, type Params } from '../src/net/protocol.ts';
 import type { Key } from '../games/shared/i18n.ts';
-import { eliminate, finalTarget, overallStandings, quota, rankRound, rankSurvival } from './rules.ts';
+import { eliminate, finalTarget, overallStandings, quota, rankByScore, rankRound, rankSurvival } from './rules.ts';
 import { fightStopMs, puzzlePace, solvePuzzle, timedBot, type TimedBot } from './bots.ts';
 import { cleanAvatar } from './discord.ts';
 
@@ -183,7 +183,9 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
   /** A one-life runner round (the final): ranked by who is still running. */
   const kindOf = (room: Room) => (room.round >= 0 ? GAMES[room.rounds[room.round].game].kind : null);
   const survival = (room: Room) => kindOf(room) === 'fight' || (kindOf(room) === 'survival' && !room.goal);
-  const liveRanking = (room: Room) => (survival(room) ? rankSurvival(alive(room)) : rankRound(alive(room)));
+  const byScore = (room: Room) => kindOf(room) === 'survival' && !!timedGame(room).byScore;
+  const rankOneLife = (room: Room, ps: Player[]) => (byScore(room) ? rankByScore(ps) : rankSurvival(ps));
+  const liveRanking = (room: Room) => (survival(room) ? rankOneLife(room, alive(room)) : rankRound(alive(room)));
 
   const view = (room: Room): RoomView => ({
     code: room.code,
@@ -402,7 +404,12 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
     if (room.goal) return alive(room).every((p) => p.finishedMs !== null || p.deadMs !== null);
     const running = runningCount(room);
     const isFinal = room.round === room.rounds.length - 1;
-    return running === 0 || (isFinal && running === 1 && alive(room).length > 1);
+    if (running === 0) return true;
+    if (!isFinal || running !== 1 || alive(room).length < 2) return false;
+    if (!byScore(room)) return true;
+    // Height counts first: the last one standing ends it only once ahead of everyone who fell.
+    const [left, ...fallen] = rankByScore(alive(room)).map((id) => room.players.get(id)!);
+    return left.deadMs === null && fallen.every((p) => p.score < left.score);
   };
 
   /** Still in the round and allowed to move: what `racer` checks for a socket. */
@@ -490,7 +497,7 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
     }
     if (survival(room)) {
       // Survivors all go through (no quota); runners who fell are out, unless nobody survived.
-      ranked = rankSurvival(players);
+      ranked = rankOneLife(room, players);
       const survivors = new Set(players.filter((p) => p.deadMs === null).map((p) => p.id));
       // Falling off in a fight is losing, not timing out: only the quota goes.
       room.eliminated = kindOf(room) === 'fight' ? eliminate(ranked, new Set(ranked), q, isFinal, keep) : eliminate(ranked, survivors, survivors.size ? 0 : q, isFinal, keep);

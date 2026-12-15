@@ -66,6 +66,8 @@ export interface SurvivalDef extends BaseDef {
   maxAction(diff: DiffKey): number;
   /** The host may set the round's points goal in the lobby (`RoundSpec.goal`). */
   hostGoal?: true;
+  /** One-life rounds rank by score first, and the last one standing must also lead to end the round early. */
+  byScore?: true;
 }
 
 /** Shared-floor games: the server runs one match for the whole room and streams snapshots. */
@@ -220,6 +222,7 @@ export const GAMES: { liquid: PuzzleDef; nut: PuzzleDef; runner: SurvivalDef; wh
     label: 'Sky Tower',
     path: '/games/tower/',
     hostGoal: true,
+    byScore: true,
     createSession: (diff, seed, goal) => tower.createRun(diff, seed, goal),
     advance: (s, inputs, idx, until) => tower.advance(s as tower.Run, inputs, idx, until),
     status(s) {

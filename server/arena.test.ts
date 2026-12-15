@@ -326,13 +326,37 @@ describe('arena', () => {
   describe('Sky Tower rounds (height goal with restarts, one-life final)', () => {
     const towerRound: RoundSpec = { game: 'tower', diff: 'medium', limitSec: 90 };
     const playUntil = (v: RoomView, untilMs: number) => tower.autoplay(tower.createRun('medium', v.seed!, v.total), Math.floor(untilMs / TICK_MS));
-    const drive = (h: { view(): RoomView }, v: RoomView, players: [ReturnType<typeof room>['ps'][number], Move[]][], toMs: number) => {
-      for (let ms = 500; ms <= toMs; ms += 500) {
+    const drive = (h: { view(): RoomView }, v: RoomView, players: [ReturnType<typeof room>['ps'][number], Move[]][], toMs: number, fromMs = 500) => {
+      for (let ms = fromMs; ms <= toMs; ms += 500) {
         at(v, ms);
         if (h.view().state !== 'playing' || h.view().round !== v.round) return;
         for (const [p, log] of players) p.send({ t: 'progress', moves: log.filter(([t]) => t * TICK_MS <= ms) });
       }
     };
+
+    it('a one-life final ranks by height: an idle player left standing does not win', () => {
+      const { ps, host: h } = room(['A1', 'B2'], [towerRound]);
+      h.send({ t: 'start' });
+      const v = h.view();
+      expect(v.total).toBe(0);
+      // A1 places one slab, then drops far off the tower and misses; B2 never taps.
+      const r = tower.createRun('medium', v.seed!, 0);
+      const log: Move[] = [];
+      while (tower.height(r) < 1) {
+        if (tower.autopilot(r)) {
+          log.push([r.tick, tower.DROP]);
+          tower.applyInput(r, tower.DROP);
+        }
+        tower.step(r);
+      }
+      while (Math.abs(r.off) < 1100) tower.step(r);
+      log.push([r.tick, tower.DROP]);
+      drive(h, v, [[ps[0], log]], 5_000);
+      expect(h.view().state).toBe('playing');
+      drive(h, v, [[ps[0], log]], 30_000, 5_500);
+      expect(h.view().state).toBe('final');
+      expect(h.view().standings).toEqual([ps[0].id, ps[1].id]);
+    });
 
     it('races to the height goal, keeps a missed player in, then ends the final at the last one standing', () => {
       const { ps, host: h } = room(['A1', 'B2', 'C3', 'D4'], [towerRound, towerRound]);

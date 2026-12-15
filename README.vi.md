@@ -48,7 +48,8 @@ tiếng Anh.
 - Sky Tower: một tấm khối trượt qua lại trên đỉnh tháp, bấm để thả. Phần thò ra ngoài bị cắt nên khối nhỏ dần, còn thả
   gần như khít thì giữ nguyên cỡ. Trượt hẳn khỏi tháp thì phải xây lại từ đầu, đồng hồ vẫn chạy. Để yên không thả thì
   sau hai lượt qua lại khối tự rơi. Chủ phòng đặt số tầng mục tiêu, để trống thì game tính theo thời gian màn. Nếu chủ
-  phòng không đặt mục tiêu, chung kết chỉ có một mạng: ai trụ lại cuối cùng thì thắng, hết giờ thì tháp cao hơn thắng.
+  phòng không đặt mục tiêu, chung kết chỉ có một mạng: tháp cao hơn xếp trên, cao bằng nhau thì ai trụ lâu hơn xếp
+  trên. Khi chỉ còn một người, vòng kết thúc ngay lúc tháp người đó cao nhất.
   Tháp càng cao khối trượt càng nhanh; ở độ Khó tốc độ còn đổi theo từng tầng.
 - Người đã bị loại hoặc đã xong màn có thể xem trực tiếp người khác chơi; bấm vào tên trong bảng xếp hạng để đổi người.
   Hình chậm khoảng nửa giây. Ở Rat Smash và Jigsaw thấy cả chuột của người chơi, ở hai game xếp màu thấy ống hoặc bu

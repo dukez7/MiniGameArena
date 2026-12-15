@@ -40,6 +40,12 @@ export function rankSurvival(entries: SurvivalEntry[]): string[] {
   return [...entries].sort((a, b) => lasted(b) - lasted(a) || b.score - a.score).map((e) => e.id);
 }
 
+/** One-life rounds where the score is the goal (Sky Tower's height): score first, then how long they lasted. */
+export function rankByScore(entries: SurvivalEntry[]): string[] {
+  const lasted = (e: SurvivalEntry) => (e.deadMs === null ? Infinity : e.deadMs);
+  return [...entries].sort((a, b) => b.score - a.score || lasted(b) - lasted(a)).map((e) => e.id);
+}
+
 /** Finalists to aim for: the host's choice or 3 ("Default (top 3)"), at most everyone who started. */
 export function finalTarget(startCount: number, wanted: number | null = null): number {
   if (wanted !== null) return Math.min(wanted, startCount);

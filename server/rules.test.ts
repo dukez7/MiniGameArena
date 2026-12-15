@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { eliminate, finalTarget, overallStandings, quota, rankRound, rankSurvival } from './rules.ts';
+import { eliminate, finalTarget, overallStandings, quota, rankByScore, rankRound, rankSurvival } from './rules.ts';
 
 describe('rankRound', () => {
   it('puts finishers first by time, then the rest by progress and how early they got it', () => {
@@ -11,6 +11,19 @@ describe('rankRound', () => {
         { id: 'd', finishedMs: 42000, done: 7, doneAt: 30000 },
       ]),
     ).toEqual(['d', 'b', 'c', 'a']);
+  });
+});
+
+describe('rankByScore', () => {
+  it('ranks by score first, then by how long they lasted', () => {
+    expect(
+      rankByScore([
+        { id: 'a', deadMs: 30000, score: 12 },
+        { id: 'b', deadMs: null, score: 4 },
+        { id: 'c', deadMs: 9000, score: 0 },
+        { id: 'd', deadMs: 20000, score: 4 },
+      ]),
+    ).toEqual(['a', 'b', 'd', 'c']);
   });
 });
 
