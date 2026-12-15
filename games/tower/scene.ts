@@ -87,17 +87,21 @@ export class TowerScene {
     const r = (this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }));
     r.setPixelRatio(Math.min(devicePixelRatio, 2));
     r.toneMapping = ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.05;
+    r.toneMappingExposure = 0.95;
     r.shadowMap.enabled = true;
     r.shadowMap.type = PCFSoftShadowMap;
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
       this.lost = true;
     });
-    canvas.addEventListener('webglcontextrestored', () => (this.lost = false));
+    // The environment map is a render target: a restored context comes back without it.
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.lost = false;
+      this.light();
+    });
 
     const s = this.scene;
-    s.environment = new PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture;
+    this.light();
     s.environmentIntensity = 0.3;
     s.fog = new Fog(0x2a1c55, 16, 46);
 
@@ -147,8 +151,8 @@ export class TowerScene {
     trim.position.y = -LH / 2 - 0.06;
     s.add(ped, trim, this.tower);
 
-    s.add(new HemisphereLight(0xa9b8ff, 0x2a1240, 0.45));
-    const key = (this.key = new DirectionalLight(0xffd6b0, 2.5));
+    s.add(new HemisphereLight(0xa9b8ff, 0x2a1240, 0.6));
+    const key = (this.key = new DirectionalLight(0xffd6b0, 1.7));
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
     Object.assign(key.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 30 });
@@ -158,7 +162,7 @@ export class TowerScene {
     rim.position.set(-7, 3, -6);
     s.add(key, key.target, rim);
 
-    this.moving = new Mesh(new BufferGeometry(), this.slabMat(colorAt(0), 0.22));
+    this.moving = new Mesh(new BufferGeometry(), this.slabMat(colorAt(0), 0.12));
     this.moving.castShadow = true;
     this.edges = new LineSegments(new BufferGeometry(), new LineBasicMaterial({ color: 0xbff9ff, transparent: true, opacity: 0.9 }));
     this.moving.add(this.edges);
@@ -175,13 +179,20 @@ export class TowerScene {
 
     this.composer = new EffectComposer(r);
     this.composer.addPass(new RenderPass(s, this.camera));
-    this.bloom = new UnrealBloomPass(new Vector2(256, 256), BLOOM, 0.5, 0.88);
+    this.bloom = new UnrealBloomPass(new Vector2(256, 256), BLOOM, 0.5, 0.95);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
   }
 
+  private light(): void {
+    const pm = new PMREMGenerator(this.renderer);
+    this.scene.environment?.dispose();
+    this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    pm.dispose();
+  }
+
   private slabMat(c: Color, glow = 0.07): MeshPhysicalMaterial {
-    return new MeshPhysicalMaterial({ color: c, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.12, emissive: c, emissiveIntensity: glow });
+    return new MeshPhysicalMaterial({ color: c, roughness: 0.55, specularIntensity: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.4, emissive: c, emissiveIntensity: glow });
   }
 
   private slab(s: Slab, i: number, glow?: number): Mesh {
@@ -282,7 +293,6 @@ export class TowerScene {
     this.size = [w, h];
     this.renderer.setSize(w, h, false);
     this.composer.setSize(w, h);
-    this.bloom.resolution.set(w / 2, h / 2);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     const vf = MathUtils.degToRad(this.camera.fov) / 2;
@@ -374,7 +384,7 @@ export class TowerScene {
     else this.renderer.render(this.scene, this.camera);
   }
 
-  /** Slow device: after 2 s of frames over 28 ms, drop bloom, then shadows. */
+  /** Slow device: after 2 s of frames over 40 ms, drop bloom, then shadows (a 30 Hz-throttled frame is not slow). */
   private watchSpeed(dt: number): void {
     const s = this.slow;
     s.frames++;
@@ -382,7 +392,7 @@ export class TowerScene {
     if ((s.since += dt) < 2) return;
     const avg = s.total / s.frames;
     s.since = s.frames = s.total = 0;
-    if (avg <= 0.028) return;
+    if (avg <= 0.04) return;
     if (this.bloom.enabled) this.bloom.enabled = false;
     else if (this.key.castShadow) this.key.castShadow = false;
   }

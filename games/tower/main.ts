@@ -62,7 +62,6 @@ function load(diff: DiffKey, seed: number, goal: number): void {
   seenDrop = null;
   seenTries = 0;
   ui.gate.hidden = false;
-  ui.goal.textContent = goal ? t('tower.goal', { n: goal }) : '';
   ui.bar.hidden = !goal;
   ui.restart.hidden = !goal;
   view.reset(run);
@@ -107,6 +106,7 @@ function show(now: number): void {
   }
   view.sync(r);
   ui.height.textContent = String(height(r));
+  ui.goal.textContent = r.goal ? t('tower.goal', { n: r.goal }) : '';
   if (r.goal) ui.barFill.style.width = `${Math.min(100, (height(r) / r.goal) * 100)}%`;
   ui.missed.hidden = !(r.dead && r.goal && r.doneAt < 0);
   ui.restart.disabled = ui.missed.hidden || watching;
