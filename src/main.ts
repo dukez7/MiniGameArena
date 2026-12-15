@@ -332,7 +332,7 @@ function renderLobby(r: RoomView): void {
           .join('')}</span>`}
             <label class="unit"><input data-k="limitSec" type="number" min="${LIMITS.minLimitSec}" max="${LIMITS.maxLimitSec}" step="10" value="${s.limitSec}" aria-label="${t('lobby.timeAria')}" /><span>${t('lobby.sec')}</span></label>
             ${hostGoal(s.game)
-          ? `<label class="unit"><input data-k="goal" type="number" min="1" max="${LIMITS.maxGoal}" step="10" value="${s.goal ?? ''}" placeholder="${t('lobby.auto')}" aria-label="${t('lobby.goalAria')}" /><span>${t('lobby.points')}</span></label>`
+          ? `<label class="unit"><input data-k="goal" type="number" min="1" max="${LIMITS.maxGoal}" step="${s.game === 'tower' ? 5 : 10}" value="${s.goal ?? ''}" placeholder="${t('lobby.auto')}" aria-label="${t('lobby.goalAria')}" /><span>${t(s.game === 'tower' ? 'lobby.floors' : 'lobby.points')}</span></label>`
           : `<span class="none" title="${t('lobby.noGoal')}">—</span>`}
             <span class="tools">
               <button type="button" data-act="up" aria-label="${t('lobby.up')}"${i === 0 ? ' disabled' : ''}>↑</button>

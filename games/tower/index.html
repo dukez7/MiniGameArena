@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Sky Tower</title>
+  <link rel="icon" href="/icons/tower.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/fonts/fonts.css" />
+  <link rel="stylesheet" href="/games/tower/style.css" />
+</head>
+<body>
+  <main class="board" id="board">
+    <canvas id="stage"></canvas>
+    <div class="hud" aria-live="off">
+      <div class="height" id="height">0</div>
+      <div class="goal" id="goal"></div>
+      <div class="bar" id="bar"><i id="barFill"></i></div>
+    </div>
+    <div class="perfect" id="perfect" hidden><span id="perfectText"></span><small id="combo"></small></div>
+    <div class="missed" id="missed" hidden>
+      <b data-i18n="tower.missed">Trượt rồi!</b>
+      <span data-i18n="tower.retry">Bấm R hoặc nút xây lại</span>
+    </div>
+    <div class="overlay" id="gate">
+      <p class="gate-wait" data-i18n="g.ready">Chuẩn bị…</p>
+    </div>
+  </main>
+
+  <footer class="dock">
+    <span class="timer" id="timer" aria-live="off">00:00.0</span>
+    <div class="actions">
+      <button class="btn restart" id="btnRestart" type="button" disabled title="Xây lại (R)" aria-label="Xây lại (R)" data-i18n-title="tower.rebuildKey" data-i18n-aria="tower.rebuildKey"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v5h5"/></svg></button>
+      <button class="btn drop" id="btnDrop" type="button" title="Thả khối (Space)" aria-label="Thả khối (Space)" data-i18n-title="tower.dropKey" data-i18n-aria="tower.dropKey"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></svg><span data-i18n="tower.drop">Thả</span></button>
+    </div>
+  </footer>
+
+  <script type="module" src="/games/tower/main.ts"></script>
+</body>
+</html>
