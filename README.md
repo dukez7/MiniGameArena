@@ -21,6 +21,7 @@ stay in English.
 | Neon Bumpers | The whole room on one shrinking floor. Bump the others off and dodge the bombs. | Easy, Medium, Hard |
 | Block Drop | Falling blocks: clear rows to reach the target score first. | Easy, Medium, Hard |
 | Gold Claw | Drop a swinging claw and haul up gold and diamonds. First to the target score wins. | One level |
+| Sky Tower | Drop sliding slabs to build a 3D tower; whatever hangs over the edge is cut off. First to the target height wins. | Easy, Medium, Hard |
 
 ## Rules
 
@@ -47,6 +48,12 @@ stay in English.
   TNT costs 5 points, sets off any TNT nearby and slows the winch to a crawl for 6 seconds. Cutting the line drops what
   you are reeling in and costs 1 point. In the last 20 seconds the claw swings faster and faster. First to the target
   score wins, final included.
+- Sky Tower: a slab slides over the top of the tower and you drop it. The part hanging over the edge is cut off, so the
+  slabs get smaller, while a drop that lands almost exactly on the tower keeps the full size. Missing the tower
+  completely means building again from the ground while the clock keeps going, and a slab left alone falls off by
+  itself after two trips back and forth. The host sets the target height, or the game picks one from the round length.
+  Unless the host set a target, the final is one life: the last builder standing wins, and at the time limit the
+  taller tower wins. The slab speeds up as the tower grows; on Hard its speed also changes from floor to floor.
 - Players who are out, or done with the round, can watch another player's game live; click a name in the ranking to
   switch. The view runs about half a second behind. In Rat Smash and Jigsaw it shows the player's mouse, and in the two
   colour puzzles the tube or bolt they picked up.
@@ -54,7 +61,7 @@ stay in English.
 ## Technology
 
 - TypeScript everywhere, Vite for the client build, Vitest for tests.
-- Rendering: PixiJS (WebGL) for Cyber Liquid Tubes and Rat Smash, Three.js for Nut Sort, the Canvas 2D API for Neon
+- Rendering: PixiJS (WebGL) for Cyber Liquid Tubes and Rat Smash, Three.js for Nut Sort and Sky Tower, the Canvas 2D API for Neon
   Runner, Neon Bumpers, Block Drop, Gold Claw and the Jigsaw pieces. GSAP animates Rat Smash.
 - Server: Node.js with Fastify, `@fastify/websocket` for the rooms and `@fastify/static` for the built client.
 - The server owns the tournament. It picks each round's seed, keeps the clock, replays every player's moves or inputs

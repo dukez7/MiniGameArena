@@ -21,6 +21,7 @@ tiếng Anh.
 | Neon Bumpers | Cả phòng trên một sàn đấu co dần. Húc người khác văng ra ngoài và né bom. | Dễ, Trung bình, Khó |
 | Block Drop | Xếp khối rơi, xoá hàng để đạt điểm mục tiêu trước người khác. | Dễ, Trung bình, Khó |
 | Gold Claw | Thả móc đung đưa để kéo vàng và kim cương lên. Ai đủ điểm mục tiêu trước thì thắng. | Một mức |
+| Sky Tower | Thả các tấm khối đang trượt để xây tháp 3D, phần thò ra bị cắt mất. Ai đủ số tầng mục tiêu trước thì thắng. | Dễ, Trung bình, Khó |
 
 ## Luật chơi
 
@@ -44,6 +45,11 @@ tiếng Anh.
   6 (kéo chậm), kim cương 8, chuột ôm kim cương 10, đá 0. Rương bí ẩn ra trang sức (+15) hoặc đầu lâu (−5). TNT trừ 5
   điểm, nổ lan sang TNT gần đó và làm dây kéo cực chậm trong 6 giây. Cắt dây để bỏ món đang kéo thì mất 1 điểm. 20 giây
   cuối móc quay nhanh dần. Ai đủ điểm mục tiêu trước thì về đích, kể cả ở chung kết.
+- Sky Tower: một tấm khối trượt qua lại trên đỉnh tháp, bấm để thả. Phần thò ra ngoài bị cắt nên khối nhỏ dần, còn thả
+  gần như khít thì giữ nguyên cỡ. Trượt hẳn khỏi tháp thì phải xây lại từ đầu, đồng hồ vẫn chạy. Để yên không thả thì
+  sau hai lượt qua lại khối tự rơi. Chủ phòng đặt số tầng mục tiêu, để trống thì game tính theo thời gian màn. Nếu chủ
+  phòng không đặt mục tiêu, chung kết chỉ có một mạng: ai trụ lại cuối cùng thì thắng, hết giờ thì tháp cao hơn thắng.
+  Tháp càng cao khối trượt càng nhanh; ở độ Khó tốc độ còn đổi theo từng tầng.
 - Người đã bị loại hoặc đã xong màn có thể xem trực tiếp người khác chơi; bấm vào tên trong bảng xếp hạng để đổi người.
   Hình chậm khoảng nửa giây. Ở Rat Smash và Jigsaw thấy cả chuột của người chơi, ở hai game xếp màu thấy ống hoặc bu
   lông họ đang nhấc lên.
@@ -51,7 +57,7 @@ tiếng Anh.
 ## Công nghệ
 
 - TypeScript cho toàn bộ dự án, Vite để build client, Vitest để kiểm thử.
-- Đồ hoạ: PixiJS (WebGL) cho Cyber Liquid Tubes và Rat Smash, Three.js cho Nut Sort, Canvas 2D API cho Neon Runner,
+- Đồ hoạ: PixiJS (WebGL) cho Cyber Liquid Tubes và Rat Smash, Three.js cho Nut Sort và Sky Tower, Canvas 2D API cho Neon Runner,
   Neon Bumpers, Block Drop, Gold Claw và các mảnh Jigsaw. GSAP làm hiệu ứng chuyển động cho Rat Smash.
 - Server: Node.js với Fastify, `@fastify/websocket` cho các phòng và `@fastify/static` để phục vụ bản build.
 - Server quản lý cả giải: chọn seed cho từng màn, giữ đồng hồ, chạy lại nước đi hoặc thao tác của từng người để kiểm
