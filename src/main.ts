@@ -201,6 +201,7 @@ function howto(game: GameId, oneLife: boolean): string {
     jigsaw: [row('howto.place', taps(t('howto.drag')), 'howto.toFrame')],
     stack: [row('guide.move', keys('←', '→')), row('guide.rotate', keys('↑')), row('howto.soft', keys('↓')), row('howto.hard', keys('Space'))],
     hook: [row('hook.fire', keys('Space', '↓') + click), row('hook.cut', keys('↑'), 'hook.cutHint')],
+    tower: [row('tower.drop', keys('Space') + click, 'tower.dropHint'), ...(oneLife ? [] : [row('tower.rebuild', keys('R'), 'howto.afterFall')])],
   };
   return rows[game].join('');
 }
@@ -235,14 +236,21 @@ const hookGuide = (goal: number) => `<div class="cd-guide">
   <div class="cd-key"><span><kbd>↑</kbd><kbd class="ic">✂</kbd></span><b>${t('hook.cut')}</b><em>${t('hook.cutHint')}</em></div>
   <p>${t('guide.goal', { n: goal })} ${t('hook.rule')}</p>
 </div>`;
+/** Controls shown on Sky Tower's countdown screen. */
+const towerGuide = (goal: number) => `<div class="cd-guide">
+  <div class="cd-key"><span><kbd>Space</kbd><kbd>${t('guide.tap')}</kbd></span><b>${t('tower.drop')}</b><em>${t('tower.dropHint')}</em></div>
+  ${goal ? `<div class="cd-key"><span><kbd>R</kbd><kbd class="ic">⟳</kbd></span><b>${t('tower.rebuild')}</b><em>${t('howto.afterFall')}</em></div>` : ''}
+  <p>${goal ? `${t('tower.goalLine', { n: goal })} ${t('tower.rule')}` : t('tower.finalRule')}</p>
+</div>`;
 /** Neon Bumpers: the server runs one match for the whole room; everyone in the room watches it live. */
 const isFight = (r: RoomView) => r.round >= 0 && GAMES[r.rounds[r.round].game].kind === 'fight';
 /** Timed round (Neon Runner, Rat Smash): the server replays an input log live instead of a move list. */
 const isTimed = (r: RoomView) => r.round >= 0 && GAMES[r.rounds[r.round].game].kind === 'survival';
 const isRunner = (r: RoomView) => r.round >= 0 && r.rounds[r.round].game === 'runner';
 const isStack = (r: RoomView) => r.round >= 0 && r.rounds[r.round].game === 'stack';
-/** One life, ranked by who is still in: the runner final (earlier runner rounds race to a goal) and every sumo round. */
-const isSurvival = (r: RoomView) => (isRunner(r) && r.round === r.rounds.length - 1) || isFight(r);
+const isTower = (r: RoomView) => r.round >= 0 && r.rounds[r.round].game === 'tower';
+/** One life, ranked by who is still in: a timed round with no goal (runner and Sky Tower finals) and every sumo round. */
+const isSurvival = (r: RoomView) => (isTimed(r) && !r.total) || isFight(r);
 const diffLabel = (d: DiffKey) => t(`diff.${d}`);
 // Jigsaw and Gold Claw have one mode: no difficulty to show.
 const oneMode = (g: GameId) => g === 'jigsaw' || g === 'hook';
@@ -568,7 +576,7 @@ function statusOf(r: RoomView, p: PlayerView): string {
   if (isSurvival(r)) {
     if (isFight(r)) return p.deadMs !== null ? t('st.out', { t: formatTime(p.deadMs) }) : `${t(r.state === 'playing' ? 'st.onFloor' : 'st.survived')} · ${p.score} KO`;
     if (p.deadMs !== null) return t('st.fell', { t: formatTime(p.deadMs) });
-    return `${t(r.state === 'playing' ? 'st.running' : 'st.survived')} · ${p.score} ⚡`;
+    return `${t(r.state === 'playing' ? 'st.running' : 'st.survived')} · ${isTower(r) ? t('tower.floors', { n: p.score }) : `${p.score} ⚡`}`;
   }
   const pct = r.total ? Math.round((p.done / r.total) * 100) : 0;
   if (p.finishedMs !== null) return formatTime(p.finishedMs);
@@ -708,7 +716,7 @@ function finalLine(r: RoomView, p: PlayerView): { main: string; sub: string } {
   if (p.out !== null) return { main: t('round', { n: p.out + 1 }), sub: t('rank.out') };
   if (isSurvival(r)) {
     return p.deadMs === null
-      ? { main: t('final.lasted'), sub: t(isFight(r) ? 'final.kos' : 'final.orbs', { n: p.score }) }
+      ? { main: t('final.lasted'), sub: t(isFight(r) ? 'final.kos' : isTower(r) ? 'tower.floors' : 'final.orbs', { n: p.score }) }
       : { main: formatTime(p.deadMs), sub: t(isFight(r) ? 'final.offFloor' : 'final.fell') };
   }
   if (p.finishedMs !== null) return { main: formatTime(p.finishedMs), sub: t('final.final') };
@@ -894,7 +902,7 @@ function renderWinCard(r: RoomView, self: PlayerView | null, racers: PlayerView[
     el.winCard.innerHTML = `<div class="win-pop${fellDown || timedOut ? ' fell' : ''}">
       <div class="confetti" aria-hidden="true">${confetti}</div>
       <span class="win-rank" id="winRank"></span>
-      ${((k: Key) => `<h2 data-i18n="${k}">${t(k)}</h2>`)(timedOut ? 'win.timeout' : stayed ? 'win.stayed' : fellDown ? (isFight(r) ? 'win.offFloor' : isStack(r) ? 'win.toppedOut' : 'win.fell') : isRunner(r) ? 'win.goal' : hostGoal(r.rounds[r.round].game) ? 'win.points' : 'win.done')}
+      ${((k: Key) => `<h2 data-i18n="${k}">${t(k)}</h2>`)(timedOut ? 'win.timeout' : stayed ? 'win.stayed' : fellDown ? (isFight(r) ? 'win.offFloor' : isStack(r) ? 'win.toppedOut' : isTower(r) ? 'tower.missed' : 'win.fell') : isRunner(r) || isTower(r) ? 'win.goal' : hostGoal(r.rounds[r.round].game) ? 'win.points' : 'win.done')}
       <p class="win-time">${timedOut ? `${r.total ? Math.round((self.done / r.total) * 100) : 0}%` : stayed ? `${self.score} KO` : formatTime(fellDown ? self.deadMs! : self.finishedMs!)}</p>
       <p class="win-wait" id="winWait"></p>
     </div>`;
@@ -1003,7 +1011,7 @@ function tick(): void {
     el.countdown.innerHTML = count && spec
       ? count === 'go'
         ? `<small>${t('round', { n: r!.round + 1 })} · ${roundLabel(spec)}</small><span class="go">${t('go')}</span>`
-        : `<small>${t('round', { n: r!.round + 1 })} · ${roundLabel(spec)}</small><span>${count}</span>${spec.game === 'runner' ? runnerGuide(isSurvival(r!)) : spec.game === 'whack' ? whackGuide(r!.total, spec.diff === 'hard') : spec.game === 'sumo' ? sumoGuide() : spec.game === 'stack' ? stackGuide(r!.total) : spec.game === 'hook' ? hookGuide(r!.total) : ''}`
+        : `<small>${t('round', { n: r!.round + 1 })} · ${roundLabel(spec)}</small><span>${count}</span>${spec.game === 'runner' ? runnerGuide(isSurvival(r!)) : spec.game === 'whack' ? whackGuide(r!.total, spec.diff === 'hard') : spec.game === 'sumo' ? sumoGuide() : spec.game === 'stack' ? stackGuide(r!.total) : spec.game === 'hook' ? hookGuide(r!.total) : spec.game === 'tower' ? towerGuide(r!.total) : ''}`
       : '';
   }
   quiet = false;

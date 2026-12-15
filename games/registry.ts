@@ -10,9 +10,10 @@ import * as sumo from './sumo/core/sim.ts';
 import { adjacent, COLS, PIECES } from './jigsaw/core/puzzle.ts';
 import * as stack from './stack/core/sim.ts';
 import * as hook from './hook/core/sim.ts';
+import * as tower from './tower/core/sim.ts';
 
 export { DIFFS, isDiffKey, type DiffKey };
-export type GameId = 'liquid' | 'nut' | 'runner' | 'whack' | 'jigsaw' | 'sumo' | 'stack' | 'hook';
+export type GameId = 'liquid' | 'nut' | 'runner' | 'whack' | 'jigsaw' | 'sumo' | 'stack' | 'hook' | 'tower';
 export type Move = [number, number];
 
 export interface Puzzle {
@@ -83,7 +84,7 @@ export type GameDef = PuzzleDef | SurvivalDef | FightDef;
 
 const inRange = (state: number[][], [a, b]: Move) => a < state.length && b < state.length;
 
-export const GAMES: { liquid: PuzzleDef; nut: PuzzleDef; runner: SurvivalDef; whack: SurvivalDef; jigsaw: PuzzleDef; sumo: FightDef; stack: SurvivalDef; hook: SurvivalDef } = {
+export const GAMES: { liquid: PuzzleDef; nut: PuzzleDef; runner: SurvivalDef; whack: SurvivalDef; jigsaw: PuzzleDef; sumo: FightDef; stack: SurvivalDef; hook: SurvivalDef; tower: SurvivalDef } = {
   liquid: {
     kind: 'puzzle',
     id: 'liquid',
@@ -212,6 +213,22 @@ export const GAMES: { liquid: PuzzleDef; nut: PuzzleDef; runner: SurvivalDef; wh
     goal: (_diff, _seed, limitSec) => hook.goalFor(limitSec),
     maxAction: () => hook.CUT,
   },
+  // Goal rounds: race to a height, a miss may be followed by RESTART; the final is one life.
+  tower: {
+    kind: 'survival',
+    id: 'tower',
+    label: 'Sky Tower',
+    path: '/games/tower/',
+    hostGoal: true,
+    createSession: (diff, seed, goal) => tower.createRun(diff, seed, goal),
+    advance: (s, inputs, idx, until) => tower.advance(s as tower.Run, inputs, idx, until),
+    status(s) {
+      const { tick, best, goal, doneAt, dead, deadTick } = s as tower.Run;
+      return { tick, best: goal ? Math.min(best, goal) : best, doneAt, score: best, dead: dead && !goal, deadTick };
+    },
+    goal: (diff, _seed, limitSec, isFinal) => (isFinal ? 0 : tower.goalFor(diff, limitSec)),
+    maxAction: () => tower.RESTART,
+  },
 };
 
 /** The host may set this game's points goal in the lobby. */
@@ -220,7 +237,7 @@ export const watchable = (g: GameId) => GAMES[g].kind !== 'fight';
 export const hostGoal = (g: GameId) => { const d = GAMES[g]; return d.kind === 'survival' && !!d.hostGoal; };
 
 export function isGameId(x: unknown): x is GameId {
-  return x === 'liquid' || x === 'nut' || x === 'runner' || x === 'whack' || x === 'jigsaw' || x === 'sumo' || x === 'stack' || x === 'hook';
+  return x === 'liquid' || x === 'nut' || x === 'runner' || x === 'whack' || x === 'jigsaw' || x === 'sumo' || x === 'stack' || x === 'hook' || x === 'tower';
 }
 
 export function isMove(x: unknown): x is Move {

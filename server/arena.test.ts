@@ -8,6 +8,7 @@ import { autoplay as whackAutoplay, createSession as createWhack, goalFor, holeC
 import { BLAST_R, type Snap } from '../games/sumo/core/sim.ts';
 import * as stack from '../games/stack/core/sim.ts';
 import * as hook from '../games/hook/core/sim.ts';
+import * as tower from '../games/tower/core/sim.ts';
 import { createArena } from './arena.ts';
 import { randomInt } from 'node:crypto';
 
@@ -320,6 +321,41 @@ describe('arena', () => {
     }
     expect(h.view().state).toBe('playing');
     expect(h.view().endAt).toBe(endAt);
+  });
+
+  describe('Sky Tower rounds (height goal with restarts, one-life final)', () => {
+    const towerRound: RoundSpec = { game: 'tower', diff: 'medium', limitSec: 90 };
+    const playUntil = (v: RoomView, untilMs: number) => tower.autoplay(tower.createRun('medium', v.seed!, v.total), Math.floor(untilMs / TICK_MS));
+    const drive = (h: { view(): RoomView }, v: RoomView, players: [ReturnType<typeof room>['ps'][number], Move[]][], toMs: number) => {
+      for (let ms = 500; ms <= toMs; ms += 500) {
+        at(v, ms);
+        if (h.view().state !== 'playing' || h.view().round !== v.round) return;
+        for (const [p, log] of players) p.send({ t: 'progress', moves: log.filter(([t]) => t * TICK_MS <= ms) });
+      }
+    };
+
+    it('races to the height goal, keeps a missed player in, then ends the final at the last one standing', () => {
+      const { ps, host: h } = room(['A1', 'B2', 'C3', 'D4'], [towerRound, towerRound]);
+      h.send({ t: 'start' });
+      const v = h.view();
+      expect(v.total).toBe(tower.goalFor('medium', 90));
+      drive(h, v, [[ps[0], playUntil(v, 90_000)], [ps[1], playUntil(v, 6_000)], [ps[2], playUntil(v, 2_500)]], 95_000);
+      const r = h.view();
+      expect(r.state).toBe('result');
+      const pl = (i: number) => r.players.find((p) => p.id === ps[i].id)!;
+      expect(pl(0).finishedMs).toBeLessThan(40_000);
+      expect(pl(1).deadMs).toBeNull();
+      expect(pl(1).done).toBeGreaterThan(pl(2).done);
+      expect(r.ranking).toEqual(ps.map((p) => p.id));
+      expect(r.eliminated).toEqual([ps[3].id]);
+
+      while (h.view().state !== 'playing') vi.advanceTimersByTime(500);
+      const f = h.view();
+      expect(f.total).toBe(0);
+      drive(h, f, [[ps[0], playUntil(f, 90_000)], [ps[1], playUntil(f, 5_000)]], 60_000);
+      expect(h.view().state).toBe('final');
+      expect(h.view().standings).toEqual([ps[0].id, ps[1].id, ps[2].id, ps[3].id]);
+    });
   });
 
   describe('Block Drop rounds (race to the points goal, one life)', () => {
@@ -1155,6 +1191,13 @@ describe('bots', () => {
     const b = bots(host.view())[0];
     expect(b.score).toBeGreaterThan(0);
     expect(b.deadMs).toBeNull();
+  });
+
+  it('stacks slabs in Sky Tower', () => {
+    const { host } = withBots([{ game: 'tower', diff: 'easy', limitSec: 60 }, { game: 'tower', diff: 'easy', limitSec: 60 }], 1);
+    host.send({ t: 'start' });
+    at(host.view(), 30_000);
+    expect(bots(host.view())[0].done).toBeGreaterThan(3);
   });
 
   it('hooks gold in Gold Claw, stored as one mode', () => {

@@ -8,6 +8,7 @@ import * as runner from '../games/runner/core/sim.ts';
 import * as whack from '../games/whack/core/sim.ts';
 import * as stack from '../games/stack/core/sim.ts';
 import * as hook from '../games/hook/core/sim.ts';
+import * as tower from '../games/tower/core/sim.ts';
 
 const pick = ([lo, hi]: readonly [number, number]) => lo + Math.random() * (hi - lo);
 const TUNE = {
@@ -27,6 +28,8 @@ const TUNE = {
   stackGap: [3, 8],
   /** Gold Claw: ticks the claw hangs idle before the bot starts aiming again. */
   hookIdle: [20, 90],
+  /** Sky Tower: the round's worst aim error, in units off the tower's centre (base 1000). */
+  towerAim: [20, 110],
   /** Neon Bumpers: half the bots steer all round, the rest let go within this share of it. */
   fightStop: [0.2, 0.8],
 } as const;
@@ -56,6 +59,7 @@ export interface TimedBot { feed(untilTick: number): Move[] }
 
 export function timedBot(game: GameId, diff: DiffKey, seed: number, goal: number, limitSec: number): TimedBot {
   if (game === 'hook') return hookBot(seed, goal, limitSec);
+  if (game === 'tower') return towerBot(diff, seed, goal);
   return game === 'whack' ? whackBot(diff, seed, goal) : game === 'stack' ? stackBot(diff, seed, goal) : runnerBot(diff, seed, goal, limitSec);
 }
 
@@ -98,6 +102,37 @@ function hookBot(seed: number, goal: number, limitSec: number): TimedBot {
         const wasIdle = r.state === hook.IDLE;
         hook.step(r);
         if (!wasIdle && r.state === hook.IDLE) readyAt = r.tick + Math.round(pick(TUNE.hookIdle));
+      }
+      return log;
+    },
+  };
+}
+
+function towerBot(diff: DiffKey, seed: number, goal: number): TimedBot {
+  const r = tower.createRun(diff, seed, goal);
+  const worst = pick(TUNE.towerAim);
+  const aimFor = () => (Math.random() < 0.5 ? -1 : 1) * pick([0, worst]);
+  let aim = aimFor();
+  let restartAt = -1;
+  return {
+    feed(until) {
+      const log: Move[] = [];
+      const act = (a: number) => {
+        log.push([r.tick, a]);
+        tower.applyInput(r, a);
+      };
+      while (!tower.runOver(r) && r.tick < until) {
+        if (r.dead) {
+          if (restartAt < 0) restartAt = r.tick + Math.round(pick(TUNE.restartTicks));
+          if (r.tick >= restartAt) {
+            act(tower.RESTART);
+            restartAt = -1;
+          }
+        } else if (tower.autopilot(r, aim)) {
+          act(tower.DROP);
+          aim = aimFor();
+        }
+        tower.step(r);
       }
       return log;
     },
