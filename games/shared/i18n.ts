@@ -229,6 +229,8 @@ const vi = {
   'drift.freeze': 'Tia băng',
   'drift.hole': 'Hố đen',
   'drift.wave': 'Sóng xung kích',
+  'drift.swap': 'Đổi chỗ',
+  'drift.swapWarn': 'Sắp bị đổi chỗ! Bật khiên để chặn',
   'drift.lost': 'Trôi ra không gian',
   'drift.respawn': 'Hồi sinh sau {n} s',
   // arena
@@ -561,6 +563,8 @@ const en: Record<Key, string> = {
   'drift.freeze': 'Freeze ray',
   'drift.hole': 'Black hole',
   'drift.wave': 'Shockwave',
+  'drift.swap': 'Swap',
+  'drift.swapWarn': 'Swap incoming! A shield blocks it',
   'drift.lost': 'Lost in space',
   'drift.respawn': 'Respawn in {n} s',
   'arena.timeLeft': 'Time left',

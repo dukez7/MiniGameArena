@@ -54,6 +54,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   background: #e8322f; color: #fff; font-weight: 900; font-size: 15px; letter-spacing: 0.5px; box-shadow: 0 0 20px rgba(232, 50, 47, 0.6);
   animation: warn 0.4s ease-in-out infinite alternate;
 }
+.warn.swap { background: #7b3fe4; box-shadow: 0 0 22px rgba(160, 100, 255, 0.7); }
 @keyframes warn { from { opacity: 1; } to { opacity: 0.55; } }
 
 .speedo { position: absolute; right: 18px; bottom: 16px; text-align: right; }

@@ -32,6 +32,8 @@ export const HOP = 6;
 export const FREEZE = 7;
 export const HOLE = 8;
 export const WAVE = 9;
+/** Both maps, never for the leader: trade places with the racer just ahead. */
+export const SWAP = 10;
 /** Room event: [tick, kind, from slot, target slot, x·10, y·10]. HIT: a missile lands on `target`. TRAP: oil at (x, y), live from `tick`. */
 export type Ev = number[];
 export const EV_HIT = 0;
@@ -40,6 +42,17 @@ export const EV_TRAP = 1;
 export const EV_FREEZE = 2;
 export const EV_HOLE = 3;
 export const EV_WAVE = 4;
+/** [T, EV_SWAP, from, target or -1, 0, 0]: a swap lands at T; the target is warned until then. */
+export const EV_SWAP = 5;
+/** [T, EV_PLACE, slot, cp, point, offset·10]: the server's answer to a swap, where a racer comes out at T. */
+export const EV_PLACE = 6;
+/** [tick, EV_REROLL, slot, 0, 0, 0]: the leader's swap pickup at that tick is a boost (space: a warp) instead. */
+export const EV_REROLL = 7;
+/** `Used.item` of a swap pickup, so the server can reroll it for the leader. */
+export const PICKED_SWAP = 31;
+export const PORT_TICKS = 120;
+/** A racer whose place has not come yet waits this long, then comes back where it was. */
+const PORT_WAIT = 60;
 /** A missile lands this long after it is fired; a trap is live this long after it is dropped, and for TRAP_LIFE ticks. */
 export const MISSILE_TICKS = 60;
 export const TRAP_ARM = 30;
@@ -76,6 +89,8 @@ export const METEOR_R = 3.2;
 /** Space: a wheel this far past an open edge loses the deck's pull; a rail stands this far out. */
 export const EDGE = 0.9;
 export const RAIL = 0.6;
+/** Height of the space rails' top: a kart flying higher passes over them. */
+export const RAIL_TOP = 1.15;
 
 /** Top speed in m/tick (0.6 = 36 m/s), and while boosting. */
 export const VMAX = 0.6;
@@ -184,6 +199,11 @@ export interface Run {
   knockAt: number;
   armHit: number[];
   holesHit: number[];
+  /** In a swap portal (no driving) until a place event at `portEnd`, or PORT_WAIT later; `portFrom` when it went in, `portedAt` when it last came out. */
+  port: boolean;
+  portFrom: number;
+  portEnd: number;
+  portedAt: number;
 }
 export interface Used { tick: number; item: number; x: number; y: number }
 
@@ -197,6 +217,7 @@ export function createRun(diff: DiffKey, seed: number, goal: number, slot = 0, e
     drift: 0, charge: 0, boost: 0, boostAt: -1, padAt: -1, wallAt: -1, onPad: -1, offroad: false, lapTicks: [], doneAt: -1,
     flying: false, alt: 0, vz: 0, air: 0, jumpAt: -1, landAt: -1, hop: false,
     lost: 0, lostAt: -1, lostSide: 0, safe: 0, frozen: 0, warpAt: -1, warpX: 0, warpY: 0, knockAt: -1, armHit: t.arms.map(() => -999), holesHit: [],
+    port: false, portFrom: -1, portEnd: -1, portedAt: -1,
   };
 }
 
@@ -209,8 +230,8 @@ export const progress = (r: Run) => Math.min(r.cp / CP, r.goal);
 /** Item for a racer's n-th pickup: the same sequence for everyone in the round. */
 export function itemFor(seed: number, n: number, space = false): number {
   const v = mulberry32(((seed ^ 0x17e3) + n * 0x9e37) | 0)() * 100;
-  if (space) return v < 22 ? WARP : v < 40 ? HOP : v < 62 ? FREEZE : v < 82 ? HOLE : WAVE;
-  return v < 35 ? BOOST : v < 60 ? SHIELD : v < 80 ? MISSILE : TRAP;
+  if (space) return v < 20 ? WARP : v < 37 ? HOP : v < 57 ? FREEZE : v < 76 ? HOLE : v < 86 ? WAVE : SWAP;
+  return v < 33 ? BOOST : v < 56 ? SHIELD : v < 76 ? MISSILE : v < 86 ? TRAP : SWAP;
 }
 
 /** A satellite arm at a tick: its pivot and unit direction across the road; it swings over the road and back every ARM_EVERY ticks. */
@@ -250,6 +271,11 @@ export function standing(r: Run): number {
   return r.cp * t.n + ((r.seg - t.cps[r.cp % CP] + t.n) % t.n);
 }
 
+/** `standing` carried on to a later tick at the kart's speed: the server compares runs judged at different ticks. */
+export function standingAt(r: Run, tick: number): number {
+  return standing(r) + (runOver(r) ? 0 : (Math.max(0, tick - r.tick) * speed(r)) / STEP);
+}
+
 /** Laps that fit in ~65% of the round at a typical pace (lap length from the seed's track). */
 export function goalFor(diff: DiffKey, seed: number, limitSec: number): number {
   const pace = { easy: 0.44, medium: 0.4, hard: 0.36 }[diff];
@@ -269,8 +295,8 @@ export function applyInput(r: Run, action: number): void {
 
 function useItem(r: Run): void {
   const it = r.item;
-  if (!it || r.stun > 0 || r.lost > 0 || r.frozen > 0) return;
-  if (it === HOP && r.flying) return;
+  if (!it || r.stun > 0 || r.lost > 0 || r.frozen > 0 || r.port) return;
+  if ((it === HOP || it === SWAP) && r.flying) return;
   r.item = 0;
   if (it === BOOST) startBoost(r, ITEM_BOOST);
   else if (it === SHIELD) r.shield = SHIELD_TICKS;
@@ -283,6 +309,9 @@ function useItem(r: Run): void {
     r.jumpAt = r.tick;
     r.drift = 0;
     r.charge = 0;
+  } else if (it === SWAP) {
+    enterPort(r, r.tick + PORT_TICKS);
+    r.used.push({ tick: r.tick, item: it, x: r.x, y: r.y });
   } else if (it === TRAP || it === HOLE) r.used.push({ tick: r.tick, item: it, x: r.x - r.hx * 3, y: r.y - r.hy * 3 });
   else r.used.push({ tick: r.tick, item: it, x: r.x, y: r.y });
 }
@@ -310,6 +339,53 @@ function place(r: Run, i: number, f: number): void {
   r.yaw = 0;
   r.drift = 0;
   r.charge = 0;
+}
+
+function enterPort(r: Run, end: number): void {
+  [r.port, r.portFrom, r.portEnd] = [true, r.tick, end];
+  r.drift = 0;
+  r.charge = 0;
+  r.boost = 0;
+}
+
+/** Out of the portal at the event's point and offset (past any gap), nose along the road, speed kept. */
+function teleport(r: Run, e: Ev): void {
+  const t = r.track;
+  const f = Math.max(0, r.vx * r.hx + r.vy * r.hy);
+  let i = e[4];
+  let off = Math.max(-t.hw + 1, Math.min(t.hw - 1, e[5] / 10));
+  r.cp = e[3];
+  while (isGap(t, i)) {
+    i = (i + 1) % t.n;
+    off = 0;
+    if (i === t.cps[(r.cp + 1) % CP]) r.cp++;
+  }
+  place(r, i, f);
+  r.x += -t.ty[i] * off;
+  r.y += t.tx[i] * off;
+  r.lapTicks.length = Math.min(r.lapTicks.length, Math.floor(r.cp / CP));
+  while (r.lapTicks.length < Math.floor(r.cp / CP)) r.lapTicks.push(r.tick);
+  [r.port, r.portedAt] = [false, r.tick];
+  [r.flying, r.hop, r.air, r.vz, r.lost, r.stun, r.frozen] = [false, false, 0, 0, 0, 0, 0];
+  r.alt = heightAt(t, i, r.x, r.y);
+}
+
+/** A missile that reaches the user while it is going in calls the swap off. */
+export const swapCancelled = (e: Ev, events: readonly Ev[]) =>
+  events.some((o) => o[1] === EV_HIT && o[3] === e[2] && o[0] > e[0] - PORT_TICKS && o[0] < e[0]);
+
+/** Swap portals at this tick: a place event moves the kart; a swap aimed at it is blocked by a shield, else it goes in. */
+function portals(r: Run): void {
+  const at = r.events.find((e) => e[0] === r.tick && e[1] === EV_PLACE && e[2] === r.slot);
+  if (at) teleport(r, at);
+  else if (r.port && r.portEnd > r.portFrom && r.events.some((e) => e[0] === r.tick && e[1] === EV_HIT && e[3] === r.slot)) {
+    // Shot while going in: back on the road, and the hit lands as usual this tick.
+    [r.port, r.portedAt] = [false, r.tick];
+  } else if (!r.port && r.lost <= 0 && r.events.some((e) => e[0] === r.tick && e[1] === EV_SWAP && e[3] === r.slot && !swapCancelled(e, r.events))) {
+    if (r.shield > 0) [r.shield, r.blockAt] = [0, r.tick];
+    else enterPort(r, r.tick);
+  }
+  if (r.port && r.tick >= r.portEnd + PORT_WAIT) [r.port, r.portedAt] = [false, r.tick];
 }
 
 /** Space: the deck's pull is gone; the kart floats off and comes back at its last checkpoint. */
@@ -387,6 +463,10 @@ function touch(r: Run): void {
     if (r.item) return;
     r.item = itemFor(r.seed, r.pickups++, t.space);
     r.itemAt = r.tick;
+    if (r.item !== SWAP) return;
+    r.used.push({ tick: r.tick, item: PICKED_SWAP, x: r.x, y: r.y });
+    const re = r.events.find((e) => e[0] === r.tick && e[1] === EV_REROLL && e[2] === r.slot);
+    if (re) r.item = t.space ? WARP : BOOST;
   });
   if (r.flying) return;
   t.crates.forEach((c, k) => {
@@ -479,11 +559,35 @@ export function eventFor(use: Used, slot: number, mine: number, rivals: { slot: 
   if (use.item === TRAP) return [use.tick + TRAP_ARM, EV_TRAP, slot, -1, x, y];
   if (use.item === HOLE) return [use.tick + HOLE_ARM, EV_HOLE, slot, -1, x, y];
   if (use.item === WAVE) return [use.tick + WAVE_DELAY, EV_WAVE, slot, -1, x, y];
+  if (use.item === SWAP || use.item === PICKED_SWAP) {
+    const next = rivals.filter((o) => o.standing > mine).sort((a, b) => a.standing - b.standing)[0];
+    if (use.item === SWAP) return [use.tick + PORT_TICKS, EV_SWAP, slot, next ? next.slot : -1, 0, 0];
+    return next ? null : [use.tick, EV_REROLL, slot, 0, 0, 0];
+  }
   if (use.item !== MISSILE && use.item !== FREEZE) return null;
   const ahead = rivals.filter((o) => o.standing > mine).sort((a, b) => a.standing - b.standing)[0];
   const target = ahead ?? rivals.filter((o) => o.standing <= mine).sort((a, b) => b.standing - a.standing)[0];
   if (!target) return null;
   return use.item === FREEZE ? [use.tick + FREEZE_FLY, EV_FREEZE, slot, target.slot, 0, 0] : [use.tick + MISSILE_TICKS, EV_HIT, slot, target.slot, 0, 0];
+}
+
+/** Server side: the tick by which a swap needs its place events, or -1 (not a swap, or answered). */
+export function swapDue(e: Ev, events: readonly Ev[]): number {
+  if (e[1] !== EV_SWAP || swapCancelled(e, events)) return -1;
+  return events.some((o) => o[0] === e[0] && o[1] === EV_PLACE && o[2] === e[2]) ? -1 : e[0];
+}
+
+/**
+ * Server side: where the two racers of a swap come out, from their runs replayed to its tick (`at(slot)`, null if gone).
+ * A target that finished, floats in space or blocked it with a shield sends the user back out where it went in.
+ */
+export function swapPlaces(e: Ev, at: (slot: number) => Run | null): Ev[] {
+  const a = at(e[2]);
+  if (!a) return [];
+  const spot = (r: Run) => [r.cp, r.seg, Math.round(offset(r.track, r.seg, r.x, r.y) * 10)];
+  const b = e[3] >= 0 ? at(e[3]) : null;
+  if (!b || runOver(b) || b.lost > 0 || b.blockAt === e[0]) return [[e[0], EV_PLACE, e[2], ...spot(a)]];
+  return [[e[0], EV_PLACE, e[2], ...spot(b)], [e[0], EV_PLACE, e[3], ...spot(a)]];
 }
 
 /** A fresh run with the same slot and event log, replayed to `untilTick`: used when an event lands in a run's past. */
@@ -501,6 +605,8 @@ function startBoost(r: Run, ticks: number): void {
 export function step(r: Run): void {
   if (runOver(r)) return;
   r.tick++;
+  portals(r);
+  if (r.port) return;
   if (r.lost > 0) {
     if (--r.lost === 0) respawn(r);
     return;
@@ -592,7 +698,8 @@ export function step(r: Run): void {
   }
   r.offroad = !t.space && Math.abs(d) > t.hw;
   const over = Math.abs(d) - (t.space ? t.hw + RAIL : t.hw + VERGE);
-  const walled = !t.space || (t.rail[i] & (d > 0 ? RAIL_L : RAIL_R)) !== 0;
+  // Space rails are drawn only along the deck and stop nothing above their top: a jump can carry a kart off into space.
+  const walled = !t.space || ((t.rail[i] & (d > 0 ? RAIL_L : RAIL_R)) !== 0 && !isGap(t, i) && !(r.flying && (r.air > RAIL_TOP || over > 0.5)));
   if (over > 0 && walled) {
     const sg = Math.sign(d);
     const nx = -t.ty[i];
@@ -664,9 +771,9 @@ function fly(r: Run, was: number, f: number): void {
     lose(r, 0);
     return;
   }
-  // Out past an open edge, the deck has nothing to land on.
+  // Out past an open edge, or over a rail from the air: the deck has nothing to land on.
   const d = offset(t, r.seg, r.x, r.y);
-  if (t.space && Math.abs(d) > t.hw + EDGE && !(t.rail[r.seg] & (d > 0 ? RAIL_L : RAIL_R))) {
+  if (t.space && Math.abs(d) > t.hw + (t.rail[r.seg] & (d > 0 ? RAIL_L : RAIL_R) ? RAIL + 0.3 : EDGE)) {
     lose(r, Math.sign(d));
     return;
   }
@@ -747,7 +854,8 @@ export function autopilot(r: Run, skill = 1): number {
 
 /** Whether a driver would use the held item now: at once, except a shield waits for an incoming missile (or 4 s). */
 export function wantsItem(r: Run): boolean {
-  if (!r.item || r.stun > 0 || r.lost > 0 || r.frozen > 0 || r.tick - r.itemAt < 20) return false;
+  if (!r.item || r.stun > 0 || r.lost > 0 || r.frozen > 0 || r.port || r.tick - r.itemAt < 20) return false;
+  if (r.item === SWAP) return !r.flying;
   if (r.item === HOP) return !r.flying;
   if (r.item !== SHIELD) return true;
   return r.tick - r.itemAt > 240 || r.events.some((e) => e[1] === EV_HIT && e[3] === r.slot && e[0] > r.tick && e[0] - r.tick < 40);

@@ -268,6 +268,15 @@ export const sfx = {
     [1760, 2093, 2637].forEach((f, i) => tone(f, 0.3, 'triangle', 0.04, 0.05 + i * 0.06));
   },
   hole: () => tone(180, 1.2, 'sine', 0.1, 0, 40),
+  /** Into a swap portal: a 2 s rising hum with a shimmer on top. */
+  portIn: () => {
+    tone(160, 2, 'sine', 0.08, 0, 900);
+    [880, 1175, 1568, 2093].forEach((f, i) => tone(f, 0.3, 'triangle', 0.035, 1.2 + i * 0.12));
+  },
+  portOut: () => {
+    tone(2000, 0.4, 'sine', 0.07, 0, 300);
+    [1047, 784, 523].forEach((f, i) => tone(f, 0.16, 'triangle', 0.06, 0.05 + i * 0.06));
+  },
   wave: () => {
     burst(0.7, 700, 0.25);
     tone(140, 0.6, 'sine', 0.12, 0, 50);

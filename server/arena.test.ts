@@ -421,8 +421,19 @@ describe('arena', () => {
       }
     };
     const eventsOf = (p: { sent: ServerMsg[] }) => [...p.sent].reverse().find((m) => m.t === 'events') as { events: number[][] } | undefined;
-    /** Logs replayed blind can't dodge: racers that must not hit anyone drop their item uses. */
-    const noItems = (log: Move[]) => log.filter(([, k]) => k !== drift.USE);
+    /** Autopilot keys of a racer that never uses its items, so a replay of the log takes the same line. */
+    const plain = (r: drift.Run, until: number, skill = 1) => {
+      const log: Move[] = [];
+      while (!drift.runOver(r) && r.tick < until) {
+        const k = drift.autopilot(r, skill);
+        if (k !== r.keys) {
+          log.push([r.tick, k]);
+          drift.applyInput(r, k);
+        }
+        drift.step(r);
+      }
+      return log;
+    };
     const hits = (p: { sent: ServerMsg[] }) => (eventsOf(p)?.events ?? []).filter((e) => e[1] === drift.EV_HIT);
     const msAfter = (tick: number) => Math.ceil(((tick + 2) * TICK_MS) / 500) * 500;
     /** Autopilot log of a racer nobody hits, up to the first missile it fires. */
@@ -452,10 +463,11 @@ describe('arena', () => {
       h.send({ t: 'start' });
       const v = h.view();
       expect(v.total).toBe(drift.goalFor('hard', v.seed!, 150));
-      expect(v.roster).toEqual(ps.map((p) => p.id));
-      const a = noItems(drift.autoplay(drift.createRun('hard', v.seed!, v.total, 0, []), 9000));
-      const b = noItems(drift.autoplay(drift.createRun('hard', v.seed!, v.total, 1, []), Math.floor(40_000 / TICK_MS), [], 0.3));
-      const c = noItems(drift.autoplay(drift.createRun('hard', v.seed!, v.total, 2, []), Math.floor(8_000 / TICK_MS), [], 0.3));
+      // Karts are dealt in a seeded order: everyone gets one, not by join order.
+      expect([...v.roster!].sort()).toEqual(ps.map((p) => p.id).sort());
+      const a = plain(drift.createRun('hard', v.seed!, v.total, 0, []), 9000);
+      const b = plain(drift.createRun('hard', v.seed!, v.total, 1, []), Math.floor(40_000 / TICK_MS), 0.3);
+      const c = plain(drift.createRun('hard', v.seed!, v.total, 2, []), Math.floor(8_000 / TICK_MS), 0.3);
       drive(h, v, [[ps[0], a], [ps[1], b], [ps[2], c]], 152_000);
       while (h.view().state === 'playing') vi.advanceTimersByTime(500);
       const r = h.view();
@@ -481,6 +493,39 @@ describe('arena', () => {
       expect(ghost.flatMap((g) => g.moves)).toEqual(log.filter(([t]) => t * TICK_MS <= end));
     });
 
+    it('a swap is warned at once and both places come from the server before it lands', () => {
+      const { ps, host: h } = room(['A1', 'B2'], [driftRound]);
+      h.send({ t: 'start' });
+      const v = h.view();
+      // A trails, braking now and then, using its other items, until it holds a swap; then it fires it.
+      const ra = drift.createRun('hard', v.seed!, v.total, 0, []);
+      const a: Move[] = [];
+      while (!(ra.item === drift.SWAP && ra.tick - ra.itemAt > 60) && ra.tick < 8000) {
+        const k = drift.autopilot(ra) | (ra.tick % 3 ? 0 : drift.BRAKE);
+        if (k !== ra.keys) {
+          a.push([ra.tick, k]);
+          drift.applyInput(ra, k);
+        }
+        if (ra.item !== drift.SWAP && drift.wantsItem(ra)) {
+          a.push([ra.tick, drift.USE]);
+          drift.applyInput(ra, drift.USE);
+        }
+        drift.step(ra);
+      }
+      expect(ra.item).toBe(drift.SWAP);
+      const U = ra.tick;
+      a.push([U, drift.USE]);
+      const T = U + drift.PORT_TICKS;
+      // B drives ahead, through the hits of A's missiles as the server will log them.
+      const hitsOnB = ra.used.map((u) => drift.eventFor(u, 0, 0, [{ slot: 1, standing: 1 }])).filter((e) => e !== null).sort((x, y) => x[0] - y[0]);
+      const b = plain(drift.createRun('hard', v.seed!, v.total, 1, hitsOnB), 9000);
+      drive(h, v, [[ps[0], a], [ps[1], b]], msAfter(U));
+      expect(eventsOf(ps[1])!.events).toContainEqual([T, drift.EV_SWAP, 0, 1, 0, 0]);
+      drive(h, v, [[ps[0], a], [ps[1], b]], msAfter(T), msAfter(U) + 500);
+      const places = eventsOf(ps[1])!.events.filter((e) => e[1] === drift.EV_PLACE);
+      expect(places.map((e) => [e[0], e[2]])).toEqual([[T, 0], [T, 1]]);
+    });
+
     it('a USE without an item makes no event', () => {
       const { ps, host: h } = room(['A1', 'B2'], [driftRound]);
       h.send({ t: 'start' });
@@ -494,7 +539,7 @@ describe('arena', () => {
       h.send({ t: 'start' });
       const v = h.view();
       const { log } = firstMissile(v);
-      const b = noItems(drift.autoplay(drift.createRun('hard', v.seed!, 9, 1, []), Math.floor(40_000 / TICK_MS), [], 0.5));
+      const b = plain(drift.createRun('hard', v.seed!, 9, 1, []), Math.floor(40_000 / TICK_MS), 0.5);
       // A's inputs reach the server 1 s late (batched every 0.5 s, still after the judge), B's on time: B's runs are already past some hits.
       for (let ms = 500; ms <= 40_000; ms += 500) {
         at(v, ms);

@@ -7,6 +7,7 @@ import { autopilot as fightAutopilot, IDLE, TICK_MS as FIGHT_TICK_MS, type Input
 import { isPointer, MAX_MOVES } from '../games/shared/embed.ts';
 import { LIMITS, type PlayerView, type RoomState, type RoomView, type RoundSpec, type ServerMsg, type Params } from '../src/net/protocol.ts';
 import { isSpace } from '../games/drift/core/track.ts';
+import { mulberry32 } from '../games/liquid/core/generator.ts';
 import type { Key } from '../games/shared/i18n.ts';
 import { eliminate, finalTarget, overallStandings, quota, rankByScore, rankRound, rankSurvival } from './rules.ts';
 import { fightStopMs, puzzlePace, solvePuzzle, timedBot, type TimedBot } from './bots.ts';
@@ -28,6 +29,8 @@ const MAX_POINTERS_PER_SEC = 20;
 const FIGHT_POLL_MS = 10;
 /** Shared-world races: the room's event log stops growing here. */
 const MAX_EVENTS = 512;
+/** A swap is answered this many ticks before it lands, so the places reach the pages in time. */
+const SETTLE_LEAD_TICKS = 20;
 
 interface Player {
   id: string;
@@ -321,7 +324,15 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
     for (const p of room.players.values()) Object.assign(p, { watch: null, ghostSent: new Map(), eventsSent: 0, loaded: false });
     const world = game.kind === 'survival' ? game.world : undefined;
     room.events = [];
-    if (world) room.roster = alive(room).map((p) => p.id);
+    if (world) {
+      // Shuffled by the seed: each race hands out the karts (one animal a slot) in a new order.
+      room.roster = alive(room).map((p) => p.id);
+      const rnd = mulberry32(room.seed ^ 0x5eed);
+      for (let i = room.roster.length - 1; i > 0; i--) {
+        const j = Math.floor(rnd() * (i + 1));
+        [room.roster[i], room.roster[j]] = [room.roster[j], room.roster[i]];
+      }
+    }
     for (const p of alive(room)) {
       Object.assign(p, { finishedMs: null, done: 0, doneAt: 0, timedOut: false, ...noRun() });
       if (game.kind === 'survival') p.run = game.createSession(spec.diff, room.seed, room.goal, spec.limitSec);
@@ -395,15 +406,33 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
     if (!world || !p.ahead || !p.inputs.length) return;
     const game = timedGame(room);
     p.aheadApplied = game.advance(p.ahead, p.inputs, p.aheadApplied, p.inputs[p.inputs.length - 1][0]);
-    const place = (q: Player) => Math.max(world.standing(q.run!), q.ahead ? world.standing(q.ahead) : 0);
+    // Every racer at the use's tick: the judged runs lag the wall clock, the look-ahead ones stop at their last input.
+    const place = (q: Player, tick: number) => Math.max(world.standing(q.run!, tick), q.ahead ? world.standing(q.ahead, tick) : 0);
     for (const use of world.uses(p.ahead)) {
-      if (p.usesDone.includes(use.tick) || room.events.length >= MAX_EVENTS) continue;
-      p.usesDone.push(use.tick);
+      const key = use.tick * 32 + use.item;
+      if (p.usesDone.includes(key) || room.events.length >= MAX_EVENTS) continue;
+      p.usesDone.push(key);
       const rivals = alive(room)
         .filter((q) => q !== p && q.run && q.finishedMs === null && !world.over(q.run))
-        .map((q) => ({ slot: room.roster.indexOf(q.id), standing: place(q) }));
-      const ev = world.eventFor(use, room.roster.indexOf(p.id), place(p), rivals);
+        .map((q) => ({ slot: room.roster.indexOf(q.id), standing: place(q, use.tick) }));
+      const ev = world.eventFor(use, room.roster.indexOf(p.id), place(p, use.tick), rivals);
       if (ev) addEvent(room, ev);
+    }
+  };
+
+  /** Shared-world races: events due soon (swaps) get their answer, from the racers' runs replayed to that tick. */
+  const settle = (room: Room) => {
+    const world = worldOf(room);
+    if (!world) return;
+    const now = (Date.now() - room.startAt!) / TICK_MS;
+    for (const ev of [...room.events]) {
+      const due = world.due(ev, room.events);
+      if (due < 0 || now < due - SETTLE_LEAD_TICKS) continue;
+      const at = (slot: number) => {
+        const q = room.players.get(room.roster[slot]);
+        return q?.run ? world.rebuild(q.ahead ?? q.run, q.inputs, ev[0]) : null;
+      };
+      for (const e of world.answer(ev, at)) addEvent(room, e);
     }
   };
 
@@ -472,6 +501,7 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
   const judge = (room: Room) => {
     if (room.state !== 'playing') return;
     feedBots(room);
+    settle(room);
     const at = Date.now() - room.startAt! - GRACE_MS;
     let changed = false;
     for (const p of alive(room)) if (stepRunner(room, p, at)) changed = true;

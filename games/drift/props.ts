@@ -5,7 +5,7 @@ import {
   Shape, ShapeGeometry, TorusGeometry, Vector3, DoubleSide,
 } from 'three';
 import type { Fx } from './fx.ts';
-import { barrelAt, EV_HIT, EV_TRAP, MISSILE_TICKS, TRAP_ARM, TRAP_LIFE, type Run } from './core/sim.ts';
+import { barrelAt, EV_HIT, EV_SWAP, swapCancelled, EV_TRAP, MISSILE_TICKS, PORT_TICKS, TICK_MS, TRAP_ARM, TRAP_LIFE, type Run } from './core/sim.ts';
 import { heightAt, type Track } from './core/track.ts';
 import type { Pose } from './scene.ts';
 import { crystal, rockGeometry } from './space.ts';
@@ -126,6 +126,27 @@ function oilTexture(): CanvasTexture {
   }, false);
 }
 
+/** A swirling swap portal: soft violet arms turning into a bright core, a glowing rim; `open` 0..1 fades and grows it. */
+const portalMaterial = () => new ShaderMaterial({
+  transparent: true,
+  depthWrite: false,
+  side: DoubleSide,
+  blending: AdditiveBlending,
+  uniforms: { time: { value: 0 }, open: { value: 0 } },
+  vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `uniform float time; uniform float open; varying vec2 vUv;
+    void main() {
+      vec2 p = vUv * 2.0 - 1.0; float r = length(p); float a = atan(p.y, p.x);
+      float arms = 0.5 + 0.5 * sin(a * 3.0 + r * 9.0 - time * 5.0);
+      float body = smoothstep(1.0, 0.15, r);
+      float rim = exp(-pow((r - 0.86) * 9.0, 2.0));
+      float core = exp(-r * r * 9.0);
+      vec3 col = mix(vec3(0.36, 0.16, 0.9), vec3(0.45, 0.85, 1.0), arms) * body * (0.35 + 0.65 * arms) + vec3(0.85, 0.6, 1.0) * rim * 1.3 + vec3(1.0) * core * 0.8;
+      gl_FragColor = vec4(col * open * smoothstep(1.0, 0.94, r), 1.0);
+    }`,
+});
+const ease = (u: number) => u * u * (3 - 2 * u);
+
 /** A soft rim-lit bubble: clear in the middle, glowing at the edge. */
 const bubbleMaterial = () => new ShaderMaterial({
   transparent: true,
@@ -141,7 +162,11 @@ const bubbleMaterial = () => new ShaderMaterial({
 interface Flight { from: Vector3; target: number; shooter: number; hit: boolean; trail: number }
 /** A kart on screen, for the effects. */
 export interface Car { run: Run; pose: Pose; root: Object3D }
-interface CarFx { hit: number; block: number; boost: number; traps: number; shieldAt: number; bubble: Mesh | null; stars: Group | null; trail: number }
+interface CarFx {
+  hit: number; block: number; boost: number; traps: number; shieldAt: number; bubble: Mesh | null; stars: Group | null; trail: number;
+  /** Swap portal: the mesh, when the kart went in (and from which tick), when it came out, the warning's anchor, the last swirl puff. */
+  portal: Mesh<CircleGeometry, ShaderMaterial> | null; inFrom: number; inT: number; out: number; outT: number; warn: number; warnT: number; swirl: number;
+}
 
 function starGeometry(): ShapeGeometry {
   const sh = new Shape();
@@ -297,7 +322,7 @@ export class Props {
   private carFx(root: Object3D, r: Run): CarFx {
     let c = this.cars.get(root);
     if (!c) {
-      c = { hit: r.hitAt, block: r.blockAt, boost: r.boostAt, traps: r.trapsHit.length, shieldAt: -1, bubble: null, stars: null, trail: 0 };
+      c = { hit: r.hitAt, block: r.blockAt, boost: r.boostAt, traps: r.trapsHit.length, shieldAt: -1, bubble: null, stars: null, trail: 0, portal: null, inFrom: -1, inT: 0, out: r.portedAt, outT: -1e9, warn: -1, warnT: 0, swirl: 0 };
       this.cars.set(root, c);
     }
     return c;
@@ -468,6 +493,8 @@ export class Props {
         }
       }
 
+      this.portal(c, q, p, root, now);
+
       // Dizzy stars circle the driver's head during a spin-out.
       const dizzy = q.stun > 0;
       if (dizzy && !c.stars) {
@@ -487,5 +514,70 @@ export class Props {
       }
     }
     this.bubbleMat.uniforms.time.value = s;
+  }
+
+  /**
+   * Swap portals. The user rises, spins and shrinks into a portal over its head; the target gets a portal over its head
+   * for the warning and is pulled up into it at the end (unless shielded); both drop out of a closing portal at the new spot.
+   */
+  private portal(c: CarFx, q: Run, p: Pose, root: Object3D, now: number): void {
+    const fx = this.fx;
+    const gy = root.position.y;
+    const top = (y: number) => new Vector3(p.x, y, -p.y);
+    let open = 0;
+    let pull = 0;
+    const at = gy + 4.2;
+    const warn = q.events.find((e) => e[1] === EV_SWAP && e[3] === q.slot && q.tick >= e[0] - PORT_TICKS && q.tick < e[0] && !swapCancelled(e, q.events));
+    if (q.port) {
+      if (c.inFrom !== q.portFrom) [c.inFrom, c.inT] = [q.portFrom, now - (q.tick - q.portFrom) * TICK_MS];
+      const u = Math.min(1, (now - c.inT) / (Math.max(30, q.portEnd - q.portFrom) * TICK_MS));
+      open = Math.min(1, u * 3);
+      pull = q.portEnd > q.portFrom ? ease(u) : 1;
+    } else if (warn) {
+      if (c.warn !== warn[0]) [c.warn, c.warnT] = [warn[0], now - (q.tick - warn[0] + PORT_TICKS) * TICK_MS];
+      const u = Math.min(1, (now - c.warnT) / (PORT_TICKS * TICK_MS));
+      open = Math.min(1, u * 3);
+      if (q.shield <= 0) pull = u > 0.72 ? ease((u - 0.72) / 0.28) : 0;
+    }
+    if (q.portedAt !== c.out) {
+      c.out = q.portedAt;
+      if (q.portedAt >= 0 && q.portedAt > q.tick - 30) {
+        c.outT = now - (q.tick - q.portedAt) * TICK_MS;
+        fx.ring(top(at), 0xd8b8ff, 0.6, 4.5, 0.5, false);
+        fx.scatter(top(gy + 4.5), 20, [0xb98cff, 0x7fe0ff, 0xffffff], 7, 0.22, gy);
+      }
+    }
+    const v = (now - c.outT) / 650;
+    if (!open && v < 1) {
+      open = 1 - ease(Math.max(0, v));
+      pull = 1 - ease(Math.min(1, v / 0.7));
+    }
+    // The warning ends: blocked by a shield, called off, or the swap went through. The portal bursts.
+    if (c.warn >= 0 && !warn) {
+      c.warn = -1;
+      fx.ring(top(at), q.blockAt >= 0 && q.blockAt > q.tick - 5 ? 0x7fe0ff : 0xd8b8ff, 1, 5, 0.45, false);
+      fx.scatter(top(at), 18, [0xb98cff, 0x7fe0ff, 0xffffff], 6, 0.2, gy);
+    }
+    if (open > 0.01 && !c.portal) {
+      c.portal = new Mesh(new CircleGeometry(2.3, 48), portalMaterial());
+      c.portal.rotation.x = -Math.PI / 2;
+      this.group.add(c.portal);
+    }
+    if (c.portal) {
+      c.portal.visible = open > 0.01;
+      c.portal.position.set(p.x, at, -p.y);
+      c.portal.scale.setScalar(0.3 + 0.7 * ease(Math.min(1, open)));
+      c.portal.material.uniforms.open.value = open;
+      c.portal.material.uniforms.time.value = now / 1000;
+    }
+    // Pulled up: lift toward the portal, a quickening spin, and a shrink over the last stretch.
+    root.position.y = gy + pull * (at - gy - 0.6);
+    root.rotation.y += pull * pull * Math.PI * 4;
+    root.scale.setScalar(Math.max(0.001, pull < 0.6 ? 1 : 1 - (pull - 0.6) / 0.4));
+    if (open > 0.3 && now - c.swirl > 40) {
+      c.swirl = now;
+      const a = now / 160;
+      fx.glowAt(new Vector3(p.x + Math.cos(a) * 1.6, gy + 0.6 + pull * 3, -p.y + Math.sin(a) * 1.6), Math.random() < 0.5 ? 0xb98cff : 0x7fe0ff, 0.3, 0.6, 0.6, 5);
+    }
   }
 }

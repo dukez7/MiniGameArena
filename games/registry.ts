@@ -78,11 +78,16 @@ export interface WorldDef {
   attach(s: object, slot: number, events: number[][]): void;
   /** Items this session fired, in order (missiles and traps). */
   uses(s: object): { tick: number; item: number; x: number; y: number }[];
-  standing(s: object): number;
+  /** Place in the race, carried on to `tick` if the session is behind it. */
+  standing(s: object, tick: number): number;
   over(s: object): boolean;
   /** The same session replayed from the start, for an event that landed in its past. */
   rebuild(s: object, inputs: readonly Move[], untilTick: number): object;
   eventFor(use: { tick: number; item: number; x: number; y: number }, slot: number, mine: number, rivals: { slot: number; standing: number }[]): number[] | null;
+  /** The tick by which an event needs the server's answer (a swap's places), or -1. */
+  due(ev: number[], events: number[][]): number;
+  /** That answer, from the racers' sessions replayed to the event's tick (by slot; null if gone). */
+  answer(ev: number[], at: (slot: number) => object | null): number[][];
 }
 
 /** Shared-floor games: the server runs one match for the whole room and streams snapshots. */
@@ -265,10 +270,12 @@ export const GAMES: { liquid: PuzzleDef; nut: PuzzleDef; runner: SurvivalDef; wh
     world: {
       attach: (s, slot, events) => void Object.assign(s, { slot, events }),
       uses: (s) => (s as drift.Run).used,
-      standing: (s) => drift.standing(s as drift.Run),
+      standing: (s, tick) => drift.standingAt(s as drift.Run, tick),
       over: (s) => drift.runOver(s as drift.Run),
       rebuild: (s, inputs, until) => drift.rebuild(s as drift.Run, inputs, until),
       eventFor: drift.eventFor,
+      due: drift.swapDue,
+      answer: (ev, at) => drift.swapPlaces(ev, at as (slot: number) => drift.Run | null),
     },
   },
 };

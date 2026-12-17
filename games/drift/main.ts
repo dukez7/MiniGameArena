@@ -4,7 +4,7 @@ import { isWatched, onHostMessage, sendToHost, WATCH_SKIP_TICKS, WATCHED_SEND_MS
 import { followLang, t } from '../shared/i18n.ts';
 import {
   advance, applyInput, autopilot, BOOST, BRAKE, createRun, DRIFT, EV_HIT, EV_HOLE, EV_WAVE, FREEZE, HOLE, HOP, LEFT, level,
-  meteorStrikes, MISSILE, MISSILE_TICKS, RIGHT, runOver, SENS, SENS_DEFAULT, SHIELD, speed, standing, step, TICK_MS, TRAP, USE, VMAX, WARP, WAVE,
+  meteorStrikes, MISSILE, MISSILE_TICKS, RIGHT, EV_SWAP, PORT_TICKS, SWAP, swapCancelled, runOver, SENS, SENS_DEFAULT, SHIELD, speed, standing, step, TICK_MS, TRAP, USE, VMAX, WARP, WAVE,
   wantsItem, type Ev, type Input, type Run,
 } from './core/sim.ts';
 import { CP, isSpace } from './core/track.ts';
@@ -45,11 +45,12 @@ const ICONS: Record<number, string> = {
   [HOP]: '<svg viewBox="0 0 24 24"><path fill="#6fd6ff" d="M8 16q1 4 1.5 6 .5-2 1.5-6zM13 16q1 4 1.5 6 .5-2 1.5-6z"/><path fill="#e8f6ff" stroke="#2a6f99" stroke-linejoin="round" d="M12 2 6 9h3.5v7h5V9H18z"/></svg>',
   [FREEZE]: '<svg viewBox="0 0 24 24"><g stroke="#bff4ff" stroke-width="1.8" stroke-linecap="round"><path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7"/><path d="M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5"/></g><circle cx="12" cy="12" r="2.2" fill="#5ab8ff"/></svg>',
   [HOLE]: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="10" ry="4.5" fill="none" stroke="#c08aff" stroke-width="1.8" transform="rotate(-15 12 12)"/><circle cx="12" cy="12" r="4.6" fill="#0a0414" stroke="#ffd9a0" stroke-width="1.2"/></svg>',
+  [SWAP]: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#4a2a8a" stroke="#d8b8ff" stroke-width="1.4"/><g fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path stroke="#ffd23f" d="M7 9.5h9l-2.5-2.5"/><path stroke="#7fe0ff" d="M17 14.5H8l2.5 2.5"/></g></svg>',
   [WAVE]: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="#e8fbff"/><g fill="none" stroke="#35c8ff" stroke-width="1.8" stroke-linecap="round"><path d="M7 7.5a6.5 6.5 0 0 0 0 9M17 7.5a6.5 6.5 0 0 1 0 9"/><path d="M4 4.5a10.5 10.5 0 0 0 0 15M20 4.5a10.5 10.5 0 0 1 0 15" opacity=".6"/></g></svg>',
 };
-const ITEM_NAME: Record<number, 'drift.boost' | 'drift.shield' | 'drift.missile' | 'drift.trap' | 'drift.warp' | 'drift.hop' | 'drift.freeze' | 'drift.hole' | 'drift.wave'> = {
+const ITEM_NAME: Record<number, 'drift.boost' | 'drift.shield' | 'drift.missile' | 'drift.trap' | 'drift.warp' | 'drift.hop' | 'drift.freeze' | 'drift.hole' | 'drift.wave' | 'drift.swap'> = {
   [BOOST]: 'drift.boost', [SHIELD]: 'drift.shield', [MISSILE]: 'drift.missile', [TRAP]: 'drift.trap',
-  [WARP]: 'drift.warp', [HOP]: 'drift.hop', [FREEZE]: 'drift.freeze', [HOLE]: 'drift.hole', [WAVE]: 'drift.wave',
+  [WARP]: 'drift.warp', [HOP]: 'drift.hop', [FREEZE]: 'drift.freeze', [HOLE]: 'drift.hole', [WAVE]: 'drift.wave', [SWAP]: 'drift.swap',
 };
 /** Ticks the item roulette spins after a pickup. */
 const ROULETTE = 50;
@@ -93,7 +94,7 @@ function bump(el: HTMLElement, cls: string): void {
   void el.offsetWidth;
   el.classList.add(cls);
 }
-const seen = { scrape: 0, warp: -1, frozen: false, lost: false, hole: -1, wave: -1, meteor: -1, jump: -1, land: -1, place: 0, lap: 0, boost: -1, wall: -1, hit: -1, block: -1, laps: 0, lv: 0, crates: 0, used: 0, item: -1, warn: -1, roll: 0 };
+const seen = { portFrom: -1, portedAt: -1, scrape: 0, warp: -1, frozen: false, lost: false, hole: -1, wave: -1, meteor: -1, jump: -1, land: -1, place: 0, lap: 0, boost: -1, wall: -1, hit: -1, block: -1, laps: 0, lv: 0, crates: 0, used: 0, item: -1, warn: -1, roll: 0 };
 
 const snap = (r: Run): Pose => ({ x: r.x, y: r.y, hx: r.hx, hy: r.hy, air: r.air });
 function lerp(a: Pose, b: Pose, k: number): Pose {
@@ -135,7 +136,7 @@ function fresh(): void {
   inputs = watching ? [] : [[0, SENS + sens]];
   if (!watching) applyInput(run, SENS + sens);
   prev = snap(run);
-  Object.assign(seen, { warp: -1, lost: false, frozen: false, boost: -1, wall: -1, hit: -1, block: -1, laps: 0, lv: 0, crates: 0, used: 0, item: -1, warn: -1 });
+  Object.assign(seen, { portFrom: -1, portedAt: -1, warp: -1, lost: false, frozen: false, boost: -1, wall: -1, hit: -1, block: -1, laps: 0, lv: 0, crates: 0, used: 0, item: -1, warn: -1 });
   build();
 }
 
@@ -237,6 +238,8 @@ function update(now: number): number {
       } else press(keyMask());
       prev = snap(r);
       step(r);
+      // A swap pickup gets an input at its tick, so the server sees it at once and can reroll it for the leader.
+      if (r.item === SWAP && r.itemAt === r.tick) press(SENS + r.sens);
     }
     if (runOver(r) && !finished) sendToHost({ type: 'arena:finish', moves: inputs });
     else flush();
@@ -316,7 +319,7 @@ function hud(r: Run, now: number): void {
 
   // Item slot: a roulette right after a pickup, then the item.
   const rolling = r.item && r.tick - r.itemAt < ROULETTE;
-  const pool = r.track.space ? [WARP, HOP, FREEZE, HOLE, WAVE] : [BOOST, SHIELD, MISSILE, TRAP];
+  const pool = r.track.space ? [WARP, HOP, FREEZE, HOLE, WAVE, SWAP] : [BOOST, SHIELD, MISSILE, TRAP, SWAP];
   const shown = rolling ? pool[Math.floor(now / 70) % pool.length] : r.item;
   ui.item.classList.toggle('full', !!r.item);
   ui.item.classList.toggle('rolling', !!rolling);
@@ -336,8 +339,11 @@ function hud(r: Run, now: number): void {
   ui.lost.hidden = !(r.lost > 0) || runOver(r);
   if (r.lost > 0) ui.lostIn.textContent = t('drift.respawn', { n: Math.max(1, Math.ceil(r.lost / 60)) });
 
-  const incoming = r.events.find((e) => e[1] === EV_HIT && e[3] === r.slot && e[0] > r.tick && e[0] - r.tick <= MISSILE_TICKS);
+  const swap = r.events.find((e) => e[1] === EV_SWAP && e[3] === r.slot && e[0] > r.tick && e[0] - r.tick <= PORT_TICKS && !swapCancelled(e, r.events));
+  const incoming = swap ?? r.events.find((e) => e[1] === EV_HIT && e[3] === r.slot && e[0] > r.tick && e[0] - r.tick <= MISSILE_TICKS);
   ui.warn.hidden = !incoming || runOver(r);
+  ui.warn.textContent = t(swap ? 'drift.swapWarn' : 'drift.incoming');
+  ui.warn.classList.toggle('swap', !!swap);
   if (incoming && seen.warn !== incoming[0]) {
     seen.warn = incoming[0];
     sfx.warn();
@@ -346,7 +352,7 @@ function hud(r: Run, now: number): void {
 
 /** Sounds for what changed in the followed run. */
 function sounds(r: Run): void {
-  const once = (k: 'boost' | 'hit' | 'block' | 'jump' | 'land' | 'warp', at: number, play: () => void) => {
+  const once = (k: 'boost' | 'hit' | 'block' | 'jump' | 'land' | 'warp' | 'portFrom' | 'portedAt', at: number, play: () => void) => {
     if (at === seen[k]) return;
     seen[k] = at;
     if (at >= 0) play();
@@ -378,6 +384,8 @@ function sounds(r: Run): void {
   if (r.used.length > seen.used) (r.used.at(-1)!.item === MISSILE ? sfx.missile : sfx.use)();
   seen.used = r.used.length;
   once('warp', r.warpAt, sfx.warp);
+  once('portFrom', r.portFrom, sfx.portIn);
+  once('portedAt', r.portedAt, sfx.portOut);
   const lost = r.lost > 0;
   if (lost !== seen.lost) (lost ? sfx.lost : sfx.respawn)();
   seen.lost = lost;

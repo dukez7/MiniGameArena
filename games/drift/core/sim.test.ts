@@ -4,6 +4,7 @@ import {
   eventFor, rebuild, SENS, SENS_DEFAULT, SHIELD, speed, standing, step, TRAP, USE, yawFollow, type Ev, type Input,
   ARM_EVERY, armAt, EV_FREEZE, EV_HOLE, FREEZE, FREEZE_TICKS, HOLE, HOLE_ARM, HOP, LOST_TICKS, meteorStrikes, meteorWarn, SAFE_TICKS,
   WARP, WARP_PTS, WAVE, WAVE_DELAY,
+  EV_PLACE, EV_REROLL, EV_SWAP, PICKED_SWAP, PORT_TICKS, SWAP, swapCancelled, swapDue, swapPlaces, type Run,
 } from './sim.ts';
 import { CP, GAP, isGap, makeTrack, METEOR_EVERY, offset, RAIL_L, RAIL_R, RAMP_LEN, STEP, VERGE } from './track.ts';
 import { VMAX } from './sim.ts';
@@ -200,13 +201,14 @@ describe('drift items and obstacles', () => {
   });
 
   it('item boxes give the same seeded items to everyone', () => {
-    const counts = [0, 0, 0, 0, 0];
+    const counts: number[] = Array(SWAP + 1).fill(0);
     for (let k = 0; k < 400; k++) counts[itemFor(7, k)]++;
     expect(counts[0]).toBe(0);
     expect(counts[BOOST]).toBeGreaterThan(110);
     expect(counts[SHIELD]).toBeGreaterThan(70);
     expect(counts[MISSILE]).toBeGreaterThan(50);
-    expect(counts[TRAP]).toBeGreaterThan(50);
+    expect(counts[TRAP]).toBeGreaterThan(25);
+    expect(counts[SWAP]).toBeGreaterThan(25);
     const a = createRun('medium', 31, 1);
     const b = createRun('medium', 31, 1);
     const la = autoplay(a, 1800);
@@ -553,6 +555,118 @@ describe('drift space map', () => {
     advance(a, log, 0, 4000);
     advance(b, log, 0, 4000);
     expect([a.x, a.y, a.cp, a.lostAt]).toEqual([b.x, b.y, b.cp, b.lostAt]);
-    for (let n = 0; n < 40; n++) expect([WARP, HOP, FREEZE, HOLE, WAVE]).toContain(itemFor(S, n, true));
+    for (let n = 0; n < 40; n++) expect([WARP, HOP, FREEZE, HOLE, WAVE, SWAP]).toContain(itemFor(S, n, true));
+  });
+});
+
+describe('drift swap', () => {
+  const SEED = 4242;
+  // Two karts on one log: A (slot 0) behind B (slot 1), both driving.
+  const pair = (events: Ev[]) => {
+    const a = createRun('hard', SEED, 3, 0, events);
+    const b = createRun('hard', SEED, 3, 1, events);
+    for (const r of [a, b]) [r.track.crates.length, r.track.barrels.length] = [0, 0];
+    autoplay(b, 120);
+    autoplay(a, 120);
+    a.item = SWAP;
+    return { a, b };
+  };
+  const toTick = (r: Run, tick: number) => advance(r, [], 0, tick);
+
+  it('the user goes into a portal for 2 s and the racer ahead is warned', () => {
+    const events: Ev[] = [];
+    const { a } = pair(events);
+    applyInput(a, USE);
+    expect(a.port).toBe(true);
+    expect(a.used.at(-1)).toMatchObject({ tick: 120, item: SWAP });
+    const ev = eventFor(a.used.at(-1)!, 0, 10, [{ slot: 1, standing: 20 }, { slot: 2, standing: 5 }])!;
+    expect(ev).toEqual([120 + PORT_TICKS, EV_SWAP, 0, 1, 0, 0]);
+    const [x, y] = [a.x, a.y];
+    toTick(a, 200);
+    expect([a.x, a.y]).toEqual([x, y]);
+    applyInput(a, USE);
+    expect(a.port).toBe(true);
+  });
+
+  it('the place events trade both karts\' spots and checkpoints; a shield blocks it', () => {
+    const events: Ev[] = [];
+    const { a, b } = pair(events);
+    applyInput(a, USE);
+    const T = 120 + PORT_TICKS;
+    events.push([T, EV_SWAP, 0, 1, 0, 0]);
+    expect(swapDue(events[0], events)).toBe(T);
+    toTick(a, T - 1);
+    toTick(b, T - 1);
+    const [ac, bc] = [a.cp, b.cp];
+    const places = swapPlaces(events[0], (s) => { const r = s ? b : a; return { ...r, tick: T } as Run; });
+    expect(places).toHaveLength(2);
+    expect(places[0].slice(0, 4)).toEqual([T, EV_PLACE, 0, bc]);
+    expect(places[1].slice(0, 4)).toEqual([T, EV_PLACE, 1, ac]);
+    events.push(...places);
+    expect(swapDue(events[0], events)).toBe(-1);
+    const [bs, as] = [b.seg, a.seg];
+    step(a);
+    step(b);
+    expect(a.port).toBe(false);
+    expect(a.portedAt).toBe(T);
+    expect(Math.abs(a.seg - bs)).toBeLessThanOrEqual(1);
+    expect(Math.abs(b.seg - as)).toBeLessThanOrEqual(1);
+    expect([a.cp, b.cp]).toEqual([bc, ac]);
+
+    const ev2: Ev[] = [[T, EV_SWAP, 0, 1, 0, 0]];
+    const s = createRun('hard', SEED, 3, 1, ev2);
+    autoplay(s, T - 1);
+    s.shield = 100;
+    step(s);
+    expect([s.shield, s.blockAt, s.port]).toEqual([0, T, false]);
+    const home = swapPlaces(ev2[0], (slot) => (slot ? s : { ...s, slot: 0, cp: 1, seg: 40 } as Run));
+    expect(home).toEqual([[T, EV_PLACE, 0, 1, 40, expect.any(Number)]]);
+  });
+
+  it('a missile on the user while it goes in calls the swap off for both karts', () => {
+    const T = 120 + PORT_TICKS;
+    const events: Ev[] = [[200, EV_HIT, 2, 0, 0, 0], [T, EV_SWAP, 0, 1, 0, 0]];
+    expect(swapCancelled(events[1], events)).toBe(true);
+    expect(swapDue(events[1], events)).toBe(-1);
+    expect(swapCancelled(events[1], [[T, EV_HIT, 2, 0, 0, 0], events[1]])).toBe(false);
+    const { a, b } = pair(events);
+    applyInput(a, USE);
+    toTick(a, 199);
+    expect(a.port).toBe(true);
+    step(a);
+    expect([a.port, a.portedAt, a.hitAt]).toEqual([false, 200, 200]);
+    toTick(b, T);
+    expect([b.port, b.blockAt]).toEqual([false, -1]);
+  });
+
+  it('a target with nobody answering waits a second in the portal, then drives on', () => {
+    const r = createRun('hard', SEED, 3, 1, [[100, EV_SWAP, 0, 1, 0, 0]]);
+    autoplay(r, 99);
+    step(r);
+    expect(r.port).toBe(true);
+    toTick(r, 159);
+    expect(r.port).toBe(true);
+    step(r);
+    expect(r.port).toBe(false);
+  });
+
+  it('the leader never keeps a swap: the server rerolls the pickup', () => {
+    const use = { tick: 300, item: PICKED_SWAP, x: 0, y: 0 };
+    expect(eventFor(use, 0, 50, [{ slot: 1, standing: 10 }])).toEqual([300, EV_REROLL, 0, 0, 0, 0]);
+    expect(eventFor(use, 0, 50, [{ slot: 1, standing: 90 }])).toBeNull();
+    expect(eventFor({ ...use, item: SWAP }, 0, 50, [{ slot: 1, standing: 10 }])).toEqual([300 + PORT_TICKS, EV_SWAP, 0, -1, 0, 0]);
+    let n = 0;
+    while (itemFor(SEED, n) !== SWAP) n++;
+    const t = makeTrack('easy', SEED);
+    const box = t.boxes[0];
+    for (const rerolled of [false, true]) {
+      const r = createRun('easy', SEED, 3, 0, []);
+      [r.track.crates.length, r.track.barrels.length] = [0, 0];
+      [r.x, r.y, r.seg, r.keys, r.pickups] = [t.x[box.i] - t.ty[box.i] * box.off, t.y[box.i] + t.tx[box.i] * box.off, box.i, BRAKE, n];
+      if (rerolled) r.events.push([1, EV_REROLL, 0, 0, 0, 0]);
+      step(r);
+      expect(r.item).toBe(rerolled ? BOOST : SWAP);
+      expect(r.used.at(-1)).toMatchObject({ tick: 1, item: PICKED_SWAP });
+    }
   });
 });

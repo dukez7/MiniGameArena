@@ -642,17 +642,23 @@ export class DriftScene {
       for (const [px, py] of pts) d2 = Math.min(d2, (px - x) ** 2 + (py - y) ** 2);
       return Math.sqrt(d2);
     };
-    /** Distance to the nearest sampled track point, and that point. */
+    const flat = hw + VERGE + 3;
+    const reach = (flat + 1.5 * Math.max(W / GX, H / GY)) ** 2;
+    /**
+     * Distance to the nearest track point, and the lowest road height within a grid cell of the flat strip: a cell
+     * spans road at several heights on slopes and in tight bends, and its triangles must stay under all of it.
+     */
     const near = (x: number, y: number): [number, number] => {
       let d2 = Infinity;
-      let at = 0;
-      for (const [px, py, i] of pts) {
-        const e = (px - x) ** 2 + (py - y) ** 2;
-        if (e < d2) [d2, at] = [e, i];
+      let low = Infinity;
+      let nz = 0;
+      for (let i = 0; i < t.n; i++) {
+        const e = (t.x[i] - x) ** 2 + (t.y[i] - y) ** 2;
+        if (e < d2) [d2, nz] = [e, t.z[i]];
+        if (e < reach && t.z[i] < low) low = t.z[i];
       }
-      return [Math.sqrt(d2), at];
+      return [Math.sqrt(d2), Math.min(low, nz)];
     };
-    const flat = hw + VERGE + 3;
     const pos = new Float32Array((GX + 1) * (GY + 1) * 3);
     const col = new Float32Array((GX + 1) * (GY + 1) * 3);
     const heights = new Float32Array((GX + 1) * (GY + 1));
@@ -662,7 +668,7 @@ export class DriftScene {
       for (let i = 0; i <= GX; i++) {
         const x = minX - pad + (i / GX) * W;
         const y = minY - pad + (j / GY) * H;
-        const [dd, ni] = near(x, y);
+        const [dd, low] = near(x, y);
         const d = Math.max(0, dd - flat);
         const n = noise(x / 90, y / 90);
         const inn = inside(x, y);
@@ -671,7 +677,7 @@ export class DriftScene {
           ? rise * (2 + n * 22 * MathUtils.smoothstep(d, 10, 90))
           : rise * (0.6 + n * 3) - MathUtils.smoothstep(d, 30 + n * 40, 120 + n * 60) * 7) - 0.06;
         // By the road the ground follows its height, then bends back to the hills or the beach: banks and cuttings.
-        const road = t.z[ni] - 0.25;
+        const road = low - 0.25;
         const b = MathUtils.smoothstep(d, 0, 30);
         const h = road + (wild - road) * b;
         const bank = Math.abs(wild - road) * Math.min(1, b * 3) * (1 - b);
@@ -969,6 +975,8 @@ export class DriftScene {
 
     const cars: Car[] = [{ run: r, pose: p, root: this.me.root }];
     others.forEach((o, i) => this.ghosts[i] && cars.push({ run: o.run, pose: o.pose, root: this.ghosts[i].root }));
+    // Before the props lift a kart into a swap portal: the camera and the wheel effects stay on the road.
+    const footY = this.me.root.position.y;
     this.props.update(r, at, cars, now);
     if (this.spaceOn) this.space.update(r, at, cars, this.camera, now);
     this.fx.update(dt * (T >= 0 && T < 0.9 ? 0.3 : 1), this.camera);
@@ -981,7 +989,7 @@ export class DriftScene {
     // Rear wheels in world space, for sparks, smoke and skid marks. Local +z is the car's right.
     const c = p.hx;
     const sn = p.hy;
-    const gy = this.me.root.position.y;
+    const gy = footY;
     const rear = (z: number) => new Vector3(p.x + REAR_X * c + z * sn, gy + 0.1, -p.y - REAR_X * sn + z * c);
     const rl = rear(-REAR_Z);
     const rr = rear(REAR_Z);

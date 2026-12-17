@@ -39,6 +39,30 @@ function waving(mat: MeshStandardMaterial, time: { value: number }, amp: number)
   return mat;
 }
 
+/** Grandstand footprint (34 × 9 m, its back away from the track) clear of the whole road: start line first, outer side first. */
+function standSpot(t: Track, edge: number, outer: number): { mid: number; side: number; off: number } | null {
+  const clear = (edge + 1.5) ** 2;
+  for (const off of [edge + 3, edge + 6, edge + 10]) {
+    for (const side of [outer, -outer]) {
+      for (let back = 14; back <= 40; back += 4) {
+        const mid = t.n - back;
+        const p = at(t, mid, side * off);
+        // Local +x runs along the tangent, local +z away from the track.
+        const [ux, uy, wx, wy] = [t.tx[mid], t.ty[mid], -t.ty[mid] * side, t.tx[mid] * side];
+        let ok = true;
+        for (let a = -18; a <= 18 && ok; a += 3) {
+          for (let b = 0; b <= 9 && ok; b += 3) {
+            const [x, y] = [p.x + ux * a + wx * b, p.y + uy * a + wy * b];
+            for (let i = 0; i < t.n; i++) if ((t.x[i] - x) ** 2 + (t.y[i] - y) ** 2 < clear) { ok = false; break; }
+          }
+        }
+        if (ok) return { mid, side, off };
+      }
+    }
+  }
+  return null;
+}
+
 export class Decor {
   readonly group = new Group();
   private time = { value: 0 };
@@ -90,9 +114,9 @@ export class Decor {
     this.group.add(tyres);
 
     // Grandstand just before the start line, on the outside, with a crowd that bobs and cheers.
-    {
-      const side = outerSide(t.n - 14);
-      const i0 = t.n - 26;
+    const spot = standSpot(t, edge, outerSide(t.n - 14));
+    if (spot) {
+      const { mid, side, off } = spot;
       const stand = new Group();
       const seat = new MeshStandardMaterial({ color: 0x3a4a6a, roughness: 0.8 });
       const roofMat = new MeshStandardMaterial({ map: canvasTex(256, 32, (c) => {
@@ -119,8 +143,7 @@ export class Decor {
         stand.add(post);
       }
       // Face the track: local +z points away from it.
-      const mid = (i0 + 12) % t.n;
-      const p = at(t, mid, side * (edge + 3));
+      const p = at(t, mid, side * off);
       stand.position.set(p.x, g.hAt(p.x, p.y), -p.y);
       stand.rotation.y = Math.atan2(t.ty[mid], t.tx[mid]) + (side > 0 ? Math.PI : 0);
       this.group.add(stand);
