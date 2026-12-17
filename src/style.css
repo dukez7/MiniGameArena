@@ -232,6 +232,7 @@ ol { margin: 0; padding: 0; list-style: none; }
 .game-card .tag.fight { color: var(--gold); }
 .game-card .ok { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; display: none; place-items: center; border-radius: 50%; background: var(--cyan); color: var(--void-deep); font-weight: 800; }
 .game-card.on .ok { display: grid; }
+.game-card .new { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: linear-gradient(90deg, #ff8a3d, #ff3fb4); color: #fff; font: 800 10px/1.6 var(--font); font-style: normal; letter-spacing: 1px; text-transform: uppercase; vertical-align: 2px; }
 .game-card .txt { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px 12px; }
 .game-card b { font-size: 16px; }
 .game-card .txt span { color: var(--muted); font-size: 13px; line-height: 1.4; }
@@ -381,7 +382,31 @@ img.avatar { object-fit: cover; background: var(--panel-2); }
 .cd-guide p { margin: 2px 0 0; text-align: center; color: var(--muted); font-size: 14px; }
 /* Vietnamese diacritics stack above the cap height: give the big line room so it doesn't touch the label. */
 .countdown span { line-height: 1.15; }
+.countdown span.load { display: flex; gap: 14px; margin: 18px 0 6px; }
+.countdown span.load i { width: 16px; height: 16px; border-radius: 50%; background: currentColor; opacity: 0.25; animation: load-dot 1.2s ease-in-out infinite; }
+.countdown span.load i:nth-child(2) { animation-delay: 0.2s; }
+.countdown span.load i:nth-child(3) { animation-delay: 0.4s; }
+@keyframes load-dot { 40% { opacity: 1; transform: translateY(-6px); } }
+.countdown .load-n { font-size: clamp(15px, 2vw, 20px); font-weight: 600; font-style: normal; color: var(--muted); }
+.countdown.race .load-n { color: #ffe3cf; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6); }
 .countdown span.go { font-size: clamp(48px, 9vw, 104px); }
+/* Sunset Drift: a start-light gantry over the track instead of the dark full-screen card. */
+.countdown.race { background: radial-gradient(ellipse at center, rgba(20, 8, 14, 0.55), rgba(20, 8, 14, 0.2) 70%); backdrop-filter: none; }
+.lights { display: flex; gap: clamp(6px, 1vw, 12px); padding: clamp(8px, 1.2vw, 14px) clamp(12px, 1.8vw, 20px); border-radius: 18px;
+  background: linear-gradient(180deg, #2b2b31, #141417); border: 2px solid #3d3d45; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), inset 0 2px 0 rgba(255, 255, 255, 0.08); }
+.lights i { width: clamp(30px, 3.6vw, 54px); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #4a2224, #1d0d0e); box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.7); transition: background 0.08s, box-shadow 0.08s; }
+.lights i.red { background: radial-gradient(circle at 35% 30%, #ffb3a8, #ff2a1f 45%, #a3100a); box-shadow: 0 0 26px 6px rgba(255, 42, 31, 0.65); }
+.lights i.green { background: radial-gradient(circle at 35% 30%, #d8ffd0, #2fe35a 45%, #0d8a2b); box-shadow: 0 0 30px 8px rgba(47, 227, 90, 0.7); }
+.countdown .race-n { font-style: italic; font-weight: 900; font-size: clamp(56px, 10vw, 120px); color: #fff; text-shadow: 0 5px 0 rgba(120, 30, 20, 0.6), 0 0 30px rgba(255, 120, 60, 0.5); animation: race-tick 1s ease-out both; }
+.countdown .race-n.go { color: #3cff6e; text-shadow: 0 5px 0 rgba(10, 80, 30, 0.7), 0 0 34px rgba(47, 227, 90, 0.7); animation: race-go 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+@keyframes race-tick { from { transform: scale(1.35); opacity: 0.4; } 30% { transform: scale(1); opacity: 1; } }
+@keyframes race-go { from { transform: scale(0.3) skewX(-10deg); } to { transform: none; } }
+.race-keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 10px; max-width: min(88vw, 420px); margin-top: 10px; font-size: 14px; font-weight: 600; }
+.race-keys span { display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 999px; background: rgba(20, 8, 14, 0.6); line-height: 1.2; }
+.race-keys kbd { padding: 2px 7px; border: 1px solid rgba(255, 255, 255, 0.25); border-bottom-width: 3px; border-radius: 7px; background: rgba(255, 255, 255, 0.08); font: 700 13px/1.2 var(--font); }
+.race-keys .laps { background: #e8622a; font-weight: 800; }
+.countdown.race small { color: #ffe3cf; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6); }
+@media (pointer: coarse) { .race-keys span:not(.laps) { display: none; } }
 .countdown small { font-size: clamp(16px, 2.2vw, 22px); font-weight: 600; color: var(--muted); }
 .ranking { overflow: auto; }
 .rank-list { display: flex; flex-direction: column; gap: 6px; }

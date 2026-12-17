@@ -9,6 +9,7 @@ import * as whack from '../games/whack/core/sim.ts';
 import * as stack from '../games/stack/core/sim.ts';
 import * as hook from '../games/hook/core/sim.ts';
 import * as tower from '../games/tower/core/sim.ts';
+import * as drift from '../games/drift/core/sim.ts';
 
 const pick = ([lo, hi]: readonly [number, number]) => lo + Math.random() * (hi - lo);
 const TUNE = {
@@ -30,6 +31,8 @@ const TUNE = {
   hookIdle: [20, 90],
   /** Sky Tower: the round's worst aim error, in units off the tower's centre (base 1000). */
   towerAim: [20, 110],
+  /** Sunset Drift: autopilot skill (0 never drifts). */
+  driftSkill: [0.2, 1],
   /** Neon Bumpers: half the bots steer all round, the rest let go within this share of it. */
   fightStop: [0.2, 0.8],
 } as const;
@@ -57,7 +60,9 @@ export const fightStopMs = (limitMs: number) => (Math.random() < 0.5 ? Infinity 
 /** A timed-game bot: `feed(tick)` returns its inputs from where it stopped up to session tick `tick`. */
 export interface TimedBot { feed(untilTick: number): Move[] }
 
-export function timedBot(game: GameId, diff: DiffKey, seed: number, goal: number, limitSec: number): TimedBot {
+/** `slot` and `events`: the bot's place in the roster and the room's event log, for shared-world games. */
+export function timedBot(game: GameId, diff: DiffKey, seed: number, goal: number, limitSec: number, slot = 0, events: number[][] = []): TimedBot {
+  if (game === 'drift') return driftBot(diff, seed, goal, slot, events);
   if (game === 'hook') return hookBot(seed, goal, limitSec);
   if (game === 'tower') return towerBot(diff, seed, goal);
   return game === 'whack' ? whackBot(diff, seed, goal) : game === 'stack' ? stackBot(diff, seed, goal) : runnerBot(diff, seed, goal, limitSec);
@@ -104,6 +109,42 @@ function hookBot(seed: number, goal: number, limitSec: number): TimedBot {
         if (!wasIdle && r.state === hook.IDLE) readyAt = r.tick + Math.round(pick(TUNE.hookIdle));
       }
       return log;
+    },
+  };
+}
+
+/** Drives the autopilot with items; an event that lands in its past replays its own run with it, as a page would. */
+function driftBot(diff: DiffKey, seed: number, goal: number, slot: number, events: number[][]): TimedBot {
+  let r = drift.createRun(diff, seed, goal, slot, events);
+  const skill = pick(TUNE.driftSkill);
+  const all: Move[] = [];
+  const known = new Set<string>();
+  return {
+    feed(until) {
+      if (events.length !== known.size) {
+        let late = false;
+        for (const e of events) {
+          const k = e.join();
+          if (known.has(k)) continue;
+          known.add(k);
+          if (e[0] <= r.tick) late = true;
+        }
+        if (late) r = drift.rebuild(r, all, r.tick);
+      }
+      const from = all.length;
+      while (!drift.runOver(r) && r.tick < until) {
+        const k = drift.autopilot(r, skill);
+        if (k !== r.keys) {
+          all.push([r.tick, k]);
+          drift.applyInput(r, k);
+        }
+        if (drift.wantsItem(r)) {
+          all.push([r.tick, drift.USE]);
+          drift.applyInput(r, drift.USE);
+        }
+        drift.step(r);
+      }
+      return all.slice(from);
     },
   };
 }

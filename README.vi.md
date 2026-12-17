@@ -22,6 +22,7 @@ tiếng Anh.
 | Block Drop | Xếp khối rơi, xoá hàng để đạt điểm mục tiêu trước người khác. | Dễ, Trung bình, Khó |
 | Gold Claw | Thả móc đung đưa để kéo vàng và kim cương lên. Ai đủ điểm mục tiêu trước thì thắng. | Một mức |
 | Sky Tower | Thả các tấm khối đang trượt để xây tháp 3D, phần thò ra bị cắt mất. Ai đủ số tầng mục tiêu trước thì thắng. | Dễ, Trung bình, Khó |
+| Sunset Drift | Đua kart với các bạn thú bông trên đường ven biển. Drift để lấy tăng tốc, nhặt đồ để cản đối thủ. | Dễ, Trung bình, Khó |
 
 ## Luật chơi
 
@@ -51,6 +52,11 @@ tiếng Anh.
   phòng không đặt mục tiêu, chung kết chỉ có một mạng: tháp cao hơn xếp trên, cao bằng nhau thì ai trụ lâu hơn xếp
   trên. Khi chỉ còn một người, vòng kết thúc ngay lúc tháp người đó cao nhất.
   Tháp càng cao khối trượt càng nhanh; ở độ Khó tốc độ còn đổi theo từng tầng.
+- Sunset Drift: mỗi màn có một đường đua mới sinh từ seed. Xe tự tăng ga; lái bằng ←/→, phanh bằng ↓, giữ Shift qua cua
+  để nạp tăng tốc, thả ra là xe vọt đi. Hộp đồ cho tăng tốc, khiên, tên lửa (bay vào người chạy ngay trước) hoặc vết
+  dầu thả lại phía sau. Đâm thùng gỗ hay thùng lăn là xe xoay vòng, trừ khi có khiên đỡ; xe đang tăng tốc thì húc vỡ
+  thùng gỗ. Xe người khác là bóng mờ, chạy xuyên qua được, nhưng tên lửa và vết dầu của họ vẫn trúng bạn. Ai chạy đủ
+  số vòng trước thì thắng, chung kết cũng vậy. Chủ phòng đặt số vòng, để trống thì game tính theo thời gian màn.
 - Người đã bị loại hoặc đã xong màn có thể xem trực tiếp người khác chơi; bấm vào tên trong bảng xếp hạng để đổi người.
   Hình chậm khoảng nửa giây. Ở Rat Smash và Jigsaw thấy cả chuột của người chơi, ở hai game xếp màu thấy ống hoặc bu
   lông họ đang nhấc lên.
@@ -58,7 +64,7 @@ tiếng Anh.
 ## Công nghệ
 
 - TypeScript cho toàn bộ dự án, Vite để build client, Vitest để kiểm thử.
-- Đồ hoạ: PixiJS (WebGL) cho Cyber Liquid Tubes và Rat Smash, Three.js cho Nut Sort và Sky Tower, Canvas 2D API cho Neon Runner,
+- Đồ hoạ: PixiJS (WebGL) cho Cyber Liquid Tubes và Rat Smash, Three.js cho Nut Sort, Sky Tower và Sunset Drift, Canvas 2D API cho Neon Runner,
   Neon Bumpers, Block Drop, Gold Claw và các mảnh Jigsaw. GSAP làm hiệu ứng chuyển động cho Rat Smash.
 - Server: Node.js với Fastify, `@fastify/websocket` cho các phòng và `@fastify/static` để phục vụ bản build.
 - Server quản lý cả giải: chọn seed cho từng màn, giữ đồng hồ, chạy lại nước đi hoặc thao tác của từng người để kiểm

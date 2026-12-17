@@ -1,0 +1,1016 @@
+// Neon Drift's Three.js view: a coastal track at sunset. Draws runs, never changes them. Sim (x, y) maps to world (x, 0, -y).
+import {
+  ACESFilmicToneMapping, AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry,
+  CylinderGeometry, DirectionalLight, DodecahedronGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, Fog,
+  Group, HemisphereLight, IcosahedronGeometry, InstancedMesh, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  Object3D, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Points, PointsMaterial,
+  Scene, ShaderMaterial, Vector3, WebGLRenderer,
+} from 'three';
+import { Sky } from 'three/examples/jsm/objects/Sky.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { level, STUN_TICKS, TICK_MS, VBOOST, VMAX, type Run } from './core/sim.ts';
+import { canvasTex, Props, type Car } from './props.ts';
+import { Fx } from './fx.ts';
+import { Decor } from './decor.ts';
+import { STEP, VERGE, type Track } from './core/track.ts';
+import { animateCar, CAR_COLORS, fadeCar, makeKart, REAR_X, REAR_Z, type CarView } from './kart.ts';
+
+export { CAR_COLORS };
+const CHARGE_COLORS = [0xffffff, 0x4fb4ff, 0xffa031, 0xff4fd8];
+const SPARKS = 220;
+const SMOKE = 120;
+const SKIDS = 700;
+const WATER_Y = -1.4;
+/** Sun direction: low in the west, golden hour. */
+const SUN = new Vector3().setFromSphericalCoords(1, MathUtils.degToRad(81), MathUtils.degToRad(200));
+
+/** Where to draw a car this frame (between two sim ticks). */
+export interface Pose { x: number; y: number; hx: number; hy: number }
+
+function mulberry(a: number) {
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Smooth value noise in about [0, 1] (display only). */
+function makeNoise(seed: number) {
+  const h = (x: number, y: number) => {
+    const s = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453;
+    return s - Math.floor(s);
+  };
+  const n = (x: number, y: number) => {
+    const ix = Math.floor(x), iy = Math.floor(y);
+    const fx = x - ix, fy = y - iy;
+    const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+    const a = h(ix, iy), b = h(ix + 1, iy), c = h(ix, iy + 1), d = h(ix + 1, iy + 1);
+    return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+  };
+  return (x: number, y: number) => n(x, y) * 0.5 + n(x * 2.1, y * 2.1) * 0.27 + n(x * 4.3, y * 4.3) * 0.15 + n(x * 8.7, y * 8.7) * 0.08;
+}
+
+const radial = (stops: [number, string][]) => canvasTex(64, 64, (g) => {
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  for (const [at, col] of stops) gr.addColorStop(at, col);
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 64, 64);
+}, false);
+
+/** A strip along the track from offset `a` to `b` (left of travel positive), `v` repeating every `rep` metres. */
+function ribbon(t: Track, a: number, b: number, y: number, rep: number): BufferGeometry {
+  const n = t.n + 1;
+  const pos = new Float32Array(n * 6);
+  const uv = new Float32Array(n * 4);
+  const idx: number[] = [];
+  for (let k = 0; k < n; k++) {
+    const i = k % t.n;
+    const nx = -t.ty[i];
+    const ny = t.tx[i];
+    pos.set([t.x[i] + nx * a, y, -(t.y[i] + ny * a), t.x[i] + nx * b, y, -(t.y[i] + ny * b)], k * 6);
+    const v = (k * t.length) / t.n / rep;
+    uv.set([0, v, 1, v], k * 4);
+    if (k < n - 1) idx.push(k * 2, k * 2 + 2, k * 2 + 1, k * 2 + 1, k * 2 + 2, k * 2 + 3);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(pos, 3));
+  g.setAttribute('uv', new BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** A vertical strip along the track at offset `off`, from y0 to y1. */
+function wall(t: Track, off: number, y0: number, y1: number, rep: number): BufferGeometry {
+  const n = t.n + 1;
+  const pos = new Float32Array(n * 6);
+  const uv = new Float32Array(n * 4);
+  const idx: number[] = [];
+  for (let k = 0; k < n; k++) {
+    const i = k % t.n;
+    const x = t.x[i] - t.ty[i] * off;
+    const z = -(t.y[i] + t.tx[i] * off);
+    pos.set([x, y0, z, x, y1, z], k * 6);
+    const v = (k * t.length) / t.n / rep;
+    uv.set([v, 0, v, 1], k * 4);
+    if (k < n - 1) idx.push(k * 2, k * 2 + 2, k * 2 + 1, k * 2 + 1, k * 2 + 2, k * 2 + 3);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(pos, 3));
+  g.setAttribute('uv', new BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** One palm: a bent trunk and drooping fronds, as two geometries (trunk, leaves) for instancing. */
+function palmGeometry(): [BufferGeometry, BufferGeometry] {
+  const parts: BufferGeometry[] = [];
+  let x = 0;
+  let y = 0;
+  for (let i = 0; i < 7; i++) {
+    const h = 1.25;
+    const lean = 0.06 + i * 0.035;
+    const g = new CylinderGeometry(0.2 - i * 0.012, 0.24 - i * 0.012, h, 9, 1);
+    g.rotateZ(-lean);
+    g.translate(x + Math.sin(lean) * h * 0.5, y + h * 0.5, 0);
+    parts.push(g.toNonIndexed());
+    x += Math.sin(lean) * h;
+    y += Math.cos(lean) * h * 0.98;
+  }
+  const leaves: BufferGeometry[] = [];
+  for (let k = 0; k < 9; k++) {
+    const g = new PlaneGeometry(4.2, 1.0, 8, 1);
+    const pos = g.attributes.position as BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      const u = (pos.getX(i) + 2.1) / 4.2;
+      pos.setXYZ(i, u * 4.0, -u * u * 1.9 + 0.3 * u, pos.getY(i) * (1 - u * 0.6));
+    }
+    g.computeVertexNormals();
+    g.rotateX((k % 2) * 0.25 - 0.1);
+    g.rotateY((k / 9) * Math.PI * 2 + k * 0.3);
+    g.translate(x, y, 0);
+    leaves.push(g);
+  }
+  return [mergeGeometries(parts), mergeGeometries(leaves)];
+}
+
+interface Spark { life: number; vx: number; vy: number; vz: number }
+interface Driven { pose: Pose; run: Run }
+interface Bit { life: number; vx: number; vy: number; vz: number }
+const CONFETTI = 700;
+const FIREWORK = 4 * 180;
+/** Cut scene time: the first 0.9 s run at 30% speed, then real time. */
+const warp = (t: number) => (t < 0.9 ? t * 0.3 : 0.27 + (t - 0.9));
+const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+
+export class DriftScene {
+  private renderer: WebGLRenderer;
+  private scene = new Scene();
+  private camera = new PerspectiveCamera(60, 1, 0.3, 4000);
+  private fx = new Fx();
+  private props = new Props(this.fx);
+  private decor = new Decor();
+  private shadowsCut = false;
+  private canvas: HTMLCanvasElement;
+  private world = new Group();
+  private sky = new Sky();
+  private sun: DirectionalLight;
+  private water: Mesh<PlaneGeometry, ShaderMaterial>;
+  private padTex: CanvasTexture;
+  private me: CarView | null = null;
+  private ghosts: CarView[] = [];
+  private sparks: Points<BufferGeometry, PointsMaterial>;
+  private spark: Spark[] = [];
+  private smoke: Points<BufferGeometry, PointsMaterial>;
+  private smokeLife = new Float32Array(SMOKE);
+  private smokeVel = new Float32Array(SMOKE * 3);
+  private skids: Mesh<BufferGeometry, MeshBasicMaterial>;
+  private skidAt = 0;
+  private lastRear: [Vector3, Vector3] | null = null;
+  private camPos = new Vector3();
+  private camDir = new Vector3();
+  private camInit = false;
+  private fovBoost = 0;
+  private shake = 0;
+  private seen = { wall: -1, boost: -1 };
+  private size = [0, 0];
+  private last = 0;
+  private lost = false;
+  private slow = { since: 0 };
+  private tmp = new Vector3();
+  private track: Track | null = null;
+  private cineAt = 0;
+  private cine: { at: number; x: number; y: number; hx: number; hy: number; seg: number; off: number; v: number; fired: number } | null = null;
+  private confetti: Points<BufferGeometry, PointsMaterial>;
+  private conf: Bit[] = [];
+  private fireworks: Points<BufferGeometry, PointsMaterial>;
+  private fw: (Bit & { r: number; g: number; b: number })[] = [];
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas;
+    const r = (this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }));
+    r.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+    r.toneMapping = ACESFilmicToneMapping;
+    r.toneMappingExposure = 0.6;
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = PCFShadowMap;
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.lost = true;
+    });
+    // The environment map is a render target: a restored context comes back without it.
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.lost = false;
+      this.light();
+    });
+    const s = this.scene;
+    s.fog = new Fog(0xe8a98a, 240, 1600);
+
+    const u = this.sky.material.uniforms;
+    u.turbidity.value = 10;
+    u.rayleigh.value = 2.6;
+    u.mieCoefficient.value = 0.006;
+    u.mieDirectionalG.value = 0.86;
+    // The sky's sun sits lower than the light, for a deep sunset sky without darkening the ground.
+    u.sunPosition.value.setFromSphericalCoords(1, MathUtils.degToRad(89.5), MathUtils.degToRad(200));
+    u.cloudCoverage.value = 0.32;
+    u.cloudDensity.value = 0.35;
+    this.sky.scale.setScalar(3500);
+    s.add(this.sky);
+    this.light();
+
+    this.water = new Mesh(new PlaneGeometry(8000, 8000), new ShaderMaterial({
+      fog: false,
+      uniforms: {
+        time: { value: 0 },
+        sunDir: { value: SUN },
+        deep: { value: new Color(0x173a5c) },
+        horizon: { value: new Color(0xd9a08c) },
+        zenith: { value: new Color(0x7d6aa6) },
+        sunCol: { value: new Color(0xffa860) },
+        fogCol: { value: new Color(0xe8a98a) },
+      },
+      vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: `uniform float time; uniform vec3 sunDir, deep, horizon, zenith, sunCol, fogCol; varying vec3 vW;
+        vec2 wave(vec2 p, vec2 d, float f, float s, float a){ float ph = dot(p, d) * f + time * s; return d * cos(ph) * f * a; }
+        void main(){
+          vec2 p = vW.xz;
+          vec2 g = wave(p, normalize(vec2(1., .3)), .11, 1.3, .5) + wave(p, normalize(vec2(-.4, 1.)), .19, 1.7, .3)
+                 + wave(p, normalize(vec2(.7, -.8)), .43, 2.3, .12) + wave(p, normalize(vec2(-.9, -.2)), .87, 3.1, .05)
+                 + wave(p, normalize(vec2(.2, .95)), 1.7, 4.3, .02);
+          vec3 n = normalize(vec3(-g.x, 1., -g.y));
+          vec3 v = normalize(cameraPosition - vW);
+          float fr = .04 + .96 * pow(1. - max(dot(n, v), 0.), 5.);
+          vec3 r = reflect(-v, n);
+          vec3 sky = mix(horizon, zenith, smoothstep(0., .45, r.y));
+          float sd = max(dot(r, sunDir), 0.);
+          vec3 c = mix(deep, sky, fr) + sunCol * (pow(sd, 600.) * 30. + pow(sd, 40.) * .35);
+          float d = distance(vW.xz, cameraPosition.xz);
+          c = mix(c, fogCol, smoothstep(300., 2200., d));
+          gl_FragColor = vec4(c, 1.); }`,
+    }));
+    this.water.rotation.x = -Math.PI / 2;
+    this.water.position.y = WATER_Y;
+    s.add(this.water, this.world);
+
+    s.add(new HemisphereLight(0xffc09a, 0x5a4a50, 1.3));
+    const sun = (this.sun = new DirectionalLight(0xffa066, 3.4));
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 10, far: 400 });
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.04;
+    s.add(sun, sun.target);
+
+    this.padTex = canvasTex(64, 128, (g) => {
+      g.clearRect(0, 0, 64, 128);
+      g.strokeStyle = '#ffffff';
+      g.lineWidth = 12;
+      g.lineCap = 'round';
+      g.lineJoin = 'round';
+      for (const y of [30, 94]) {
+        g.beginPath();
+        g.moveTo(10, y + 20);
+        g.lineTo(32, y - 8);
+        g.lineTo(54, y + 20);
+        g.stroke();
+      }
+    });
+
+    const spg = new BufferGeometry();
+    spg.setAttribute('position', new BufferAttribute(new Float32Array(SPARKS * 3), 3).setUsage(DynamicDrawUsage));
+    spg.setAttribute('color', new BufferAttribute(new Float32Array(SPARKS * 3), 3).setUsage(DynamicDrawUsage));
+    this.sparks = new Points(spg, new PointsMaterial({
+      map: radial([[0, 'rgba(255,255,255,1)'], [0.35, 'rgba(255,255,255,0.7)'], [1, 'rgba(255,255,255,0)']]),
+      size: 0.4, vertexColors: true, transparent: true, blending: AdditiveBlending, depthWrite: false,
+    }));
+    this.sparks.frustumCulled = false;
+    for (let i = 0; i < SPARKS; i++) this.spark.push({ life: 0, vx: 0, vy: 0, vz: 0 });
+    const smg = new BufferGeometry();
+    smg.setAttribute('position', new BufferAttribute(new Float32Array(SMOKE * 3), 3).setUsage(DynamicDrawUsage));
+    this.smoke = new Points(smg, new PointsMaterial({
+      map: radial([[0, 'rgba(255,248,240,0.6)'], [0.5, 'rgba(240,230,225,0.25)'], [1, 'rgba(230,220,215,0)']]),
+      size: 2.4, transparent: true, depthWrite: false, opacity: 0.38,
+    }));
+    this.smoke.frustumCulled = false;
+    const skg = new BufferGeometry();
+    skg.setAttribute('position', new BufferAttribute(new Float32Array(SKIDS * 4 * 3), 3).setUsage(DynamicDrawUsage));
+    const sidx: number[] = [];
+    for (let i = 0; i < SKIDS; i++) sidx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2);
+    skg.setIndex(sidx);
+    this.skids = new Mesh(skg, new MeshBasicMaterial({ color: 0x0c0c0c, transparent: true, opacity: 0.45, depthWrite: false, side: DoubleSide }));
+    this.skids.frustumCulled = false;
+    const pool = (n: number) => {
+      const g = new BufferGeometry();
+      g.setAttribute('position', new BufferAttribute(new Float32Array(n * 3).fill(-50), 3).setUsage(DynamicDrawUsage));
+      g.setAttribute('color', new BufferAttribute(new Float32Array(n * 3), 3).setUsage(DynamicDrawUsage));
+      return g;
+    };
+    this.confetti = new Points(pool(CONFETTI), new PointsMaterial({ size: 0.2, vertexColors: true }));
+    this.fireworks = new Points(pool(FIREWORK), new PointsMaterial({
+      map: radial([[0, 'rgba(255,255,255,1)'], [0.3, 'rgba(255,255,255,0.8)'], [1, 'rgba(255,255,255,0)']]),
+      size: 1.1, vertexColors: true, transparent: true, blending: AdditiveBlending, depthWrite: false,
+    }));
+    this.confetti.frustumCulled = this.fireworks.frustumCulled = false;
+    for (let i = 0; i < CONFETTI; i++) this.conf.push({ life: 0, vx: 0, vy: 0, vz: 0 });
+    for (let i = 0; i < FIREWORK; i++) this.fw.push({ life: 0, vx: 0, vy: 0, vz: 0, r: 0, g: 0, b: 0 });
+    s.add(this.sparks, this.smoke, this.skids, this.confetti, this.fireworks);
+    s.add(this.props.group, this.fx.group, this.decor.group);
+  }
+
+  /** Environment map from the sky, so paint and glass reflect the sunset. */
+  private light(): void {
+    const pm = new PMREMGenerator(this.renderer);
+    const env = new Scene();
+    const sky = new Sky();
+    sky.scale.setScalar(1000);
+    sky.material.uniforms = this.sky.material.uniforms;
+    env.add(sky);
+    this.scene.environment?.dispose();
+    this.scene.environment = pm.fromScene(env, 0.02).texture;
+    this.scene.environmentIntensity = 0.7;
+    pm.dispose();
+  }
+
+  /** Builds the track, the coast around it and the cars: `cars[0]` is the followed car, the rest are ghosts. */
+  /** Starts the finish cut scene for the followed car (display only: the run is over). */
+  finish(now: number): void {
+    this.cineAt = now;
+  }
+
+  setTrack(t: Track, cars: { slot: number; name?: string }[]): void {
+    this.track = t;
+    this.cineAt = 0;
+    this.cine = null;
+    this.world.traverse((o) => {
+      const m = o as Mesh;
+      if (m.geometry) m.geometry.dispose();
+    });
+    this.world.clear();
+    this.camInit = false;
+    this.lastRear = null;
+    const hw = t.hw;
+    const rnd = mulberry(t.n * 31 + Math.round(t.x[0] * 7));
+    const noise = makeNoise(t.n);
+    const o = new Object3D();
+
+    // Road.
+    const asphalt = canvasTex(512, 512, (g) => {
+      g.fillStyle = '#3b3d42';
+      g.fillRect(0, 0, 512, 512);
+      const r = mulberry(5);
+      for (let i = 0; i < 14000; i++) {
+        const v = 40 + r() * 50;
+        g.fillStyle = `rgba(${v},${v},${v + 4},${0.35 + r() * 0.4})`;
+        g.fillRect(r() * 512, r() * 512, 1 + r() * 2, 1 + r() * 2);
+      }
+      // A darker racing line from rubber, edge lines and a dashed centre line.
+      const lane = g.createLinearGradient(0, 0, 512, 0);
+      lane.addColorStop(0.25, 'rgba(0,0,0,0)');
+      lane.addColorStop(0.4, 'rgba(10,10,14,0.22)');
+      lane.addColorStop(0.6, 'rgba(10,10,14,0.22)');
+      lane.addColorStop(0.75, 'rgba(0,0,0,0)');
+      g.fillStyle = lane;
+      g.fillRect(0, 0, 512, 512);
+      g.fillStyle = 'rgba(245,245,240,0.92)';
+      g.fillRect(14, 0, 9, 512);
+      g.fillRect(489, 0, 9, 512);
+      g.fillStyle = 'rgba(245,245,240,0.7)';
+      g.fillRect(250, 0, 8, 250);
+    });
+    const road = new Mesh(ribbon(t, -hw, hw, 0.02, 16), new MeshStandardMaterial({ map: asphalt, roughness: 0.82, metalness: 0.05 }));
+    road.receiveShadow = true;
+    const kerbTex = canvasTex(16, 64, (g) => {
+      g.fillStyle = '#d8232f';
+      g.fillRect(0, 0, 16, 32);
+      g.fillStyle = '#f4f2ee';
+      g.fillRect(0, 32, 16, 32);
+    });
+    const kerbMat = new MeshStandardMaterial({ map: kerbTex, roughness: 0.6 });
+    const dirt = canvasTex(256, 256, (g) => {
+      g.fillStyle = '#c7a678';
+      g.fillRect(0, 0, 256, 256);
+      const r = mulberry(8);
+      for (let i = 0; i < 5000; i++) {
+        g.fillStyle = r() < 0.5 ? `rgba(150,120,80,${0.3 + r() * 0.3})` : `rgba(230,210,170,${0.3 + r() * 0.3})`;
+        g.fillRect(r() * 256, r() * 256, 2, 2);
+      }
+    });
+    const verge = new MeshStandardMaterial({ map: dirt, roughness: 1 });
+    const strips = [
+      new Mesh(ribbon(t, hw - 0.9, hw + 0.25, 0.035, 5), kerbMat),
+      new Mesh(ribbon(t, -hw - 0.25, -hw + 0.9, 0.035, 5), kerbMat),
+      new Mesh(ribbon(t, hw, hw + VERGE + 1.2, 0.012, 12), verge),
+      new Mesh(ribbon(t, -hw - VERGE - 1.2, -hw, 0.012, 12), verge),
+    ];
+    for (const m of strips) m.receiveShadow = true;
+    this.world.add(road, ...strips);
+
+    // Guardrails: a steel rail with a red/white band, on posts every 4 m.
+    const steel = new MeshStandardMaterial({ color: 0xc9ccd2, metalness: 0.85, roughness: 0.3, side: DoubleSide });
+    const band = new MeshStandardMaterial({ map: kerbTex, roughness: 0.5, side: DoubleSide });
+    const posts: [number, number][] = [];
+    for (const side of [1, -1]) {
+      const off = side * (hw + VERGE);
+      const rail = new Mesh(wall(t, off, 0.45, 0.78, 10), steel);
+      rail.castShadow = rail.receiveShadow = true;
+      this.world.add(rail, new Mesh(wall(t, off - side * 0.02, 0.56, 0.66, 2), band));
+      for (let i = 0; i < t.n; i += 2) posts.push([t.x[i] - t.ty[i] * (off + side * 0.15), -(t.y[i] + t.tx[i] * (off + side * 0.15))]);
+    }
+    const post = new InstancedMesh(new BoxGeometry(0.14, 0.85, 0.14).translate(0, 0.42, 0), new MeshStandardMaterial({ color: 0x8d9099, metalness: 0.7, roughness: 0.4 }), posts.length);
+    posts.forEach(([x, z], i) => {
+      o.position.set(x, 0, z);
+      o.updateMatrix();
+      post.setMatrixAt(i, o.matrix);
+    });
+    post.castShadow = true;
+    this.world.add(post);
+
+    // Start/finish: chequered strip and a gantry with a banner.
+    const check = canvasTex(128, 32, (g) => {
+      for (let i = 0; i < 16; i++) for (let j = 0; j < 4; j++) {
+        g.fillStyle = (i + j) % 2 ? '#141418' : '#f4f4f4';
+        g.fillRect(i * 8, j * 8, 8, 8);
+      }
+    }, false);
+    const gate = new Group();
+    const line = new Mesh(new PlaneGeometry(2.4, 2 * hw), new MeshStandardMaterial({ map: check, roughness: 0.7 }));
+    line.rotation.x = -Math.PI / 2;
+    line.position.y = 0.04;
+    line.receiveShadow = true;
+    const metal = new MeshStandardMaterial({ color: 0x2b2e36, metalness: 0.8, roughness: 0.35 });
+    const span = 2 * (hw + VERGE) + 2;
+    for (const z of [span / 2, -span / 2]) {
+      const p = new Mesh(new BoxGeometry(0.5, 7.5, 0.5), metal);
+      p.position.set(0, 3.75, z);
+      p.castShadow = true;
+      gate.add(p);
+    }
+    const banner = canvasTex(1024, 128, (g) => {
+      g.fillStyle = '#d7263d';
+      g.fillRect(0, 0, 1024, 128);
+      for (let i = 0; i < 64; i++) {
+        g.fillStyle = i % 2 ? '#111' : '#fff';
+        g.fillRect(i * 16, 0, 16, 14);
+        g.fillStyle = i % 2 ? '#fff' : '#111';
+        g.fillRect(i * 16, 114, 16, 14);
+      }
+      g.font = '800 64px "Be Vietnam Pro", system-ui, sans-serif';
+      g.fillStyle = '#fff';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText('START  ·  FINISH', 512, 66);
+    }, false);
+    const bannerMat = new MeshStandardMaterial({ map: banner, roughness: 0.6 });
+    // Box faces: +x, -x, +y, -y, +z, -z; the banner faces along the track (±x).
+    const beam = new Mesh(new BoxGeometry(0.5, 1.4, span), [bannerMat, bannerMat, metal, metal, metal, metal]);
+    beam.position.y = 7.2;
+    beam.castShadow = true;
+    gate.add(line, beam);
+    gate.position.set(t.x[0], 0, -t.y[0]);
+    gate.rotation.y = Math.atan2(t.ty[0], t.tx[0]);
+    this.world.add(gate);
+
+    for (const p of t.pads) {
+      const m = new Mesh(new PlaneGeometry(6, 4), new MeshBasicMaterial({
+        map: this.padTex, color: new Color(0xffb020).multiplyScalar(1.6), transparent: true, depthWrite: false, blending: AdditiveBlending,
+      }));
+      m.rotation.order = 'YXZ';
+      m.rotation.y = Math.atan2(t.ty[p.i], t.tx[p.i]) - Math.PI / 2;
+      m.rotation.x = -Math.PI / 2;
+      const i = (p.i + 1) % t.n;
+      m.position.set(t.x[i] - t.ty[i] * p.off, 0.05, -(t.y[i] + t.tx[i] * p.off));
+      this.world.add(m);
+    }
+
+    // Terrain: flat by the track, hills inside the loop, a beach sloping into the sea outside it.
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (let i = 0; i < t.n; i++) {
+      minX = Math.min(minX, t.x[i]); maxX = Math.max(maxX, t.x[i]);
+      minY = Math.min(minY, t.y[i]); maxY = Math.max(maxY, t.y[i]);
+    }
+    const pad = 420;
+    const W = maxX - minX + 2 * pad;
+    const H = maxY - minY + 2 * pad;
+    const GX = 230;
+    const GY = Math.round((GX * H) / W);
+    const pts: [number, number][] = [];
+    for (let i = 0; i < t.n; i += 2) pts.push([t.x[i], t.y[i]]);
+    const inside = (x: number, y: number) => {
+      let c = false;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const [xi, yi] = pts[i];
+        const [xj, yj] = pts[j];
+        if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+      }
+      return c;
+    };
+    const dist = (x: number, y: number) => {
+      let d2 = Infinity;
+      for (const [px, py] of pts) d2 = Math.min(d2, (px - x) ** 2 + (py - y) ** 2);
+      return Math.sqrt(d2);
+    };
+    const flat = hw + VERGE + 3;
+    const pos = new Float32Array((GX + 1) * (GY + 1) * 3);
+    const col = new Float32Array((GX + 1) * (GY + 1) * 3);
+    const heights = new Float32Array((GX + 1) * (GY + 1));
+    const grass = new Color(0x5f8a3a), grass2 = new Color(0x86a04a), sand = new Color(0xe2c695), wet = new Color(0xa88a62), rock = new Color(0x8a7a6c);
+    const c = new Color();
+    for (let j = 0; j <= GY; j++) {
+      for (let i = 0; i <= GX; i++) {
+        const x = minX - pad + (i / GX) * W;
+        const y = minY - pad + (j / GY) * H;
+        const d = Math.max(0, dist(x, y) - flat);
+        const n = noise(x / 90, y / 90);
+        const inn = inside(x, y);
+        const rise = MathUtils.smoothstep(d, 0, 35);
+        const h = (inn
+          ? rise * (2 + n * 22 * MathUtils.smoothstep(d, 10, 90))
+          : rise * (0.6 + n * 3) - MathUtils.smoothstep(d, 30 + n * 40, 120 + n * 60) * 7) - 0.06;
+        const k = j * (GX + 1) + i;
+        heights[k] = h;
+        pos.set([x, h, -y], k * 3);
+        const n2 = noise(x / 25 + 9, y / 25);
+        c.copy(grass).lerp(grass2, n2);
+        if (!inn) c.lerp(sand, MathUtils.smoothstep(d, 18 + n2 * 30, 45 + n2 * 30));
+        if (h < WATER_Y + 0.6) c.lerp(wet, MathUtils.smoothstep(WATER_Y + 0.6 - h, 0, 0.8));
+        if (h > 9) c.lerp(rock, MathUtils.smoothstep(h, 9, 18) * 0.8);
+        col.set([c.r, c.g, c.b], k * 3);
+      }
+    }
+    const idx: number[] = [];
+    for (let j = 0; j < GY; j++) for (let i = 0; i < GX; i++) {
+      const a = j * (GX + 1) + i;
+      idx.push(a, a + 1, a + GX + 1, a + 1, a + GX + 2, a + GX + 1);
+    }
+    const tg = new BufferGeometry();
+    tg.setAttribute('position', new Float32BufferAttribute(pos, 3));
+    tg.setAttribute('color', new Float32BufferAttribute(col, 3));
+    tg.setIndex(idx);
+    tg.computeVertexNormals();
+    const ground = new Mesh(tg, new MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
+    ground.receiveShadow = true;
+    this.world.add(ground);
+    const hAt = (x: number, y: number) => {
+      const i = Math.round(((x - (minX - pad)) / W) * GX);
+      const j = Math.round(((y - (minY - pad)) / H) * GY);
+      return i < 0 || j < 0 || i > GX || j > GY ? -9 : heights[j * (GX + 1) + i];
+    };
+
+    // Palms, bushes and rocks; nothing within reach of the road.
+    const [trunkG, leafG] = palmGeometry();
+    const leafTex = canvasTex(256, 64, (g) => {
+      g.clearRect(0, 0, 256, 64);
+      for (let i = 0; i < 40; i++) {
+        const x = 6 + i * 6;
+        const len = 28 * Math.sin((i / 40) * Math.PI) + 4;
+        g.strokeStyle = i % 2 ? '#3f7a2a' : '#5c9a38';
+        g.lineWidth = 5;
+        g.beginPath();
+        g.moveTo(x, 32);
+        g.lineTo(x + 8, 32 - len);
+        g.moveTo(x, 32);
+        g.lineTo(x + 8, 32 + len);
+        g.stroke();
+      }
+      g.strokeStyle = '#6b5a2e';
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(0, 32);
+      g.lineTo(256, 32);
+      g.stroke();
+    }, false);
+    const PALMS = 170;
+    const trunks = new InstancedMesh(trunkG, new MeshStandardMaterial({ color: 0x8b6b48, roughness: 0.95 }), PALMS);
+    const leaves = new InstancedMesh(leafG, new MeshStandardMaterial({ map: leafTex, alphaTest: 0.4, side: DoubleSide, roughness: 0.8 }), PALMS);
+    const BUSH = 260;
+    const bushes = new InstancedMesh(new IcosahedronGeometry(1, 1), new MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }), BUSH);
+    const ROCKS = 140;
+    const rocks = new InstancedMesh(new DodecahedronGeometry(1, 0), new MeshStandardMaterial({ color: 0x8f8170, roughness: 0.95, flatShading: true }), ROCKS);
+    let np = 0, nb = 0, nr = 0;
+    const clear = hw + VERGE + 4;
+    for (let tries = 0; tries < 9000 && (np < PALMS || nb < BUSH || nr < ROCKS); tries++) {
+      const x = minX - 160 + rnd() * (maxX - minX + 320);
+      const y = minY - 160 + rnd() * (maxY - minY + 320);
+      const d = dist(x, y);
+      const h = hAt(x, y);
+      if (d < clear || h < WATER_Y + 0.2) continue;
+      const kind = rnd();
+      o.position.set(x, h, -y);
+      o.rotation.set(0, rnd() * Math.PI * 2, 0);
+      if (kind < 0.4 && np < PALMS && d > clear + 2 && h < 6) {
+        o.scale.setScalar(0.8 + rnd() * 0.5);
+        o.updateMatrix();
+        trunks.setMatrixAt(np, o.matrix);
+        leaves.setMatrixAt(np++, o.matrix);
+      } else if (kind < 0.75 && nb < BUSH) {
+        o.scale.set(1 + rnd() * 1.6, 0.7 + rnd(), 1 + rnd() * 1.6);
+        o.position.y -= 0.3;
+        o.updateMatrix();
+        bushes.setMatrixAt(nb, o.matrix);
+        bushes.setColorAt(nb++, new Color().setHSL(0.25 + rnd() * 0.07, 0.45, 0.25 + rnd() * 0.12));
+      } else if (nr < ROCKS && (h > 4 || h < 0.5)) {
+        o.scale.set(0.6 + rnd() * 2.4, 0.4 + rnd() * 1.4, 0.6 + rnd() * 2.4);
+        o.rotation.x = rnd();
+        o.updateMatrix();
+        rocks.setMatrixAt(nr++, o.matrix);
+      }
+    }
+    o.scale.setScalar(1);
+    o.rotation.set(0, 0, 0);
+    trunks.count = leaves.count = np;
+    bushes.count = nb;
+    rocks.count = nr;
+    for (const m of [trunks, leaves, bushes, rocks]) m.castShadow = m.receiveShadow = true;
+    this.world.add(trunks, leaves, bushes, rocks);
+
+    // Islands on the horizon and a few sailboats.
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    const islandMat = new MeshStandardMaterial({ color: 0x6f7f68, roughness: 1, flatShading: true });
+    for (let k = 0; k < 7; k++) {
+      const a = rnd() * Math.PI * 2;
+      const r = Math.max(W, H) * 0.8 + 500 + rnd() * 900;
+      const isl = new Mesh(new ConeGeometry(120 + rnd() * 260, 50 + rnd() * 120, 9, 1), islandMat);
+      isl.scale.y = 0.6;
+      isl.position.set(cx + Math.cos(a) * r, WATER_Y + 10, -(cy + Math.sin(a) * r));
+      this.world.add(isl);
+    }
+    const sailMat = new MeshStandardMaterial({ color: 0xfaf6ee, side: DoubleSide, roughness: 0.7 });
+    const hullMat = new MeshStandardMaterial({ color: 0x24324a, roughness: 0.5 });
+    for (let k = 0; k < 6; k++) {
+      const a = rnd() * Math.PI * 2;
+      const r = Math.max(W, H) * 0.55 + rnd() * 300;
+      const boat = new Group();
+      const sail = new Mesh(new ConeGeometry(2.2, 9, 3, 1, true), sailMat);
+      sail.position.set(0.5, 5.2, 0);
+      sail.scale.z = 0.08;
+      boat.add(new Mesh(new BoxGeometry(6, 1.2, 2), hullMat), sail);
+      boat.position.set(cx + Math.cos(a) * r, WATER_Y + 0.3, -(cy + Math.sin(a) * r));
+      boat.rotation.y = rnd() * Math.PI;
+      this.world.add(boat);
+    }
+
+    this.decor.build(t, { rnd, hAt, dist, inside, water: WATER_Y });
+    this.props.build(t);
+    this.me = null;
+    this.ghosts = [];
+    cars.forEach((car, i) => {
+      const view = makeKart(car.slot, i > 0, i > 0 ? car.name : undefined);
+      this.world.add(view.root);
+      if (i === 0) this.me = view;
+      else this.ghosts.push(view);
+    });
+  }
+
+  resize(): void {
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight;
+    if (!w || !h || (w === this.size[0] && h === this.size[1])) return;
+    this.size = [w, h];
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+  }
+
+  private place(car: CarView, p: Pose, r: Run, dt: number, now: number): void {
+    car.root.position.set(p.x, 0, -p.y);
+    // A spin-out turns the kart twice round, ending where it points; timed by the clock so it stays smooth between ticks.
+    const u = car.root.userData;
+    if (r.hitAt !== u.hitAt) [u.hitAt, u.spinAt] = [r.hitAt, now - (r.tick - r.hitAt) * TICK_MS];
+    const k = r.stun > 0 ? Math.min(1, (now - u.spinAt) / (STUN_TICKS * TICK_MS)) : 0;
+    car.root.rotation.y = Math.atan2(p.hy, p.hx) + k * (2 - k) * Math.PI * 4;
+    animateCar(car, {
+      f: r.vx * p.hx + r.vy * p.hy, lat: r.vy * p.hx - r.vx * p.hy, yaw: r.yaw, steer: (r.keys & 1 ? 1 : 0) - (r.keys & 2 ? 1 : 0),
+      braking: (r.keys & 4) !== 0, boost: r.boost > 0, offroad: r.offroad, dt, now,
+    });
+  }
+
+  private emit(pos: Vector3, color: number, n: number, speed: number, up: number): void {
+    const col = new Color(color);
+    const pa = this.sparks.geometry.attributes.position as BufferAttribute;
+    const ca = this.sparks.geometry.attributes.color as BufferAttribute;
+    for (let k = 0, i = 0; k < n && i < SPARKS; i++) {
+      const s = this.spark[i];
+      if (s.life > 0) continue;
+      s.life = 0.2 + Math.random() * 0.3;
+      s.vx = (Math.random() - 0.5) * speed;
+      s.vz = (Math.random() - 0.5) * speed;
+      s.vy = up * (0.5 + Math.random());
+      pa.setXYZ(i, pos.x, pos.y, pos.z);
+      ca.setXYZ(i, col.r * 2, col.g * 2, col.b * 2);
+      k++;
+    }
+  }
+
+  private puff(pos: Vector3, vx: number, vz: number): void {
+    const pa = this.smoke.geometry.attributes.position as BufferAttribute;
+    for (let i = 0; i < SMOKE; i++) {
+      if (this.smokeLife[i] > 0) continue;
+      this.smokeLife[i] = 1;
+      pa.setXYZ(i, pos.x, 0.4, pos.z);
+      this.smokeVel.set([vx * 0.25 + (Math.random() - 0.5) * 1.6, 0.6 + Math.random() * 0.8, vz * 0.25 + (Math.random() - 0.5) * 1.6], i * 3);
+      return;
+    }
+  }
+
+  private skid(a: Vector3, b: Vector3): void {
+    if (this.lastRear) {
+      const pa = this.skids.geometry.attributes.position as BufferAttribute;
+      for (const [k, cur] of [[0, a], [1, b]] as const) {
+        const prev = this.lastRear[k];
+        const i = this.skidAt;
+        this.skidAt = (this.skidAt + 1) % SKIDS;
+        const dx = cur.x - prev.x;
+        const dz = cur.z - prev.z;
+        const l = Math.hypot(dx, dz) || 1;
+        const nx = (-dz / l) * 0.15;
+        const nz = (dx / l) * 0.15;
+        pa.setXYZ(i * 4, prev.x + nx, 0.04, prev.z + nz);
+        pa.setXYZ(i * 4 + 1, prev.x - nx, 0.04, prev.z - nz);
+        pa.setXYZ(i * 4 + 2, cur.x + nx, 0.04, cur.z + nz);
+        pa.setXYZ(i * 4 + 3, cur.x - nx, 0.04, cur.z - nz);
+      }
+      pa.needsUpdate = true;
+    }
+    this.lastRear = [a.clone(), b.clone()];
+  }
+
+  /** Draws a frame: `me` is the followed car (this player or the one watched), `others` the ghosts in setTrack order. */
+  render(me: Driven, others: Driven[], now: number, at = me.run.tick): void {
+    if (this.lost || !this.me) return;
+    this.resize();
+    if (!this.size[0]) return;
+    const dt = Math.min(0.05, this.last ? (now - this.last) / 1000 : 0.016);
+    this.last = now;
+    this.guard(dt);
+    const { run: r } = me;
+    let p = me.pose;
+    let T = -1;
+    if (this.cineAt && this.track) {
+      if (!this.cine) {
+        this.cine = { at: this.cineAt, x: p.x, y: p.y, hx: p.hx, hy: p.hy, seg: r.seg, off: 0, v: Math.max(0.2, r.vx * p.hx + r.vy * p.hy), fired: 0 };
+        const t = this.track;
+        this.cine.off = (p.x - t.x[r.seg]) * -t.ty[r.seg] + (p.y - t.y[r.seg]) * t.tx[r.seg];
+      }
+      T = (now - this.cine.at) / 1000;
+      p = this.coast(T);
+      const c = this.me;
+      c.root.position.set(p.x, 0, -p.y);
+      c.root.rotation.y = Math.atan2(p.hy, p.hx);
+      const v = this.cine.v * Math.exp(-2 * warp(T));
+      animateCar(c, { f: v, lat: 0, yaw: 0, steer: 0, braking: false, boost: false, offroad: false, cheer: T > 0.25, dt: dt * (T < 0.9 ? 0.3 : 1), now });
+      this.celebrate(p, T, dt * (T < 0.9 ? 0.3 : 1));
+    } else this.place(this.me, p, r, dt, now);
+    others.forEach((o, i) => {
+      const g = this.ghosts[i];
+      if (!g) return;
+      this.place(g, o.pose, o.run, dt, now);
+      // Fade by distance to the camera: a ghost just behind this car must not cover the road.
+      const d = this.camera.position.distanceTo(g.root.position);
+      g.root.visible = o.run.tick > 0 && d > 9;
+      fadeCar(g, Math.min(1, (d - 9) / 10));
+    });
+
+    const cars: Car[] = [{ run: r, pose: p, root: this.me.root }];
+    others.forEach((o, i) => this.ghosts[i] && cars.push({ run: o.run, pose: o.pose, root: this.ghosts[i].root }));
+    this.props.update(r, at, cars, now);
+    this.fx.update(dt * (T >= 0 && T < 0.9 ? 0.3 : 1), this.camera);
+    this.decor.update(now);
+
+    if (T >= 0) {
+      this.stepParticles(dt * (T < 0.9 ? 0.3 : 1));
+      this.cineCamera(p, T);
+    } else {
+    // Rear wheels in world space, for sparks, smoke and skid marks. Local +z is the car's right.
+    const c = p.hx;
+    const sn = p.hy;
+    const rear = (z: number) => new Vector3(p.x + REAR_X * c + z * sn, 0.1, -p.y - REAR_X * sn + z * c);
+    const rl = rear(-REAR_Z);
+    const rr = rear(REAR_Z);
+    const v = Math.hypot(r.vx, r.vy);
+    const slide = Math.abs(r.vy * p.hx - r.vx * p.hy);
+    if (r.drift) {
+      const lv = level(r.charge);
+      const outer = r.drift > 0 ? rr : rl;
+      if (lv) this.emit(outer, CHARGE_COLORS[lv], 2 + lv, 5, 2.5);
+      if (Math.random() < 0.35) this.puff(Math.random() < 0.5 ? rl : rr, r.vx * 60, -r.vy * 60);
+    }
+    if (r.drift || slide > 0.1) this.skid(rl, rr);
+    else this.lastRear = null;
+    if (r.offroad && v > 0.15 && Math.random() < 0.6) this.puff(Math.random() < 0.5 ? rl : rr, r.vx * 60, -r.vy * 60);
+    if (r.wallAt !== this.seen.wall && r.wallAt > r.tick - 3) {
+      this.seen.wall = r.wallAt;
+      this.shake = Math.min(1, this.shake + v * 1.4);
+      this.emit(new Vector3(p.x + 2 * c, 0.6, -p.y - 2 * sn), 0xffc070, 12, 10, 3);
+    }
+    if (r.boostAt !== this.seen.boost && r.boostAt >= 0) {
+      this.seen.boost = r.boostAt;
+      this.fovBoost = 1;
+    }
+    this.stepParticles(dt);
+
+    // Chase camera fixed to the (interpolated) car; only its direction is eased, so it never jitters.
+    // In a drift it looks between the nose and the travel, so the slide shows.
+    const aim = this.tmp.set(p.hx, 0, -p.hy);
+    if (r.drift && v > 0.05) aim.lerp(new Vector3(r.vx / v, 0, -r.vy / v), 0.55);
+    aim.normalize();
+    if (!this.camInit) {
+      this.camDir.copy(aim);
+      this.camInit = true;
+    }
+    this.camDir.lerp(aim, 1 - Math.exp(-dt * 7)).normalize();
+    const d = this.camDir;
+    const portrait = this.camera.aspect < 1;
+    const back = portrait ? 9.5 : 7.6;
+    this.camPos.set(p.x - d.x * back, portrait ? 3.9 : 3.1, -p.y - d.z * back);
+    const look = new Vector3(p.x + d.x * 8, 1.3, -p.y + d.z * 8);
+    this.fovBoost = Math.max(r.boost > 0 ? 0.6 : 0, this.fovBoost - dt * 1.5);
+    const speedFov = Math.min(1, v / VMAX) * 6 + Math.max(0, (v - VMAX) / (VBOOST - VMAX)) * 6;
+    const baseFov = portrait ? 76 : 58;
+    this.camera.fov += (baseFov + speedFov + this.fovBoost * 10 - this.camera.fov) * Math.min(1, dt * 6);
+    this.camera.updateProjectionMatrix();
+    this.shake = Math.max(0, this.shake - dt * 3);
+    this.camera.position.copy(this.camPos);
+    if (this.shake > 0) this.camera.position.add(new Vector3((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake * 0.6, 0));
+    this.camera.lookAt(look);
+
+    }
+
+    // The sun's shadow box follows the car.
+    this.sun.position.set(p.x + SUN.x * 200, SUN.y * 200, -p.y + SUN.z * 200);
+    this.sun.target.position.set(p.x, 0, -p.y);
+    this.padTex.offset.y = -now / 600;
+    this.water.material.uniforms.time.value = now / 1000;
+    this.sky.material.uniforms.time.value = now / 1000;
+
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Pose of the coasting car `T` seconds into the cut scene: it slows down along the track and drifts to its centre. */
+  private coast(T: number): Pose {
+    const c = this.cine!;
+    const t = this.track!;
+    const k = 2;
+    const tau = warp(T);
+    const d = ((c.v * 60) / k) * (1 - Math.exp(-k * tau));
+    const fi = c.seg + d / STEP;
+    const i = Math.floor(fi) % t.n;
+    const j = (i + 1) % t.n;
+    const fr = fi - Math.floor(fi);
+    const tx = t.tx[i] + (t.tx[j] - t.tx[i]) * fr;
+    const ty = t.ty[i] + (t.ty[j] - t.ty[i]) * fr;
+    const off = c.off * Math.exp(-k * tau);
+    const w = Math.min(1, tau * 2.5);
+    const hx = c.hx + (tx - c.hx) * w;
+    const hy = c.hy + (ty - c.hy) * w;
+    const l = Math.hypot(hx, hy);
+    return { x: t.x[i] + (t.x[j] - t.x[i]) * fr - ty * off, y: t.y[i] + (t.y[j] - t.y[i]) * fr + tx * off, hx: hx / l, hy: hy / l };
+  }
+
+  /** Swings from the chase position round to the front of the car, closing in, then keeps circling slowly. */
+  private cineCamera(p: Pose, T: number): void {
+    const s = ease(T / 2.6);
+    const a = Math.atan2(p.hy, p.hx) + Math.PI + s * Math.PI * 0.8 + Math.max(0, T - 2.6) * 0.12;
+    const dist = this.camera.aspect < 1 ? 10 - 3 * s : 7.6 - 3 * s;
+    this.camera.position.set(p.x + Math.cos(a) * dist, 3.1 - 1.5 * s, -(p.y + Math.sin(a) * dist));
+    this.camera.lookAt(p.x, 1.0 + 0.3 * s, -p.y);
+    this.camera.fov += (52 - this.camera.fov) * 0.08;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Confetti from two cannons beside the car, fireworks in the sky in front of the camera. */
+  private celebrate(p: Pose, T: number, dt: number): void {
+    const c = this.cine!;
+    const cols = [...CAR_COLORS, 0xffffff, 0xffd34a].map((h) => new Color(h));
+    const shots = [0.08, 1.3, 0.5, 1.2, 1.9, 2.6].sort((a, b) => a - b);
+    const cannons = [0.08, 1.3];
+    while (c.fired < shots.length && T >= shots[c.fired]) {
+      const at = shots[c.fired++];
+      const k = c.fired - 1 - cannons.filter((x) => x < at).length;
+      if (cannons.includes(at)) {
+        const half = at === cannons[0] ? 0 : 1;
+        const ca = this.confetti.geometry.attributes.color as BufferAttribute;
+        const pa = this.confetti.geometry.attributes.position as BufferAttribute;
+        this.conf.forEach((b, i) => {
+          if ((i < CONFETTI / 2 ? 0 : 1) !== half) return;
+          const side = i % 2 ? 1 : -1;
+          const sx = p.hy * side;
+          const sy = -p.hx * side;
+          b.life = 5 + Math.random() * 2;
+          const out = 2 + Math.random() * 5;
+          const fwd = (Math.random() - 0.3) * 6;
+          b.vx = -sx * out + p.hx * fwd + (Math.random() - 0.5) * 2;
+          b.vz = -(-sy * out + p.hy * fwd) + (Math.random() - 0.5) * 2;
+          b.vy = 7 + Math.random() * 7;
+          pa.setXYZ(i, p.x + sx * 2.6, 0.4, -(p.y + sy * 2.6));
+          const col = cols[i % cols.length];
+          ca.setXYZ(i, col.r, col.g, col.b);
+        });
+        ca.needsUpdate = true;
+      } else {
+        const fwd = this.camera.getWorldDirection(new Vector3());
+        const at = this.camera.position.clone().addScaledVector(fwd, 42);
+        at.x += (Math.random() - 0.5) * 30;
+        at.y = this.camera.position.y + 9 + Math.random() * 5;
+        const col = cols[(k * 3) % cols.length].clone().multiplyScalar(2.2);
+        const pa = this.fireworks.geometry.attributes.position as BufferAttribute;
+        for (let n = 0; n < 180; n++) {
+          const i = k * 180 + n;
+          const b = this.fw[i];
+          const u = Math.random() * 2 - 1;
+          const th = Math.random() * Math.PI * 2;
+          const r = Math.sqrt(1 - u * u);
+          const sp = 9 + Math.random() * 4;
+          b.vx = r * Math.cos(th) * sp;
+          b.vy = u * sp;
+          b.vz = r * Math.sin(th) * sp;
+          b.life = 1.6 + Math.random() * 0.4;
+          b.r = col.r;
+          b.g = col.g;
+          b.b = col.b;
+          pa.setXYZ(i, at.x, at.y, at.z);
+        }
+      }
+    }
+    const pa = this.confetti.geometry.attributes.position as BufferAttribute;
+    const drag = Math.exp(-1.6 * dt);
+    this.conf.forEach((b, i) => {
+      if (b.life <= 0) return;
+      b.life -= dt;
+      b.vx *= drag;
+      b.vz *= drag;
+      b.vy = Math.max(-2.2, b.vy - 9 * dt);
+      const y = pa.getY(i) + b.vy * dt;
+      if (y <= 0.03) b.life = Math.min(b.life, 1.5);
+      const flutter = Math.sin(T * 9 + i) * 0.8 * dt;
+      pa.setXYZ(i, pa.getX(i) + b.vx * dt + flutter, b.life > 0 ? Math.max(0.03, y) : -50, pa.getZ(i) + b.vz * dt + flutter);
+    });
+    pa.needsUpdate = true;
+    const fa = this.fireworks.geometry.attributes.position as BufferAttribute;
+    const fc = this.fireworks.geometry.attributes.color as BufferAttribute;
+    const fdrag = Math.exp(-1.8 * dt);
+    this.fw.forEach((b, i) => {
+      if (b.life <= 0) {
+        fa.setY(i, -50);
+        return;
+      }
+      b.life -= dt;
+      b.vx *= fdrag;
+      b.vy = b.vy * fdrag - 3 * dt;
+      b.vz *= fdrag;
+      fa.setXYZ(i, fa.getX(i) + b.vx * dt, fa.getY(i) + b.vy * dt, fa.getZ(i) + b.vz * dt);
+      const k = Math.max(0, Math.min(1, b.life / 1.2));
+      fc.setXYZ(i, b.r * k, b.g * k, b.b * k);
+    });
+    fa.needsUpdate = true;
+    fc.needsUpdate = true;
+  }
+
+  private stepParticles(dt: number): void {
+    const pa = this.sparks.geometry.attributes.position as BufferAttribute;
+    for (let i = 0; i < SPARKS; i++) {
+      const s = this.spark[i];
+      if (s.life <= 0) {
+        pa.setY(i, -50);
+        continue;
+      }
+      s.life -= dt;
+      s.vy -= 14 * dt;
+      pa.setXYZ(i, pa.getX(i) + s.vx * dt, Math.max(0.05, pa.getY(i) + s.vy * dt), pa.getZ(i) + s.vz * dt);
+    }
+    pa.needsUpdate = true;
+    (this.sparks.geometry.attributes.color as BufferAttribute).needsUpdate = true;
+    const sm = this.smoke.geometry.attributes.position as BufferAttribute;
+    for (let i = 0; i < SMOKE; i++) {
+      if (this.smokeLife[i] <= 0) {
+        sm.setY(i, -50);
+        continue;
+      }
+      this.smokeLife[i] -= dt * 1.1;
+      const v = this.smokeVel;
+      sm.setXYZ(i, sm.getX(i) + v[i * 3] * dt, sm.getY(i) + v[i * 3 + 1] * dt, sm.getZ(i) + v[i * 3 + 2] * dt);
+    }
+    sm.needsUpdate = true;
+  }
+
+  /** Slow device: after 2 s of frames over 40 ms, drop to pixel ratio 1 and a smaller shadow map (a 30 Hz-throttled frame is not slow). */
+  private guard(dt: number): void {
+    const s = this.slow;
+    if (dt < 0.04) {
+      s.since = 0;
+      return;
+    }
+    s.since += dt;
+    if (s.since > 2 && !this.shadowsCut) {
+      this.shadowsCut = true;
+      this.renderer.setPixelRatio(1);
+      this.sun.shadow.mapSize.set(1024, 1024);
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null;
+      this.size = [0, 0];
+    }
+  }
+}

@@ -167,6 +167,12 @@ export const playTower = (frame, ms = Infinity) =>
     window.__tower.auto(ms);
   }, ms);
 
+export const playDrift = (frame, ms = Infinity) =>
+  frame.evaluate(async (ms) => {
+    while (!window.__drift?.started) await new Promise((r) => setTimeout(r, 50));
+    window.__drift.auto(ms);
+  }, ms);
+
 export const solveNut = (frame, delay = 0) =>
   frame.evaluate(async (delay) => {
     while (!window.__nut) await new Promise((r) => setTimeout(r, 50));

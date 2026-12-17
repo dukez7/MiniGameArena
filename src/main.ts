@@ -140,11 +140,21 @@ room.onFeed = (m) => {
 room.onPointer = (m) => {
   if (frame.key.endsWith(`:watch:${m.id}`)) frame.pointer(m.p);
 };
+const worldRound = () => room.room && frame.round(`${room.room.code}:${room.room.round}:${room.room.seed}`);
+room.onGhost = (m) => {
+  worldRound();
+  frame.ghost(m.slot, m.from, m.moves, m.tick);
+};
+room.onEvents = (events) => {
+  worldRound();
+  frame.events(events);
+};
 /** This player's latest move list for the loaded frame, replayed to light each finished colour. */
 let mine: { key: string; moves: Move[] } = { key: '', moves: [] };
 const frame = new GameFrame(el.stage, (m) => {
   if (m.type === 'arena:input') return room.send({ t: 'input', dir: m.dir, dash: m.dash });
   if (m.type === 'arena:pointer') return room.send({ t: 'pointer', p: m.p });
+  if (m.type === 'arena:loaded') return room.send({ t: 'loaded' });
   if (m.type !== 'arena:ready') mine = { key: frame.key, moves: m.moves };
   if (m.type === 'arena:progress') room.send({ t: 'progress', moves: m.moves, ...(m.tick !== undefined ? { tick: m.tick } : {}) });
   else if (m.type === 'arena:finish') {
@@ -201,6 +211,7 @@ function howto(game: GameId, oneLife: boolean): string {
     jigsaw: [row('howto.place', taps(t('howto.drag')), 'howto.toFrame')],
     stack: [row('guide.move', keys('←', '→')), row('guide.rotate', keys('↑')), row('howto.soft', keys('↓')), row('howto.hard', keys('Space'))],
     hook: [row('hook.fire', keys('Space', '↓') + click), row('hook.cut', keys('↑'), 'hook.cutHint')],
+    drift: [row('drift.steer', keys('←', '→')), row('drift.drift', keys('Shift')), row('drift.brake', keys('↓')), row('drift.item', keys('E'))],
     tower: [row('tower.drop', keys('Space') + click, 'tower.dropHint'), ...(oneLife ? [] : [row('tower.rebuild', keys('R'), 'tower.afterMiss')])],
   };
   return rows[game].join('');
@@ -248,6 +259,21 @@ const isFight = (r: RoomView) => r.round >= 0 && GAMES[r.rounds[r.round].game].k
 const isTimed = (r: RoomView) => r.round >= 0 && GAMES[r.rounds[r.round].game].kind === 'survival';
 const isRunner = (r: RoomView) => r.round >= 0 && r.rounds[r.round].game === 'runner';
 const isStack = (r: RoomView) => r.round >= 0 && r.rounds[r.round].game === 'stack';
+/** Sunset Drift's countdown: a start-light gantry (the last 5 s light up red, then all green) and the keys. */
+function raceStart(count: string, laps: number): string {
+  const go = count === 'go';
+  const lit = go ? 5 : Math.max(0, 6 - (Number(count) || 9));
+  const lamps = Array.from({ length: 5 }, (_, i) => `<i class="${go ? 'green' : i < lit ? 'red' : ''}"></i>`).join('');
+  return `<div class="lights">${lamps}</div>${count.startsWith('load') ? loadingNote(count) : `<span class="race-n${go ? ' go' : ''}">${go ? t('go') : count}</span>`}${go ? '' : `<div class="race-keys">
+  <span><kbd>←</kbd><kbd>→</kbd>${t('drift.steer')}</span><span><kbd>Shift</kbd>${t('drift.drift')}</span><span><kbd>↓</kbd>${t('drift.brake')}</span><span><kbd>E</kbd>${t('drift.item')}</span><span class="laps">${t('drift.laps', { n: laps })}</span>
+</div>`}`;
+}
+/** `load:n/of`: the round waits for every racer's game to load before the clock starts. */
+function loadingNote(count: string): string {
+  const [n, of] = count.slice(5).split('/');
+  return `<span class="load"><i></i><i></i><i></i></span><em class="load-n">${t('loading', { n, of })}</em>`;
+}
+const isDrift = (r: RoomView) => r.round >= 0 && r.rounds[r.round].game === 'drift';
 const isTower = (r: RoomView) => r.round >= 0 && r.rounds[r.round].game === 'tower';
 /** One life, ranked by who is still in: a timed round with no goal (runner and Sky Tower finals) and every sumo round. */
 const isSurvival = (r: RoomView) => (isTimed(r) && !r.total) || isFight(r);
@@ -332,7 +358,7 @@ function renderLobby(r: RoomView): void {
           .join('')}</span>`}
             <label class="unit"><input data-k="limitSec" type="number" min="${LIMITS.minLimitSec}" max="${LIMITS.maxLimitSec}" step="10" value="${s.limitSec}" aria-label="${t('lobby.timeAria')}" /><span>${t('lobby.sec')}</span></label>
             ${hostGoal(s.game)
-          ? `<label class="unit"><input data-k="goal" type="number" min="1" max="${LIMITS.maxGoal}" step="${s.game === 'tower' ? 5 : 10}" value="${s.goal ?? ''}" placeholder="${t('lobby.auto')}" aria-label="${t('lobby.goalAria')}" /><span>${t(s.game === 'tower' ? 'lobby.floors' : 'lobby.points')}</span></label>`
+          ? `<label class="unit"><input data-k="goal" type="number" min="1" max="${LIMITS.maxGoal}" step="${s.game === 'tower' ? 5 : s.game === 'drift' ? 1 : 10}" value="${s.goal ?? ''}" placeholder="${t('lobby.auto')}" aria-label="${t('lobby.goalAria')}" /><span>${t(s.game === 'tower' ? 'lobby.floors' : s.game === 'drift' ? 'lobby.laps' : 'lobby.points')}</span></label>`
           : `<span class="none" title="${t('lobby.noGoal')}">—</span>`}
             <span class="tools">
               <button type="button" data-act="up" aria-label="${t('lobby.up')}"${i === 0 ? ' disabled' : ''}>↑</button>
@@ -423,6 +449,9 @@ el.rounds.addEventListener('click', (e) => {
 
 /** The host's game picker for round `i`: one card per game with its thumbnail. */
 const picker = $<HTMLDialogElement>('gamePicker');
+/** Newest games, listed first in the picker with a "new" badge. */
+const NEW_GAMES: GameId[] = ['drift', 'tower'];
+const PICK_ORDER = [...NEW_GAMES, ...(Object.keys(GAMES) as GameId[]).filter((g) => !NEW_GAMES.includes(g))];
 let pickFor = -1;
 function openPicker(i: number): void {
   const r = room.room;
@@ -430,10 +459,10 @@ function openPicker(i: number): void {
   const s = r.rounds[i] as RoundSpec | undefined; // undefined: an empty round added with "+ Add round"
   pickFor = i;
   $('pickerTitle').textContent = t('picker.title', { n: i + 1 });
-  $('pickerCards').innerHTML = (Object.keys(GAMES) as GameId[])
+  $('pickerCards').innerHTML = PICK_ORDER
     .map((g) => `<button type="button" class="game-card${g === s?.game ? ' on' : ''}" data-g="${g}" aria-pressed="${g === s?.game}">
         ${thumb(g, 320)}<span class="tag ${GAMES[g].kind}">${gameTag(g)}</span><span class="ok" aria-hidden="true">✓</span>
-        <span class="txt"><b>${GAMES[g].label}</b><span>${t(`blurb.${g}`)}</span></span></button>`)
+        <span class="txt"><b>${GAMES[g].label}${NEW_GAMES.includes(g) ? ` <em class="new">${t('picker.new')}</em>` : ''}</b><span>${t(`blurb.${g}`)}</span></span></button>`)
     .join('');
   picker.showModal();
   picker.querySelector<HTMLElement>('.game-card.on, .game-card')?.focus();
@@ -572,7 +601,7 @@ $('btnCopy').addEventListener('click', copyInvite);
 
 // ---------------------------------------------------------------- arena
 function statusOf(r: RoomView, p: PlayerView): string {
-  if (r.state === 'countdown') return t('st.ready');
+  if (r.state === 'countdown') return t(r.startAt === null && !p.loaded && !p.bot && p.connected ? 'st.loading' : 'st.ready');
   if (isSurvival(r)) {
     if (isFight(r)) return p.deadMs !== null ? t('st.out', { t: formatTime(p.deadMs) }) : `${t(r.state === 'playing' ? 'st.onFloor' : 'st.survived')} · ${p.score} KO`;
     if (p.deadMs !== null) return t(isTower(r) ? 'tower.stMissed' : 'st.fell', { t: formatTime(p.deadMs) });
@@ -582,6 +611,7 @@ function statusOf(r: RoomView, p: PlayerView): string {
   if (p.finishedMs !== null) return formatTime(p.finishedMs);
   if (p.deadMs !== null) return t('st.toppedOut', { t: formatTime(p.deadMs) });
   if (p.timedOut) return t('st.timeout', { p: pct });
+  if (isDrift(r)) return t('drift.stLap', { n: Math.min(Math.floor(p.done) + 1, r.total), total: r.total });
   return t('st.playing', { p: pct });
 }
 
@@ -824,7 +854,6 @@ function renderArena(r: RoomView): void {
 
   // The game frame lives only while this player races the current round; a fight is shown to everyone in the room.
   const fight = isFight(r);
-  if (fight && r.roster) frame.roster(r.roster.map((id) => r.players.find((p) => p.id === id)?.name ?? ''), r.roster.indexOf(self?.id ?? ''));
   const watched = watchTarget(r);
   if (watched !== watchId) watchDoneAt = 0;
   watchId = watched;
@@ -842,6 +871,10 @@ function renderArena(r: RoomView): void {
     // Done by the server's word: freeze the board behind the win card (timed games keep running until told).
     else if (!fight && (self!.finishedMs !== null || self!.deadMs !== null)) frame.stop();
   } else frame.destroy();
+  // Drift: the page's own kart is the watched racer's slot when spectating.
+  // Sunset Drift plays its own music while racing.
+  music(!(spec?.game === 'drift' && !!frame.key && (r.state === 'countdown' || r.state === 'playing')));
+  if ((fight || spec?.game === 'drift') && r.roster) frame.roster(r.roster.map((id) => r.players.find((p) => p.id === id)?.name ?? ''), r.roster.indexOf(watched ?? self?.id ?? ''));
 
   // The ranking stays visible to everyone for the whole round; the final card lists everyone instead.
   const showRank = r.state !== 'final';
@@ -902,7 +935,7 @@ function renderWinCard(r: RoomView, self: PlayerView | null, racers: PlayerView[
     el.winCard.innerHTML = `<div class="win-pop${fellDown || timedOut ? ' fell' : ''}">
       <div class="confetti" aria-hidden="true">${confetti}</div>
       <span class="win-rank" id="winRank"></span>
-      ${((k: Key) => `<h2 data-i18n="${k}">${t(k)}</h2>`)(timedOut ? 'win.timeout' : stayed ? 'win.stayed' : fellDown ? (isFight(r) ? 'win.offFloor' : isStack(r) ? 'win.toppedOut' : isTower(r) ? 'tower.missed' : 'win.fell') : isRunner(r) || isTower(r) ? 'win.goal' : hostGoal(r.rounds[r.round].game) ? 'win.points' : 'win.done')}
+      ${((k: Key) => `<h2 data-i18n="${k}">${t(k)}</h2>`)(timedOut ? 'win.timeout' : stayed ? 'win.stayed' : fellDown ? (isFight(r) ? 'win.offFloor' : isStack(r) ? 'win.toppedOut' : isTower(r) ? 'tower.missed' : 'win.fell') : isRunner(r) || isTower(r) || isDrift(r) ? 'win.goal' : hostGoal(r.rounds[r.round].game) ? 'win.points' : 'win.done')}
       <p class="win-time">${timedOut ? `${r.total ? Math.round((self.done / r.total) * 100) : 0}%` : stayed ? `${self.score} KO` : formatTime(fellDown ? self.deadMs! : self.finishedMs!)}</p>
       <p class="win-wait" id="winWait"></p>
     </div>`;
@@ -998,6 +1031,10 @@ function tick(): void {
     const sec = toGo <= 0 ? Math.ceil((r.endAt - now) / 1000) : 0;
     if (sec !== lastSec && sec >= 1 && sec <= 5) beep('urgent');
     lastSec = sec;
+  } else if (r?.state === 'countdown' && r.startAt === null) {
+    const racers = r.players.filter((p) => p.out === null && p.connected);
+    count = `load:${racers.filter((p) => p.loaded || p.bot).length}/${racers.length}`;
+    el.timeLeft.textContent = '';
   } else if (r?.state === 'result' && r.nextAt !== null) {
     el.timeLeft.textContent = '';
     const next = document.getElementById('nextIn');
@@ -1005,11 +1042,16 @@ function tick(): void {
   } else el.timeLeft.textContent = '';
   if (count !== lastCount) {
     lastCount = count;
-    if (count && !quiet) beep(count === 'go' ? 'go' : 'count');
+    if (count && !quiet && !count.startsWith('load')) beep(count === 'go' ? 'go' : 'count');
     el.countdown.hidden = !count;
     const spec = r && r.round >= 0 ? r.rounds[r.round] : null;
+    el.countdown.classList.toggle('race', spec?.game === 'drift');
     el.countdown.innerHTML = count && spec
-      ? count === 'go'
+      ? spec.game === 'drift'
+        ? `<small>${t('round', { n: r!.round + 1 })} · ${roundLabel(spec)}</small>${raceStart(count, r!.total)}`
+        : count.startsWith('load')
+        ? `<small>${t('round', { n: r!.round + 1 })} · ${roundLabel(spec)}</small>${loadingNote(count)}${spec.game === 'runner' ? runnerGuide(isSurvival(r!)) : spec.game === 'whack' ? whackGuide(r!.total, spec.diff === 'hard') : spec.game === 'sumo' ? sumoGuide() : spec.game === 'stack' ? stackGuide(r!.total) : spec.game === 'hook' ? hookGuide(r!.total) : spec.game === 'tower' ? towerGuide(r!.total) : ''}`
+        : count === 'go'
         ? `<small>${t('round', { n: r!.round + 1 })} · ${roundLabel(spec)}</small><span class="go">${t('go')}</span>`
         : `<small>${t('round', { n: r!.round + 1 })} · ${roundLabel(spec)}</small><span>${count}</span>${spec.game === 'runner' ? runnerGuide(isSurvival(r!)) : spec.game === 'whack' ? whackGuide(r!.total, spec.diff === 'hard') : spec.game === 'sumo' ? sumoGuide() : spec.game === 'stack' ? stackGuide(r!.total) : spec.game === 'hook' ? hookGuide(r!.total) : spec.game === 'tower' ? towerGuide(r!.total) : ''}`
       : '';

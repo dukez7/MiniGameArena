@@ -50,18 +50,22 @@ Mỗi game thuộc một trong ba loại, khai báo trong [games/registry.ts](..
 | Loại | Dùng cho | Phải viết | Ví dụ |
 |---|---|---|---|
 | `puzzle` | Giải đố từng nước | `create(diff, seed)`, `apply(state, move, cap)`, `doneCount(state, cap)` | liquid, nut, jigsaw |
-| `survival` | Chơi theo thời gian, mỗi người một bàn | `createSession`, `advance`, `status`, `goal`, `maxAction` | runner, whack, stack, hook, tower |
+| `survival` | Chơi theo thời gian, mỗi người một bàn | `createSession`, `advance`, `status`, `goal`, `maxAction` | runner, whack, stack, hook, tower, drift |
 | `fight` | Cả phòng chung một sân, server chạy trận | `createMatch`, `step`, `aliveCount`, `tick`, `blob`, `snapshot` | sumo |
 
 Phần lớn game mới sẽ rơi vào `survival` (đua tới điểm mục tiêu) hoặc `puzzle`. `fight` phức tạp hơn nhiều, nên hỏi
 trước khi làm.
 
-Game `survival` có thêm hai tuỳ chọn:
+Game `survival` có thêm ba tuỳ chọn:
 
-- `hostGoal: true`: chủ phòng được tự đặt mục tiêu trong sảnh (Rat Smash, Block Drop, Gold Claw, Sky Tower).
+- `hostGoal: true`: chủ phòng được tự đặt mục tiêu trong sảnh (Rat Smash, Block Drop, Gold Claw, Sky Tower, Sunset Drift).
 - `byScore: true`: khi `goal` trả về 0 (vòng một mạng), người chơi được xếp theo điểm trước, thời gian trụ sau. Khi
   chỉ còn một người, vòng chỉ kết thúc lúc người đó đã dẫn điểm. Sky Tower dùng tuỳ chọn này để người treo máy không
   thể vô địch chỉ vì trụ lâu hơn.
+- `world`: cho game mà người chơi tác động lẫn nhau khi đang chơi (Sunset Drift: tên lửa, vết dầu). Server giữ một
+  danh sách sự kiện chung xếp theo tick, gửi input của mỗi người cho mọi người khác (`arena:ghost`) và gửi cả danh sách
+  sự kiện (`arena:events`). Sự kiện nào rơi vào quá khứ của một lượt chơi thì lượt đó được chạy lại từ tick 0. Xem
+  `WorldDef` trong [games/registry.ts](../games/registry.ts) và `games/drift/`.
 
 ## Cấu trúc thư mục
 
@@ -84,6 +88,9 @@ Trang game chỉ chạy trong iframe và trao đổi với Arena qua `postMessag
 
 - `onHostMessage(cb)` để nhận lệnh, `sendToHost(msg)` để gửi đi.
 - Ngay khi đã gắn listener, gửi `{ type: 'arena:ready' }`. Arena chỉ gửi `arena:load` sau khi nhận được tin này.
+- Dựng xong màn chơi ngay trong lúc xử lý `arena:load`, đừng hoãn sang `setTimeout`. Hai khung hình sau đó `onHostMessage`
+  tự gửi `arena:loaded` cho Arena. Đếm ngược chỉ bắt đầu khi trang của mọi người chơi đã gửi tin này, hoặc sau 20 giây
+  (`LIMITS.loadWaitMs`).
 
 Arena gửi xuống:
 

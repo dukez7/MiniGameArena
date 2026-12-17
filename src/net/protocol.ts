@@ -35,6 +35,8 @@ export interface PlayerView {
   /** Survival rounds: when this runner fell (ms since start), null while running; orbs collected. */
   deadMs: number | null;
   score: number;
+  /** This round's game page has loaded (countdown rounds before the clock starts). */
+  loaded: boolean;
 }
 
 export interface RoomView {
@@ -87,7 +89,9 @@ export type ClientMsg =
   | { t: 'watch'; id: string }
   /** Watched while racing: a pointer sample for the spectators (never stored or judged). */
   | { t: 'pointer'; p: number[] }
-  | { t: 'reset' };
+  | { t: 'reset' }
+  /** The round's game page has loaded and drawn its first frame. */
+  | { t: 'loaded' };
 
 export type ServerMsg =
   | { t: 'pong'; c: number; s: number }
@@ -97,6 +101,10 @@ export type ServerMsg =
   | { t: 'state'; s: Snap }
   /** Spectating: the watched player's inputs from index `from`, and the tick every input before which is known (the judged tick, or later as the player reports it). */
   | { t: 'feed'; id: string; from: number; moves: Move[]; tick: number }
+  /** Shared-world races (Sunset Drift): another racer's inputs from index `from`, complete to `tick`; `slot` is its place in the roster. */
+  | { t: 'ghost'; slot: number; from: number; moves: Move[]; tick: number }
+  /** Shared-world races: the room's whole event log, sorted by tick. */
+  | { t: 'events'; events: number[][] }
   /** Spectating: a pointer sample of the watched player `id`. */
   | { t: 'pointer'; id: string; p: number[] }
   /** The host left: the room is gone and everyone goes back home. */
@@ -110,6 +118,8 @@ export const LIMITS = {
   countdownMs: 5000,
   /** Neon Runner: longer, so players can read the controls on the countdown screen. */
   survivalCountdownMs: 10000,
+  /** The countdown waits for every racer's game to load, but never longer than this. */
+  loadWaitMs: 20000,
   resultMs: 10000,
   minLimitSec: 30,
   maxLimitSec: 900,

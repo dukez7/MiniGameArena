@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Sunset Drift</title>
+  <link rel="stylesheet" href="/fonts/fonts.css" />
+  <link rel="stylesheet" href="/games/drift/style.css" />
+</head>
+<body>
+  <main class="board" id="board">
+    <canvas id="stage"></canvas>
+    <div class="boostfx" id="boostfx"></div>
+    <div class="hud" aria-live="off">
+      <div class="chip lap"><small data-i18n="drift.lap">Vòng</small><b id="lap">1<i>/3</i></b><span id="lapTime">00:00.0</span></div>
+      <div class="item" id="item"><span id="itemIcon"></span></div>
+      <div class="warn" id="warn" hidden data-i18n="drift.incoming">Tên lửa đang tới!</div>
+      <div class="chip pos"><small data-i18n="drift.place">Hạng</small><b id="pos">1<i>/1</i></b></div>
+      <canvas id="minimap" width="340" height="340"></canvas>
+      <div class="speedo"><b id="speed">0</b><small>KM/H</small><div class="charge"><i></i><i></i><i></i></div></div>
+    </div>
+    <div class="finish" id="finish" hidden><b data-i18n="drift.finish">Về đích!</b><p><span data-i18n="drift.place">Hạng</span><strong id="finPlace">1</strong><span id="finTime">00:00.0</span></p></div>
+    <div class="touch">
+      <div class="stick" id="stick"><i></i></div>
+      <button class="item-btn" id="itemBtn" type="button" disabled aria-label="Dùng đồ" data-i18n-aria="drift.item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7.1L12 17.3 5.8 21l1.6-7.1L2 9.2l7.1-.6z"/></svg></button>
+      <button class="drift-btn" id="driftBtn" type="button">DRIFT</button>
+    </div>
+  </main>
+  <footer class="dock">
+    <span class="timer" id="timer">00:00.0</span>
+    <div class="keys">
+      <span><kbd>←</kbd><kbd>→</kbd><b data-i18n="drift.steer">Lái</b></span>
+      <span><kbd>Shift</kbd><b data-i18n="drift.drift">Drift</b></span>
+      <span><kbd>↓</kbd><b data-i18n="drift.brake">Phanh</b></span>
+      <span><kbd>E</kbd><b data-i18n="drift.item">Dùng đồ</b></span>
+    </div>
+    <button class="btn gear" id="btnSettings" type="button" title="Cài đặt" aria-label="Cài đặt" data-i18n-title="drift.settings" data-i18n-aria="drift.settings" aria-expanded="false" aria-controls="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  </footer>
+  <div class="settings" id="settings" role="dialog" aria-label="Cài đặt" data-i18n-aria="drift.settings" hidden>
+    <h2 data-i18n="drift.settings">Cài đặt</h2>
+    <label class="set-row" for="sens"><span data-i18n="drift.sens">Độ nhạy lái</span> <b id="sensVal">5</b><small>/10</small></label>
+    <div class="slider"><span data-i18n="drift.smooth">Mượt</span><input id="sens" type="range" min="1" max="10" step="1" value="5" /><span data-i18n="drift.sharp">Nhạy</span></div>
+    <p class="set-hint" data-i18n="drift.sensHint">Độ nhạy chỉ đổi tốc độ ăn lái, góc lái tối đa vẫn như nhau.</p>
+    <button class="btn close" id="btnCloseSettings" type="button" data-i18n="drift.close">Đóng</button>
+  </div>
+  <script type="module" src="/games/drift/main.ts"></script>
+</body>
+</html>

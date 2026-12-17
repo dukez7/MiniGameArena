@@ -12,6 +12,8 @@ export class RoomClient {
   onState: (s: Snap) => void = () => {};
   onFeed: (m: Extract<ServerMsg, { t: 'feed' }>) => void = () => {};
   onPointer: (m: Extract<ServerMsg, { t: 'pointer' }>) => void = () => {};
+  onGhost: (m: Extract<ServerMsg, { t: 'ghost' }>) => void = () => {};
+  onEvents: (events: number[][]) => void = () => {};
   /** A dictionary key (see `tr` in games/shared/i18n.ts) and its params. */
   onError: (key: string | undefined, params?: Params) => void = () => {};
 
@@ -98,6 +100,12 @@ export class RoomClient {
         break;
       case 'pointer':
         this.onPointer(msg);
+        break;
+      case 'ghost':
+        this.onGhost(msg);
+        break;
+      case 'events':
+        this.onEvents(msg.events);
         break;
       case 'left':
         this.room = null;

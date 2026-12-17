@@ -75,6 +75,17 @@ describe('fight messages', () => {
     expect(parseHostMsg({ type: 'arena:roster', names: ['x'.repeat(41)], me: 0 })).toBeNull();
     expect(parseHostMsg({ type: 'arena:roster', names: [3], me: 0 })).toBeNull();
   });
+  it('parses arena:ghost inputs for a slot and arena:events of 6 integers each', () => {
+    expect(parseHostMsg({ type: 'arena:ghost', slot: 2, from: 0, moves: [[5, 1]], tick: 9 })).toEqual({ type: 'arena:ghost', slot: 2, from: 0, moves: [[5, 1]], tick: 9 });
+    expect(parseHostMsg({ type: 'arena:ghost', slot: 16, from: 0, moves: [], tick: 0 })).toBeNull();
+    expect(parseHostMsg({ type: 'arena:ghost', slot: 0, from: -1, moves: [], tick: 0 })).toBeNull();
+    const ev = [300, 0, 1, 2, 10, -20];
+    expect(parseHostMsg({ type: 'arena:events', events: [ev] })).toEqual({ type: 'arena:events', events: [ev] });
+    expect(parseHostMsg({ type: 'arena:events', events: [] })).toEqual({ type: 'arena:events', events: [] });
+    expect(parseHostMsg({ type: 'arena:events', events: [[1, 2, 3]] })).toBeNull();
+    expect(parseHostMsg({ type: 'arena:events', events: [[1, 2, 3, 4, 5, 0.5]] })).toBeNull();
+    expect(parseHostMsg({ type: 'arena:events', events: Array(513).fill(ev) })).toBeNull();
+  });
   it('parses arena:winner with a blob index', () => {
     expect(parseHostMsg({ type: 'arena:winner', i: 3 })).toEqual({ type: 'arena:winner', i: 3 });
     expect(parseHostMsg({ type: 'arena:winner', i: 16 })).toBeNull();

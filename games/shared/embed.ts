@@ -20,18 +20,24 @@ export type HostMsg =
   /** Somebody is (on) or nobody is watching this player; handled inside `onHostMessage`. */
   | { type: 'arena:watched'; on: boolean }
   /** Spectating: what the watched player's pointer is doing, as that game sent it with `sendPointer`. */
-  | { type: 'arena:pointer'; p: number[] };
+  | { type: 'arena:pointer'; p: number[] }
+  /** Shared-world races: racer `slot`'s inputs from index `from`, complete up to `tick`. */
+  | { type: 'arena:ghost'; slot: number; from: number; moves: Move[]; tick: number }
+  /** Shared-world races: the room's whole event log, sorted by tick (6 integers each). */
+  | { type: 'arena:events'; events: number[][] };
 /** Where, in the game page, the arena wants Jigsaw's tray (CSS px); w = 0: the game lays itself out. */
 export type Rect = { x: number; y: number; w: number; h: number };
 /** `tick` (timed games): the page's sim tick; every input before it is in `moves`. */
 export type GameMsg =
   | { type: 'arena:ready' }
+  | { type: 'arena:loaded' }
   | { type: 'arena:progress'; moves: Move[]; tick?: number }
   | { type: 'arena:finish'; moves: Move[] }
   | { type: 'arena:input'; dir: number; dash: 0 | 1 }
   | { type: 'arena:pointer'; p: number[] };
 const MAX_BLOBS = 16;
 const MAX_BOMBS = 32;
+const MAX_EVENTS = 512;
 
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
 /** Xếp hình photo URL: a same-origin path only ("//host" is another origin). */
@@ -55,6 +61,15 @@ export function parseHostMsg(data: unknown): HostMsg | null {
     return ok ? { type: 'arena:state', s: { tick, r, b, k } } : null;
   }
   if (data.type === 'arena:feed') return isSeed(data.from) && isSeed(data.tick) && isMoves(data.moves) ? { type: 'arena:feed', from: data.from, moves: data.moves, tick: data.tick } : null;
+  if (data.type === 'arena:ghost') {
+    const { slot, from, tick, moves } = data;
+    return Number.isInteger(slot) && (slot as number) >= 0 && (slot as number) < MAX_BLOBS && isSeed(from) && isSeed(tick) && isMoves(moves) ? { type: 'arena:ghost', slot: slot as number, from, moves, tick } : null;
+  }
+  if (data.type === 'arena:events') {
+    const ev = data.events;
+    const ok = Array.isArray(ev) && ev.length <= MAX_EVENTS && ev.every((e) => Array.isArray(e) && e.length === 6 && e.every((n) => Number.isInteger(n) && Math.abs(n) <= 1e9));
+    return ok ? { type: 'arena:events', events: ev as number[][] } : null;
+  }
   if (data.type === 'arena:winner') return Number.isInteger(data.i) && (data.i as number) >= 0 && (data.i as number) < MAX_BLOBS ? { type: 'arena:winner', i: data.i as number } : null;
   if (data.type === 'arena:roster') {
     const { names, me } = data;
@@ -74,7 +89,7 @@ export function parseHostMsg(data: unknown): HostMsg | null {
 
 export function parseGameMsg(data: unknown): GameMsg | null {
   if (!isRecord(data)) return null;
-  if (data.type === 'arena:ready') return { type: 'arena:ready' };
+  if (data.type === 'arena:ready' || data.type === 'arena:loaded') return { type: data.type };
   if (data.type === 'arena:input') {
     const { dir, dash } = data;
     return Number.isInteger(dir) && (dir as number) >= -1 && (dir as number) < 16 && (dash === 0 || dash === 1) ? { type: 'arena:input', dir: dir as number, dash } : null;
@@ -147,6 +162,8 @@ export function onHostMessage(cb: (m: HostMsg) => void): () => void {
     const m = parseHostMsg(e.data);
     if (m?.type === 'arena:watched') watched = m.on;
     else if (m) cb(m);
+    // Two frames after the load handler: the scene is built and drawn once (shaders compiled), so the countdown can start.
+    if (m?.type === 'arena:load') requestAnimationFrame(() => requestAnimationFrame(() => sendToHost({ type: 'arena:loaded' })));
   };
   window.addEventListener('message', listener);
   return () => window.removeEventListener('message', listener);

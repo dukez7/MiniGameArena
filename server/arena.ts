@@ -25,6 +25,8 @@ const EMPTY_ROOM_TTL_MS = 60_000;
 const MAX_INPUTS_PER_SEC = 40;
 const MAX_POINTERS_PER_SEC = 20;
 const FIGHT_POLL_MS = 10;
+/** Shared-world races: the room's event log stops growing here. */
+const MAX_EVENTS = 512;
 
 interface Player {
   id: string;
@@ -64,6 +66,17 @@ interface Player {
   bot: boolean;
   timed: TimedBot | null;
   stopMs: number;
+  /**
+   * Shared-world races: a copy of the run stepped as far as the inputs go (item uses are checked on it at once), its next
+   * input, and the ticks of uses already turned into events.
+   */
+  ahead: object | null;
+  aheadApplied: number;
+  usesDone: number[];
+  /** What this player's socket has been sent of each racer's inputs, and how long the event log was. */
+  ghostSent: Map<string, number>;
+  eventsSent: number;
+  loaded: boolean;
 }
 
 interface Room {
@@ -94,6 +107,10 @@ interface Room {
   match: object | null;
   roster: string[];
   fightInputs: Input[];
+  /** Shared-world races: every racer's missiles and traps, sorted by tick (see the game's WorldDef). */
+  events: number[][];
+  /** Starts the countdown once every racer's game has loaded; null once started. */
+  go: (() => void) | null;
 }
 
 interface Conn {
@@ -102,7 +119,9 @@ interface Conn {
   code: string | null;
 }
 
-const noRun = (): Pick<Player, 'run' | 'inputs' | 'applied' | 'liveTick' | 'deadMs' | 'score' | 'moves'> => ({ run: null, inputs: [], applied: 0, liveTick: 0, deadMs: null, score: 0, moves: [] });
+const noRun = (): Pick<Player, 'run' | 'inputs' | 'applied' | 'liveTick' | 'deadMs' | 'score' | 'moves' | 'ahead' | 'aheadApplied' | 'usesDone'> => ({
+  run: null, inputs: [], applied: 0, liveTick: 0, deadMs: null, score: 0, moves: [], ahead: null, aheadApplied: 0, usesDone: [],
+});
 
 const newPlayer = (id: string, secret: string, name: string, ws: WebSocket | null, bot = false, avatar: string | null = null): Player => ({
   id,
@@ -126,6 +145,9 @@ const newPlayer = (id: string, secret: string, name: string, ws: WebSocket | nul
   bot,
   timed: null,
   stopMs: Infinity,
+  ghostSent: new Map(),
+  eventsSent: 0,
+  loaded: false,
   ...noRun(),
 });
 
@@ -157,7 +179,7 @@ const validIds = (msg: Record<string, unknown>): msg is { playerId: string; secr
   typeof msg.secret === 'string' && msg.secret.length >= 8 && msg.secret.length <= 128;
 
 /** `imageBudget`: bytes of Xếp hình photos all rooms may hold together. */
-export function createArena(cleanName: (raw: unknown) => string | null, { imageBudget = LIMITS.imageBudget } = {}) {
+export function createArena(cleanName: (raw: unknown) => string | null, { imageBudget = LIMITS.imageBudget, loadWaitMs = LIMITS.loadWaitMs } = {}) {
   const rooms = new Map<string, Room>();
   const instances = new Map<string, string>(); // Discord instance id → room code
   let imageBytes = 0;
@@ -183,6 +205,7 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
   /** A one-life runner round (the final): ranked by who is still running. */
   const kindOf = (room: Room) => (room.round >= 0 ? GAMES[room.rounds[room.round].game].kind : null);
   const survival = (room: Room) => kindOf(room) === 'fight' || (kindOf(room) === 'survival' && !room.goal);
+  const worldOf = (room: Room) => (kindOf(room) === 'survival' ? timedGame(room).world : undefined);
   const byScore = (room: Room) => kindOf(room) === 'survival' && !!timedGame(room).byScore;
   const rankOneLife = (room: Room, ps: Player[]) => (byScore(room) ? rankByScore(ps) : rankSurvival(ps));
   const liveRanking = (room: Room) => (survival(room) ? rankOneLife(room, alive(room)) : rankRound(alive(room)));
@@ -202,7 +225,7 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
     ranking: room.state === 'playing' || room.state === 'countdown' ? liveRanking(room) : roundRanking(room),
     eliminated: room.eliminated,
     standings: room.standings,
-    roster: room.match ? room.roster : null,
+    roster: room.match || worldOf(room) ? room.roster : null,
     players: [...room.players.values()].map(
       (p): PlayerView => ({
         id: p.id,
@@ -218,6 +241,7 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
         timedOut: p.timedOut,
         deadMs: p.deadMs,
         score: p.score,
+        loaded: p.loaded,
       }),
     ),
   });
@@ -245,6 +269,7 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
     room.timers.forEach(clearTimeout);
     room.timers = [];
     room.match = null;
+    room.go = null;
   };
 
   const later = (room: Room, at: number, fn: () => void) => {
@@ -282,17 +307,25 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
     room.puzzle = game.kind === 'puzzle' ? game.create(spec.diff, room.seed) : null;
     room.goal = game.kind === 'survival' ? spec.goal ?? game.goal(spec.diff, room.seed, spec.limitSec, round === room.rounds.length - 1) : 0;
     room.state = 'countdown';
-    room.startAt = Date.now() + (game.kind === 'puzzle' ? LIMITS.countdownMs : LIMITS.survivalCountdownMs);
-    room.endAt = room.startAt + spec.limitSec * 1000;
-    room.nextAt = null;
+    // The clock starts only once every racer's game has loaded (startAt stays null until then).
+    room.startAt = room.endAt = room.nextAt = null;
     room.eliminated = [];
-    for (const p of room.players.values()) p.watch = null;
+    for (const p of room.players.values()) Object.assign(p, { watch: null, ghostSent: new Map(), eventsSent: 0, loaded: false });
+    const world = game.kind === 'survival' ? game.world : undefined;
+    room.events = [];
+    if (world) room.roster = alive(room).map((p) => p.id);
     for (const p of alive(room)) {
       Object.assign(p, { finishedMs: null, done: 0, doneAt: 0, timedOut: false, ...noRun() });
       if (game.kind === 'survival') p.run = game.createSession(spec.diff, room.seed, room.goal, spec.limitSec);
+      if (world && game.kind === 'survival') {
+        const slot = room.roster.indexOf(p.id);
+        p.ahead = game.createSession(spec.diff, room.seed, room.goal, spec.limitSec);
+        world.attach(p.run!, slot, room.events);
+        world.attach(p.ahead, slot, room.events);
+      }
     }
     for (const p of alive(room)) if (p.bot) {
-      p.timed = game.kind === 'survival' ? timedBot(spec.game, spec.diff, room.seed, room.goal, spec.limitSec) : null;
+      p.timed = game.kind === 'survival' ? timedBot(spec.game, spec.diff, room.seed, room.goal, spec.limitSec, room.roster.indexOf(p.id), room.events) : null;
       p.stopMs = game.kind === 'fight' ? fightStopMs(spec.limitSec * 1000) : Infinity;
     }
     if (game.kind === 'fight') {
@@ -300,16 +333,30 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
       room.match = game.createMatch(spec.diff, room.seed, room.roster.length, spec.limitSec);
       room.fightInputs = room.roster.map(() => ({ dir: IDLE, dash: false }));
     }
-    later(room, room.startAt, () => {
-      room.state = 'playing';
-      if (game.kind === 'puzzle') playPuzzleBots(room);
-      if (game.kind === 'survival') room.timers.push(setInterval(() => judge(room), JUDGE_MS));
-      // Windows timers fire in ~15.6 ms steps: poll often and step the match to the wall clock.
-      if (game.kind === 'fight') room.timers.push(setInterval(() => fightTick(room, game), FIGHT_POLL_MS));
+    room.go = () => {
+      room.go = null;
+      room.startAt = Date.now() + (game.kind === 'puzzle' ? LIMITS.countdownMs : LIMITS.survivalCountdownMs);
+      room.endAt = room.startAt + spec.limitSec * 1000;
+      later(room, room.startAt, () => {
+        room.state = 'playing';
+        if (game.kind === 'puzzle') playPuzzleBots(room);
+        if (game.kind === 'survival') room.timers.push(setInterval(() => judge(room), JUDGE_MS));
+        // Windows timers fire in ~15.6 ms steps: poll often and step the match to the wall clock.
+        if (game.kind === 'fight') room.timers.push(setInterval(() => fightTick(room, game), FIGHT_POLL_MS));
+        broadcast(room);
+      });
+      later(room, room.endAt + (game.kind === 'survival' ? GRACE_MS : 0), () => closeRound(room));
       broadcast(room);
-    });
-    later(room, room.endAt + (game.kind === 'survival' ? GRACE_MS : 0), () => closeRound(room));
+    };
+    if (loadWaitMs <= 0) return room.go();
+    later(room, Date.now() + loadWaitMs, () => room.go?.());
     broadcast(room);
+    goIfLoaded(room);
+  };
+
+  /** Starts the countdown once every connected racer's page has loaded; bots and dropped players don't hold it up. */
+  const goIfLoaded = (room: Room) => {
+    if (room.go && alive(room).every((p) => p.bot || !p.ws || p.loaded)) room.go();
   };
 
   /**
@@ -332,6 +379,64 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
     // One life (finals; every Block Drop round): the fall is final.
     if (s.dead) p.deadMs = Math.round(s.deadTick * TICK_MS);
     return p.deadMs !== null || p.finishedMs !== null || p.score !== before[0] || p.done !== before[1];
+  };
+
+  /** Shared-world races: steps the sender's look-ahead run to its last input and turns new missiles and traps into events. */
+  const worldIntake = (room: Room, p: Player) => {
+    const world = worldOf(room);
+    if (!world || !p.ahead || !p.inputs.length) return;
+    const game = timedGame(room);
+    p.aheadApplied = game.advance(p.ahead, p.inputs, p.aheadApplied, p.inputs[p.inputs.length - 1][0]);
+    const place = (q: Player) => Math.max(world.standing(q.run!), q.ahead ? world.standing(q.ahead) : 0);
+    for (const use of world.uses(p.ahead)) {
+      if (p.usesDone.includes(use.tick) || room.events.length >= MAX_EVENTS) continue;
+      p.usesDone.push(use.tick);
+      const rivals = alive(room)
+        .filter((q) => q !== p && q.run && q.finishedMs === null && !world.over(q.run))
+        .map((q) => ({ slot: room.roster.indexOf(q.id), standing: place(q) }));
+      const ev = world.eventFor(use, room.roster.indexOf(p.id), place(p), rivals);
+      if (ev) addEvent(room, ev);
+    }
+  };
+
+  /** Inserts an event in tick order; runs already past its tick are replayed from the start with it. */
+  const addEvent = (room: Room, ev: number[]) => {
+    const world = worldOf(room)!;
+    const game = timedGame(room);
+    const at = room.events.findIndex((e) => e[0] > ev[0]);
+    room.events.splice(at < 0 ? room.events.length : at, 0, ev);
+    for (const q of alive(room)) {
+      if (q.run && game.status(q.run).tick >= ev[0]) {
+        const tick = game.status(q.run).tick;
+        q.run = world.rebuild(q.run, q.inputs, tick);
+        q.applied = q.inputs.filter(([t]) => t <= tick).length;
+      }
+      if (q.ahead && game.status(q.ahead).tick >= ev[0]) {
+        const tick = game.status(q.ahead).tick;
+        q.ahead = world.rebuild(q.ahead, q.inputs, tick);
+        q.aheadApplied = q.inputs.filter(([t]) => t <= tick).length;
+      }
+    }
+  };
+
+  /** Shared-world races: each connected player gets the other racers' new inputs (to drive their ghosts) and the event log when it grew. */
+  const relayWorld = (room: Room, only?: Player) => {
+    if (!worldOf(room)) return;
+    const game = timedGame(room);
+    for (const p of room.players.values()) {
+      if (!p.ws) continue;
+      room.roster.forEach((id, slot) => {
+        const q = room.players.get(id);
+        if (!q || q === p || !q.run || (only && q !== only)) return;
+        const sent = p.ghostSent.get(id) ?? 0;
+        send(p.ws, { t: 'ghost', slot, from: sent, moves: q.inputs.slice(sent), tick: Math.max(game.status(q.run).tick, q.liveTick) });
+        p.ghostSent.set(id, q.inputs.length);
+      });
+      if (p.eventsSent !== room.events.length) {
+        send(p.ws, { t: 'events', events: room.events });
+        p.eventsSent = room.events.length;
+      }
+    }
   };
 
   const runningCount =(room: Room) => alive(room).filter((p) => p.deadMs === null).length;
@@ -363,6 +468,7 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
     let changed = false;
     for (const p of alive(room)) if (stepRunner(room, p, at)) changed = true;
     feedWatchers(room);
+    relayWorld(room);
     if (survivalDecided(room)) closeRound(room);
     else if (changed) broadcast(room);
   };
@@ -423,6 +529,7 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
       if (!p.timed || !p.run) continue;
       p.inputs.push(...p.timed.feed(tick));
       p.liveTick = tick;
+      worldIntake(room, p);
     }
   };
 
@@ -620,6 +727,8 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
         match: null,
         roster: [],
         fightInputs: [],
+        events: [],
+        go: null,
       };
       room.players.set(msg.playerId, newPlayer(msg.playerId, msg.secret, name, conn.ws, false, avatar));
       rooms.set(room.code, room);
@@ -647,6 +756,9 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
         // Reconnect: keep progress, swap the socket.
         if (existing.ws && existing.ws !== conn.ws) existing.ws.close(4000, 'replaced');
         existing.ws = conn.ws;
+        // A new socket (reload) needs every racer's inputs and the event log from the start.
+        existing.ghostSent = new Map();
+        existing.eventsSent = 0;
         existing.name = name;
         existing.avatar = avatar;
       } else {
@@ -720,11 +832,14 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
       const r = racer(conn);
       if (!r) return;
       if (!r.p.run) return puzzleProgress(r.room, r.p, msg.moves);
-      if (!takeInputs(r.room, r.p, msg.moves) || !Number.isInteger(msg.tick) || (msg.tick as number) < 0) return;
+      if (!takeInputs(r.room, r.p, msg.moves)) return;
+      worldIntake(r.room, r.p);
+      if (!Number.isInteger(msg.tick) || (msg.tick as number) < 0) return;
       // Display only: lets spectators replay right behind the player instead of behind the judge.
       const nowTick = Math.floor((Date.now() - r.room.startAt!) / TICK_MS);
       r.p.liveTick = Math.max(r.p.liveTick, Math.min(msg.tick as number, nowTick + INPUT_AHEAD_TICKS));
       feedWatchers(r.room, r.p);
+      relayWorld(r.room, r.p);
     },
 
     pointer(conn, msg) {
@@ -758,8 +873,10 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
       if (p.run) {
         // The runner says it fell: its log is complete, so judge it up to now instead of waiting.
         takeInputs(room, p, msg.moves);
+        worldIntake(room, p);
         stepRunner(room, p, Date.now() - room.startAt!);
         feedWatchers(room, p);
+        relayWorld(room, p);
         if (p.deadMs === null && p.finishedMs === null) return;
         if (survivalDecided(room)) closeRound(room);
         else broadcast(room);
@@ -781,6 +898,15 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
       if (++p.inputCount > MAX_INPUTS_PER_SEC) return;
       // A dash stays pending until the next tick uses it.
       room.fightInputs[i] = { dir: dir as number, dash: room.fightInputs[i].dash || dash === 1 };
+    },
+
+    loaded(conn) {
+      const room = roomOf(conn);
+      const p = room && conn.playerId ? room.players.get(conn.playerId) : undefined;
+      if (!room || !p || !room.go || p.out !== null || p.loaded) return;
+      p.loaded = true;
+      broadcast(room);
+      goIfLoaded(room);
     },
 
     reset(conn) {
@@ -816,6 +942,7 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
         if (room.state === 'lobby') room.players.delete(p.id);
         else p.ws = null;
         tidy(room);
+        goIfLoaded(room);
       });
     },
     roomCount: () => rooms.size,

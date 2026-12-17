@@ -19,6 +19,11 @@ export class GameFrame {
   private stopped = false;
   /** Spectating: the watched player's inputs so far and the judged tick, replayed to a frame that loads late. */
   private watched: { moves: Move[]; tick: number } | null = null;
+  /** Shared-world races: every racer's inputs and the event log, replayed to a frame that loads late. */
+  private ghosts: { moves: Move[]; tick: number }[] = [];
+  private worldEvents: number[][] = [];
+  /** The round the ghosts belong to: a spectator switching players reloads the frame but keeps them. */
+  private worldKey = '';
   /** Somebody watches this player: the game then reports more often and shares its pointer. */
   private seen = false;
   /** Identifies the loaded round so repeated room updates don't reload it. */
@@ -42,6 +47,8 @@ export class GameFrame {
         if (this.names) this.post({ type: 'arena:roster', names: this.names, me: this.me });
         if (this.wantStart) this.postStart();
         if (this.watched) this.post({ type: 'arena:feed', from: 0, ...this.watched });
+        this.ghosts.forEach((g, slot) => g && this.post({ type: 'arena:ghost', slot, from: 0, ...g }));
+        if (this.worldEvents.length) this.post({ type: 'arena:events', events: this.worldEvents });
         if (this.seen) this.post({ type: 'arena:watched', on: true });
       } else this.onMsg(m);
     });
@@ -60,6 +67,7 @@ export class GameFrame {
   load(key: string, game: GameId, diff: DiffKey, seed: number, goal: number, limit: number, image = '', watch = false): void {
     this.destroy();
     this.key = key;
+    this.round(key.split(':watch:')[0]);
     this.puzzle = { diff, seed, goal, limit, image };
     const f = document.createElement('iframe');
     f.className = 'game-frame';
@@ -105,6 +113,29 @@ export class GameFrame {
     w.moves.splice(from, Infinity, ...moves);
     w.tick = tick;
     if (this.ready) this.post({ type: 'arena:feed', from, moves, tick });
+  }
+
+  /** Ghost messages may arrive before the round's frame loads, so they are kept per round, not per frame. */
+  round(key: string): void {
+    if (key === this.worldKey) return;
+    this.worldKey = key;
+    this.ghosts = [];
+    this.worldEvents = [];
+  }
+
+  /** Shared-world races: racer `slot`'s inputs from index `from`. */
+  ghost(slot: number, from: number, moves: Move[], tick: number): void {
+    const g = (this.ghosts[slot] ??= { moves: [], tick: 0 });
+    if (from > g.moves.length) return;
+    g.moves.splice(from, Infinity, ...moves);
+    g.tick = tick;
+    if (this.ready) this.post({ type: 'arena:ghost', slot, from, moves, tick });
+  }
+
+  /** Shared-world races: the room's whole event log. */
+  events(events: number[][]): void {
+    this.worldEvents = events;
+    if (this.ready) this.post({ type: 'arena:events', events });
   }
 
   /** Racing: whether anybody watches this player now. */

@@ -11,9 +11,11 @@ import { adjacent, COLS, PIECES } from './jigsaw/core/puzzle.ts';
 import * as stack from './stack/core/sim.ts';
 import * as hook from './hook/core/sim.ts';
 import * as tower from './tower/core/sim.ts';
+import * as drift from './drift/core/sim.ts';
+import { CP as DRIFT_CP } from './drift/core/track.ts';
 
 export { DIFFS, isDiffKey, type DiffKey };
-export type GameId = 'liquid' | 'nut' | 'runner' | 'whack' | 'jigsaw' | 'sumo' | 'stack' | 'hook' | 'tower';
+export type GameId = 'liquid' | 'nut' | 'runner' | 'whack' | 'jigsaw' | 'sumo' | 'stack' | 'hook' | 'tower' | 'drift';
 export type Move = [number, number];
 
 export interface Puzzle {
@@ -68,6 +70,19 @@ export interface SurvivalDef extends BaseDef {
   hostGoal?: true;
   /** One-life rounds rank by score first, and the last one standing must also lead to end the round early. */
   byScore?: true;
+  /** Racers share a room event log (Sunset Drift): each session gets a slot, the server turns uses into events. */
+  world?: WorldDef;
+}
+
+export interface WorldDef {
+  attach(s: object, slot: number, events: number[][]): void;
+  /** Items this session fired, in order (missiles and traps). */
+  uses(s: object): { tick: number; item: number; x: number; y: number }[];
+  standing(s: object): number;
+  over(s: object): boolean;
+  /** The same session replayed from the start, for an event that landed in its past. */
+  rebuild(s: object, inputs: readonly Move[], untilTick: number): object;
+  eventFor(use: { tick: number; item: number; x: number; y: number }, slot: number, mine: number, rivals: { slot: number; standing: number }[]): number[] | null;
 }
 
 /** Shared-floor games: the server runs one match for the whole room and streams snapshots. */
@@ -86,7 +101,7 @@ export type GameDef = PuzzleDef | SurvivalDef | FightDef;
 
 const inRange = (state: number[][], [a, b]: Move) => a < state.length && b < state.length;
 
-export const GAMES: { liquid: PuzzleDef; nut: PuzzleDef; runner: SurvivalDef; whack: SurvivalDef; jigsaw: PuzzleDef; sumo: FightDef; stack: SurvivalDef; hook: SurvivalDef; tower: SurvivalDef } = {
+export const GAMES: { liquid: PuzzleDef; nut: PuzzleDef; runner: SurvivalDef; whack: SurvivalDef; jigsaw: PuzzleDef; sumo: FightDef; stack: SurvivalDef; hook: SurvivalDef; tower: SurvivalDef; drift: SurvivalDef } = {
   liquid: {
     kind: 'puzzle',
     id: 'liquid',
@@ -232,6 +247,30 @@ export const GAMES: { liquid: PuzzleDef; nut: PuzzleDef; runner: SurvivalDef; wh
     goal: (diff, _seed, limitSec, isFinal) => (isFinal ? 0 : tower.goalFor(diff, limitSec)),
     maxAction: () => tower.RESTART,
   },
+  // A race of laps on a seeded track, final too; karts are ghosts, items reach other racers through the room's event log.
+  drift: {
+    kind: 'survival',
+    id: 'drift',
+    label: 'Sunset Drift',
+    path: '/games/drift/',
+    hostGoal: true,
+    createSession: (diff, seed, goal) => drift.createRun(diff, seed, goal),
+    advance: (s, inputs, idx, until) => drift.advance(s as drift.Run, inputs, idx, until),
+    status(s) {
+      const r = s as drift.Run;
+      return { tick: r.tick, best: drift.progress(r), doneAt: r.doneAt, score: Math.floor(r.cp / DRIFT_CP), dead: false, deadTick: -1 };
+    },
+    goal: (diff, seed, limitSec) => drift.goalFor(diff, seed, limitSec),
+    maxAction: () => drift.MAX_ACTION,
+    world: {
+      attach: (s, slot, events) => void Object.assign(s, { slot, events }),
+      uses: (s) => (s as drift.Run).used,
+      standing: (s) => drift.standing(s as drift.Run),
+      over: (s) => drift.runOver(s as drift.Run),
+      rebuild: (s, inputs, until) => drift.rebuild(s as drift.Run, inputs, until),
+      eventFor: drift.eventFor,
+    },
+  },
 };
 
 /** The host may set this game's points goal in the lobby. */
@@ -240,7 +279,7 @@ export const watchable = (g: GameId) => GAMES[g].kind !== 'fight';
 export const hostGoal = (g: GameId) => { const d = GAMES[g]; return d.kind === 'survival' && !!d.hostGoal; };
 
 export function isGameId(x: unknown): x is GameId {
-  return x === 'liquid' || x === 'nut' || x === 'runner' || x === 'whack' || x === 'jigsaw' || x === 'sumo' || x === 'stack' || x === 'hook' || x === 'tower';
+  return x === 'liquid' || x === 'nut' || x === 'runner' || x === 'whack' || x === 'jigsaw' || x === 'sumo' || x === 'stack' || x === 'hook' || x === 'tower' || x === 'drift';
 }
 
 export function isMove(x: unknown): x is Move {

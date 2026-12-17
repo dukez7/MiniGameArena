@@ -24,6 +24,7 @@ COPY games/sumo/core ./games/sumo/core
 COPY games/stack/core ./games/stack/core
 COPY games/hook/core ./games/hook/core
 COPY games/tower/core ./games/tower/core
+COPY games/drift/core ./games/drift/core
 COPY games/shared ./games/shared
 COPY src/net/protocol.ts ./src/net/protocol.ts
 EXPOSE 3000

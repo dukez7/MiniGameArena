@@ -9,6 +9,7 @@ import { BLAST_R, type Snap } from '../games/sumo/core/sim.ts';
 import * as stack from '../games/stack/core/sim.ts';
 import * as hook from '../games/hook/core/sim.ts';
 import * as tower from '../games/tower/core/sim.ts';
+import * as drift from '../games/drift/core/sim.ts';
 import { createArena } from './arena.ts';
 import { randomInt } from 'node:crypto';
 
@@ -37,8 +38,8 @@ function fakeSocket() {
 
 const cleanName = (raw: unknown) => (typeof raw === 'string' && raw.length >= 2 ? raw : null);
 
-function setup() {
-  const hub = createArena(cleanName);
+function setup(loadWaitMs = 0) {
+  const hub = createArena(cleanName, { loadWaitMs });
   let n = 0;
   const connect = (name: string) => {
     const s = fakeSocket();
@@ -65,8 +66,8 @@ function solution(v: RoomView): Move[] {
 const easy = (game: 'liquid' | 'nut'): RoundSpec => ({ game, diff: 'easy', limitSec: 120 });
 
 /** Creates a room with the given players (first is host) and rounds, and starts it. */
-function room(names: string[], rounds: RoundSpec[]) {
-  const { hub, connect } = setup();
+function room(names: string[], rounds: RoundSpec[], loadWaitMs = 0) {
+  const { hub, connect } = setup(loadWaitMs);
   const ps = names.map(connect);
   ps[0].send({ t: 'create', playerId: ps[0].id, secret: ps[0].secret, name: ps[0].name });
   const code = ps[0].view().code;
@@ -90,6 +91,31 @@ afterEach(() => {
 });
 
 describe('arena', () => {
+  it('starts the countdown only once every connected racer has loaded, or at the load limit', () => {
+    const { ps, host } = room(['Host', 'Bob', 'Cat'], [easy('liquid'), easy('nut')], LIMITS.loadWaitMs);
+    host.send({ t: 'addBot' });
+    host.send({ t: 'start' });
+    expect(host.view().state).toBe('countdown');
+    expect(host.view().startAt).toBeNull();
+    host.send({ t: 'loaded' });
+    ps[1].send({ t: 'loaded' });
+    expect(host.view().startAt).toBeNull();
+    expect(host.view().players.filter((p) => p.loaded).map((p) => p.name)).toEqual(['Host', 'Bob']);
+    vi.advanceTimersByTime(3000);
+    ps[2].close();
+    expect(host.view().startAt! - Date.now()).toBe(LIMITS.countdownMs);
+    vi.advanceTimersByTime(LIMITS.countdownMs);
+    expect(host.view().state).toBe('playing');
+    host.send({ t: 'finish', moves: solution(host.view()) });
+    vi.advanceTimersByTime(host.view().endAt! - Date.now() + LIMITS.resultMs);
+    expect(host.view().round).toBe(1);
+    expect(host.view().startAt).toBeNull();
+    vi.advanceTimersByTime(LIMITS.loadWaitMs - 1);
+    expect(host.view().startAt).toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(host.view().startAt! - Date.now()).toBe(LIMITS.countdownMs);
+  });
+
   it('needs two players to start and then counts down 5 s with a seed', () => {
     const { ps, host } = room(['Host', 'Bob'], [easy('liquid')]);
     ps[1].close();
@@ -379,6 +405,111 @@ describe('arena', () => {
       drive(h, f, [[ps[0], playUntil(f, 90_000)], [ps[1], playUntil(f, 5_000)]], 60_000);
       expect(h.view().state).toBe('final');
       expect(h.view().standings).toEqual([ps[0].id, ps[1].id, ps[2].id, ps[3].id]);
+    });
+  });
+
+  describe('Sunset Drift rounds (lap race, shared event log)', () => {
+    const driftRound: RoundSpec = { game: 'drift', diff: 'medium', limitSec: 150 };
+    // A seed whose autopilot fires its first missile early (tick 323).
+    beforeEach(() => void vi.mocked(randomInt).mockReturnValue(466_662 as never));
+    const drive = (h: { view(): RoomView }, v: RoomView, players: [ReturnType<typeof room>['ps'][number], Move[]][], toMs: number, fromMs = 500) => {
+      for (let ms = fromMs; ms <= toMs; ms += 500) {
+        at(v, ms);
+        if (h.view().state !== 'playing' || h.view().round !== v.round) return;
+        for (const [p, log] of players) p.send({ t: 'progress', moves: log.filter(([t]) => t * TICK_MS <= ms), tick: Math.floor(ms / TICK_MS) });
+      }
+    };
+    const eventsOf = (p: { sent: ServerMsg[] }) => [...p.sent].reverse().find((m) => m.t === 'events') as { events: number[][] } | undefined;
+    /** Logs replayed blind can't dodge: racers that must not hit anyone drop their item uses. */
+    const noItems = (log: Move[]) => log.filter(([, k]) => k !== drift.USE);
+    const hits = (p: { sent: ServerMsg[] }) => (eventsOf(p)?.events ?? []).filter((e) => e[1] === drift.EV_HIT);
+    const msAfter = (tick: number) => Math.ceil(((tick + 2) * TICK_MS) / 500) * 500;
+    /** Autopilot log of a racer nobody hits, up to the first missile it fires. */
+    const firstMissile = (v: RoomView) => {
+      const r = drift.createRun('medium', v.seed!, v.total, 0, []);
+      const log = drift.autoplay(r, 7000);
+      const use = r.used.find((u) => u.item === drift.MISSILE)!;
+      return { log, use };
+    };
+
+    it('judges a lap race: the autopilot finishes, a slower racer is ranked by laps, an idle one is out', () => {
+      const { ps, host: h } = room(['A1', 'B2', 'C3', 'D4'], [driftRound, driftRound]);
+      h.send({ t: 'start' });
+      const v = h.view();
+      expect(v.total).toBe(drift.goalFor('medium', v.seed!, 150));
+      expect(v.roster).toEqual(ps.map((p) => p.id));
+      const a = noItems(drift.autoplay(drift.createRun('medium', v.seed!, v.total, 0, []), 9000));
+      const b = noItems(drift.autoplay(drift.createRun('medium', v.seed!, v.total, 1, []), Math.floor(40_000 / TICK_MS), [], 0.3));
+      const c = noItems(drift.autoplay(drift.createRun('medium', v.seed!, v.total, 2, []), Math.floor(8_000 / TICK_MS), [], 0.3));
+      drive(h, v, [[ps[0], a], [ps[1], b], [ps[2], c]], 152_000);
+      while (h.view().state === 'playing') vi.advanceTimersByTime(500);
+      const r = h.view();
+      const pl = (i: number) => r.players.find((p) => p.id === ps[i].id)!;
+      expect(pl(0).finishedMs).not.toBeNull();
+      expect(pl(1).done).toBeGreaterThan(pl(2).done);
+      expect(pl(2).done).toBeGreaterThan(0);
+      expect(r.ranking).toEqual(ps.map((p) => p.id));
+      expect(r.eliminated).toEqual([ps[3].id]);
+    });
+
+    it('a missile becomes a hit on the racer ahead 60 ticks later, sent to everyone with the inputs', () => {
+      const { ps, host: h } = room(['A1', 'B2'], [driftRound]);
+      h.send({ t: 'start' });
+      const v = h.view();
+      const { log, use } = firstMissile(v);
+      const end = msAfter(use.tick);
+      drive(h, v, [[ps[0], log]], end);
+      expect(hits(ps[1])).toEqual([[use.tick + drift.MISSILE_TICKS, drift.EV_HIT, 0, 1, 0, 0]]);
+      expect(eventsOf(ps[0])!.events).toEqual(eventsOf(ps[1])!.events);
+      const ghost = ps[1].sent.filter((m) => m.t === 'ghost') as { slot: number; from: number; moves: Move[] }[];
+      expect(ghost.every((g) => g.slot === 0)).toBe(true);
+      expect(ghost.flatMap((g) => g.moves)).toEqual(log.filter(([t]) => t * TICK_MS <= end));
+    });
+
+    it('a USE without an item makes no event', () => {
+      const { ps, host: h } = room(['A1', 'B2'], [driftRound]);
+      h.send({ t: 'start' });
+      const v = h.view();
+      drive(h, v, [[ps[0], [[5, drift.USE], [10, drift.USE]]]], 3_000);
+      expect(eventsOf(ps[1])).toBeUndefined();
+    });
+
+    it('a late missile still lands on its target as the judge and the target page see it', () => {
+      const { ps, host: h } = room(['A1', 'B2'], [{ ...driftRound, limitSec: 40, goal: 9 }]);
+      h.send({ t: 'start' });
+      const v = h.view();
+      const { log } = firstMissile(v);
+      const b = noItems(drift.autoplay(drift.createRun('medium', v.seed!, 9, 1, []), Math.floor(40_000 / TICK_MS), [], 0.5));
+      // A's inputs reach the server 1 s late (batched every 0.5 s, still after the judge), B's on time: B's runs are already past some hits.
+      for (let ms = 500; ms <= 40_000; ms += 500) {
+        at(v, ms);
+        ps[0].send({ t: 'progress', moves: log.filter(([t]) => t * TICK_MS <= ms - 1000), tick: Math.floor((ms - 1000) / TICK_MS) });
+        ps[1].send({ t: 'progress', moves: b.filter(([t]) => t * TICK_MS <= ms), tick: Math.floor(ms / TICK_MS) });
+      }
+      expect(hits(ps[1]).length).toBeGreaterThan(0);
+      while (h.view().state === 'playing') vi.advanceTimersByTime(500);
+      const expected = drift.createRun('medium', v.seed!, 9, 1, eventsOf(ps[1])!.events);
+      drift.advance(expected, b, 0, Math.floor(40_000 / TICK_MS));
+      expect(expected.hitAt).toBeGreaterThan(0);
+      expect(h.view().players.find((p) => p.id === ps[1].id)!.done).toBe(drift.progress(expected));
+    });
+
+    it('a reconnecting racer gets every input and the event log from the start', () => {
+      const { ps, host: h, connect, code } = room(['A1', 'B2'], [driftRound]);
+      h.send({ t: 'start' });
+      const v = h.view();
+      const { log, use } = firstMissile(v);
+      const end = msAfter(use.tick);
+      drive(h, v, [[ps[0], log]], end);
+      ps[1].close();
+      const again = connect('B2');
+      again.send({ t: 'join', playerId: ps[1].id, secret: ps[1].secret, name: 'B2', code });
+      at(v, end + 500);
+      const ghost = again.sent.filter((m) => m.t === 'ghost') as { from: number; moves: Move[] }[];
+      expect(ghost[0].from).toBe(0);
+      expect(ghost.flatMap((g) => g.moves)).toEqual(log.filter(([t]) => t * TICK_MS <= end));
+      expect(eventsOf(again)!.events).toEqual(eventsOf(ps[0])!.events);
+      expect(hits(again)).toHaveLength(1);
     });
   });
 
@@ -1027,7 +1158,7 @@ describe('jigsaw photos', () => {
 
 describe('jigsaw photos: server-wide budget', () => {
   it('refuses uploads once all rooms together hold the budget, and frees it when a room goes', () => {
-    const hub = createArena(cleanName, { imageBudget: 250 });
+    const hub = createArena(cleanName, { imageBudget: 250, loadWaitMs: 0 });
     const s = fakeSocket();
     hub.handle(s.ws as never);
     const send = (m: object) => s.handlers.message!(JSON.stringify(m));
@@ -1222,6 +1353,16 @@ describe('bots', () => {
     host.send({ t: 'start' });
     at(host.view(), 30_000);
     expect(bots(host.view())[0].done).toBeGreaterThan(3);
+  });
+
+  it('drives Sunset Drift laps and fires items into the shared event log', () => {
+    vi.mocked(randomInt).mockReturnValue(466_662 as never);
+    const { host } = withBots([{ game: 'drift', diff: 'medium', limitSec: 90 }, { game: 'drift', diff: 'medium', limitSec: 90 }], 2);
+    host.send({ t: 'start' });
+    at(host.view(), 60_000);
+    for (const b of bots(host.view())) expect(b.done).toBeGreaterThan(0.5);
+    const ev = [...host.sent].reverse().find((m) => m.t === 'events') as { events: number[][] } | undefined;
+    expect(ev?.events.length).toBeGreaterThan(0);
   });
 
   it('hooks gold in Gold Claw, stored as one mode', () => {

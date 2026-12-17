@@ -22,6 +22,7 @@ stay in English.
 | Block Drop | Falling blocks: clear rows to reach the target score first. | Easy, Medium, Hard |
 | Gold Claw | Drop a swinging claw and haul up gold and diamonds. First to the target score wins. | One level |
 | Sky Tower | Drop sliding slabs to build a 3D tower; whatever hangs over the edge is cut off. First to the target height wins. | Easy, Medium, Hard |
+| Sunset Drift | Kart race with plush-animal drivers on a coastal track. Drift for boosts and grab items to slow the others down. | Easy, Medium, Hard |
 
 ## Rules
 
@@ -54,6 +55,12 @@ stay in English.
   itself after two trips back and forth. The host sets the target height, or the game picks one from the round length.
   Unless the host set a target, the final is one life: the taller tower ranks higher, and between equal towers the
   one that lasted longer. Once only one builder is left, the round ends as soon as their tower is the tallest. The slab speeds up as the tower grows; on Hard its speed also changes from floor to floor.
+- Sunset Drift: every round has a new track made from the seed. The kart speeds up on its own; steer with ←/→, brake
+  with ↓, and hold Shift through a corner to charge a boost that fires when you let go. Item boxes give a boost, a
+  shield, a missile (it flies at the racer just ahead) or an oil slick dropped behind you. Crates and rolling barrels
+  spin you out unless a shield takes the hit, and a boosting kart smashes crates. The other karts are ghosts you drive
+  through, but their missiles and oil slicks still hit you. First to finish the laps wins, final included. The host
+  sets the laps, or the game picks them from the round length.
 - Players who are out, or done with the round, can watch another player's game live; click a name in the ranking to
   switch. The view runs about half a second behind. In Rat Smash and Jigsaw it shows the player's mouse, and in the two
   colour puzzles the tube or bolt they picked up.
@@ -61,7 +68,7 @@ stay in English.
 ## Technology
 
 - TypeScript everywhere, Vite for the client build, Vitest for tests.
-- Rendering: PixiJS (WebGL) for Cyber Liquid Tubes and Rat Smash, Three.js for Nut Sort and Sky Tower, the Canvas 2D API for Neon
+- Rendering: PixiJS (WebGL) for Cyber Liquid Tubes and Rat Smash, Three.js for Nut Sort, Sky Tower and Sunset Drift, the Canvas 2D API for Neon
   Runner, Neon Bumpers, Block Drop, Gold Claw and the Jigsaw pieces. GSAP animates Rat Smash.
 - Server: Node.js with Fastify, `@fastify/websocket` for the rooms and `@fastify/static` for the built client.
 - The server owns the tournament. It picks each round's seed, keeps the clock, replays every player's moves or inputs
