@@ -10,6 +10,7 @@ import * as stack from '../games/stack/core/sim.ts';
 import * as hook from '../games/hook/core/sim.ts';
 import * as tower from '../games/tower/core/sim.ts';
 import * as drift from '../games/drift/core/sim.ts';
+import { isSpace } from '../games/drift/core/track.ts';
 import { createArena } from './arena.ts';
 import { randomInt } from 'node:crypto';
 
@@ -431,6 +432,20 @@ describe('arena', () => {
       const use = r.used.find((u) => u.item === drift.MISSILE)!;
       return { log, use };
     };
+
+    it("starts on the host's map: the seed steps on to one that draws space, the coast keeps its seed", () => {
+      const coast = room(['A1', 'B2'], [driftRound]);
+      coast.host.send({ t: 'start' });
+      expect(coast.host.view().seed).toBe(566_662);
+      expect(isSpace('hard', 566_662)).toBe(false);
+      const space = room(['A1', 'B2'], [{ ...driftRound, map: 'space' }]);
+      expect(space.host.view().rounds[0].map).toBe('space');
+      space.host.send({ t: 'start' });
+      const seed = space.host.view().seed!;
+      expect(seed).toBeGreaterThan(566_662);
+      expect(isSpace('hard', seed)).toBe(true);
+      expect(isSpace('hard', seed - 1)).toBe(false);
+    });
 
     it('judges a lap race: the autopilot finishes, a slower racer is ranked by laps, an idle one is out', () => {
       const { ps, host: h } = room(['A1', 'B2', 'C3', 'D4'], [driftRound, driftRound]);
@@ -1147,10 +1162,10 @@ describe('jigsaw photos', () => {
     expect(v[2].image).toBeUndefined();
   });
 
-  it('stores every Sunset Drift round as hard, its one mode, with at most maxLaps laps', () => {
+  it('stores every Sunset Drift round as hard, its one mode, with at most maxLaps laps and a known map', () => {
     const r = room(['Host', 'Bob'], [easy('liquid')]);
-    r.host.send({ t: 'setRounds', rounds: [{ game: 'drift', diff: 'easy', limitSec: 150, goal: 99 }, { game: 'drift', diff: 'medium', limitSec: 150, goal: 2 }] });
-    expect(r.host.view().rounds.map((s) => [s.diff, s.goal])).toEqual([['hard', LIMITS.maxLaps], ['hard', 2]]);
+    r.host.send({ t: 'setRounds', rounds: [{ game: 'drift', diff: 'easy', limitSec: 150, goal: 99, map: 'space' }, { game: 'drift', diff: 'medium', limitSec: 150, goal: 2, map: 'moon' }, { game: 'nut', diff: 'easy', limitSec: 60, map: 'space' }] });
+    expect(r.host.view().rounds.map((s) => [s.diff, s.goal, s.map])).toEqual([['hard', LIMITS.maxLaps, 'space'], ['hard', 2, undefined], ['easy', undefined, undefined]]);
   });
 
   it('evicts unused photos so a host can keep replacing them', () => {

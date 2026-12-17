@@ -150,9 +150,9 @@ export function sendPointer(p: number[]): void {
   else if (!pointerTimer) pointerTimer = window.setTimeout(pointerFlush, wait);
 }
 
-/** Posts to the arena page; a no-op when the game is not framed, and only `ready` while spectating. */
+/** Posts to the arena page; a no-op when the game is not framed, and only `ready` / `loaded` while spectating. */
 export function sendToHost(msg: GameMsg): void {
-  if (window.parent === window || (msg.type !== 'arena:ready' && watchMode())) return;
+  if (window.parent === window || (msg.type !== 'arena:ready' && msg.type !== 'arena:loaded' && watchMode())) return;
   window.parent.postMessage(msg, location.origin);
 }
 

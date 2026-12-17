@@ -6,12 +6,12 @@ import { gameFrame, log, playDrift, podium, shots, sleep, spectating, withTourna
 
 const keysOf = (f) => f.evaluate(() => window.__drift.run.keys);
 
-const rounds = [{ game: 'drift', limit: 75, goal: 1 }, { game: 'drift', limit: 75, goal: 1 }];
+const rounds = [{ game: 'drift', limit: 75, goal: 1, map: 'space' }, { game: 'drift', limit: 75, goal: 1 }];
 await withTournament(process.env.E2E_PORT ?? '3465', async ({ host, bob, cat }) => {
   await sleep(1500);
   await shots(bob, 'drift-countdown');
   assert.ok(await host.locator('#countdown .lights i').count() === 5, 'the countdown shows the start lights');
-  log('map', await host.textContent('#countdown .race-map'));
+  assert.match(await host.textContent('#countdown .race-map'), /không gian/i, 'round 1 is on the space map the host picked');
   const [fh, fb] = [await gameFrame(host), await gameFrame(bob)];
   await fh.waitForFunction(() => window.__drift?.started, null, { timeout: 30000 });
   assert.equal(await fh.evaluate(() => window.__drift.run.goal), 1, 'the host set one lap');
@@ -35,6 +35,9 @@ await withTournament(process.env.E2E_PORT ?? '3465', async ({ host, bob, cat }) 
   await shots(host, 'drift-play');
 
   const wf = await spectating(host, 70000);
+  log('watch loading shown', await host.evaluate(() => !document.getElementById('watchLoad').hidden));
+  await host.waitForSelector('#watchLoad', { state: 'hidden', timeout: 15000 });
+  await shots(host, 'drift-watch');
   assert.ok(await wf.evaluate(() => location.hash === '#watch'), 'the watch frame loads with #watch');
   const t1 = await wf.evaluate(() => window.__drift.run.tick);
   await sleep(1200);

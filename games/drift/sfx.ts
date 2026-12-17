@@ -78,87 +78,123 @@ function burst(dur: number, freq: number, vol: number): void {
 let loops: { squeal: ReturnType<typeof noiseLoop>; gravel: ReturnType<typeof noiseLoop> } | null = null;
 
 // ---------------------------------------------------------------- music
-/** Sunset groove: Fmaj7 Em7 Dm7 Cmaj7 at 92 bpm, soft kick and hats, electric-piano chords, round bass. */
-const BEAT = 60 / 92;
-const CHORDS = [[53, 57, 60, 64], [52, 55, 59, 62], [50, 53, 57, 60], [48, 52, 55, 59]];
+export type MapName = 'coast' | 'space';
 const hz = (m: number) => 440 * 2 ** ((m - 69) / 12);
+/** A synth race loop per map: four-on-the-floor kick, offbeat hats, a driving bass and a lead pattern over 4 chords. */
+const SONGS: Record<MapName, { bpm: number; chords: number[][]; lead: number[]; wave: OscillatorType; cut: number }> = {
+  // Bright summer race in A major: A E F#m D.
+  coast: { bpm: 148, chords: [[57, 61, 64], [52, 56, 59], [54, 57, 61], [50, 54, 57]], lead: [0, 2, 1, 2, 0, 2, 1, 2, 3, 2, 1, 2, 0, 1, 2, 1], wave: 'square', cut: 2600 },
+  // Space run in A minor: Am F C G, a filtered saw arpeggio.
+  space: { bpm: 138, chords: [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]], lead: [0, 1, 2, 3, 2, 1, 0, 1, 2, 3, 4, 3, 2, 1, 2, 3], wave: 'sawtooth', cut: 1800 },
+};
+let song = SONGS.coast;
 let musicTimer = 0;
 let nextAt = 0;
 let step = 0;
+/** A track file per map (public/music/drift-{map}.mp3) wins over the synth loop. CC0 from OpenGameArt: "Sky Blue Street" by MintoDog (coast), "Hyperflight Racing" by cynicmusic (space). */
+const tracks = new Map<MapName, AudioBuffer | null>();
+let playing: AudioBufferSourceNode | null = null;
 function kick(at: number): void {
   const o = ctx.createOscillator();
   const g = ctx.createGain();
-  o.frequency.setValueAtTime(120, at);
-  o.frequency.exponentialRampToValueAtTime(45, at + 0.18);
-  g.gain.setValueAtTime(0.5, at);
-  g.gain.exponentialRampToValueAtTime(0.0001, at + 0.3);
+  o.frequency.setValueAtTime(130, at);
+  o.frequency.exponentialRampToValueAtTime(42, at + 0.16);
+  g.gain.setValueAtTime(0.55, at);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + 0.28);
   o.connect(g).connect(musicBus);
   o.start(at);
-  o.stop(at + 0.32);
+  o.stop(at + 0.3);
 }
-function hat(at: number, vol: number): void {
+function hiss(at: number, vol: number, dur: number, from: number): void {
   const s = ctx.createBufferSource();
   s.buffer = noiseBuf;
   const f = ctx.createBiquadFilter();
   f.type = 'highpass';
-  f.frequency.value = 7000;
+  f.frequency.value = from;
   const g = ctx.createGain();
   g.gain.setValueAtTime(vol, at);
-  g.gain.exponentialRampToValueAtTime(0.0001, at + 0.05);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
   s.connect(f).connect(g).connect(musicBus);
   s.start(at, Math.random() * 0.5);
-  s.stop(at + 0.06);
+  s.stop(at + dur + 0.01);
 }
-function keyNote(m: number, at: number, dur: number, vol: number, type: OscillatorType = 'sine'): void {
+function note(m: number, at: number, dur: number, vol: number, type: OscillatorType, cut: number): void {
   const o = ctx.createOscillator();
-  const o2 = ctx.createOscillator();
+  const f = ctx.createBiquadFilter();
   const g = ctx.createGain();
   o.type = type;
-  o2.type = 'sine';
   o.frequency.value = hz(m);
-  o2.frequency.value = hz(m) * 2.005;
+  f.type = 'lowpass';
+  f.frequency.setValueAtTime(cut, at);
+  f.frequency.exponentialRampToValueAtTime(cut * 0.4, at + dur);
   g.gain.setValueAtTime(0.0001, at);
-  g.gain.exponentialRampToValueAtTime(vol, at + 0.015);
-  g.gain.exponentialRampToValueAtTime(vol * 0.3, at + 0.4);
+  g.gain.exponentialRampToValueAtTime(vol, at + 0.01);
   g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-  const g2 = ctx.createGain();
-  g2.gain.value = 0.25;
-  o.connect(g);
-  o2.connect(g2).connect(g);
-  g.connect(musicBus);
+  o.connect(f).connect(g).connect(musicBus);
   o.start(at);
-  o2.start(at);
-  o.stop(at + dur + 0.05);
-  o2.stop(at + dur + 0.05);
+  o.stop(at + dur + 0.02);
 }
 function schedule(): void {
   nextAt = Math.max(nextAt, ctx.currentTime);
+  const e = 60 / song.bpm / 4;
   while (nextAt < ctx.currentTime + 0.3) {
-    const bar = Math.floor(step / 8);
-    const chord = CHORDS[bar % 4];
-    const s = step % 8;
-    const e = BEAT / 2;
-    if (s === 0 || s === 5) kick(nextAt);
-    hat(nextAt, s % 2 ? 0.05 : 0.025);
-    if (s === 0 || s === 3 || s === 6) keyNote(chord[0] - 24, nextAt, e * (s === 6 ? 2 : 3), 0.16, 'triangle');
-    if (s === 0) for (const m of chord) keyNote(m, nextAt, e * 7, 0.035);
-    if (s === 4) for (const m of chord.slice(1)) keyNote(m + 12, nextAt, e * 3, 0.018);
+    const chord = song.chords[Math.floor(step / 16) % 4];
+    const s = step % 16;
+    if (s % 4 === 0) kick(nextAt);
+    if (s % 4 === 2) hiss(nextAt, 0.06, 0.05, 7000);
+    if (s === 4 || s === 12) hiss(nextAt, 0.1, 0.14, 1800);
+    if (s % 2 === 0) note(chord[0] - 24, nextAt, e * 1.6, 0.16, 'triangle', 900);
+    const k = song.lead[s];
+    note(chord[k % 3] + (k >= 3 ? 12 : 0) + 12, nextAt, e * 0.9, 0.035, song.wave, song.cut);
+    if (s === 0) for (const m of chord) note(m, nextAt, e * 14, 0.025, 'triangle', 2400);
     nextAt += e;
     step++;
   }
 }
+function loadTrack(map: MapName): void {
+  if (tracks.has(map)) return;
+  tracks.set(map, null);
+  fetch(`/music/drift-${map}.mp3`)
+    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
+    .then((b) => ctx.decodeAudioData(b))
+    .then((b) => {
+      tracks.set(map, b);
+      // Swap the synth for the file once it has arrived.
+      if (musicTimer && song === SONGS[map]) startMusic(map);
+    })
+    .catch(() => {});
+}
+function stopMusic(): void {
+  clearInterval(musicTimer);
+  musicTimer = 0;
+  playing?.stop();
+  playing = null;
+}
+function startMusic(map: MapName): void {
+  stopMusic();
+  wake();
+  song = SONGS[map];
+  const buf = tracks.get(map);
+  if (buf) {
+    playing = ctx.createBufferSource();
+    playing.buffer = buf;
+    playing.loop = true;
+    playing.connect(musicBus);
+    playing.start();
+    musicTimer = -1;
+    return;
+  }
+  nextAt = ctx.currentTime + 0.1;
+  step = 0;
+  musicTimer = window.setInterval(schedule, 100);
+  loadTrack(map);
+}
 
 export const sfx = {
-  /** The page's music on or off (the arena pauses its own loop during a race). */
-  music(on: boolean): void {
-    if (on && !musicTimer) {
-      wake();
-      nextAt = ctx.currentTime + 0.1;
-      musicTimer = window.setInterval(schedule, 100);
-    } else if (!on && musicTimer) {
-      clearInterval(musicTimer);
-      musicTimer = 0;
-    }
+  /** The map's race music on, or off (the arena pauses its own loop during a race). */
+  music(map: MapName | null): void {
+    if (!map) stopMusic();
+    else if (!musicTimer || song !== SONGS[map]) startMusic(map);
   },
   /** Tyre squeal and gravel, every frame: `v` 0..1+ of top speed; `off` silences both (stopped, finished). */
   drive(v: number, drifting: boolean, offroad: boolean, off: boolean): void {
@@ -178,10 +214,23 @@ export const sfx = {
     burst(0.5, 1800, 0.12);
   },
   charge: (lv: number) => tone([0, 660, 880, 1175][lv], 0.12, 'triangle', 0.07),
-  wall: () => {
-    tone(120, 0.15, 'square', 0.08, 0, 60);
-    burst(0.15, 900, 0.2);
+  /** Hitting the barrier: `v` 0..1 of top speed into it; steel guardrail on the coast, an energy rail in space. */
+  wall: (v: number, space: boolean) => {
+    const k = 0.35 + 0.65 * Math.min(1, v);
+    if (space) {
+      tone(880, 0.35, 'sine', 0.09 * k, 0, 220);
+      tone(1760, 0.18, 'triangle', 0.04 * k, 0.01, 660);
+      tone(70, 0.25, 'sine', 0.16 * k, 0, 40);
+      burst(0.22, 5000, 0.12 * k);
+      return;
+    }
+    // Inharmonic partials of a struck steel rail, a dull body thud and grit.
+    for (const [f, d, a] of [[520, 0.5, 0.07], [1310, 0.32, 0.045], [2390, 0.18, 0.025]] as const) tone(f, d, 'sine', a * k, 0, f * 0.97);
+    tone(95, 0.22, 'sine', 0.2 * k, 0, 45);
+    burst(0.28, 2200, 0.22 * k);
   },
+  /** Grinding along the barrier, at most a few times a second. */
+  scrape: (v: number, space: boolean) => burst(0.12, space ? 4200 : 1500, 0.06 * Math.min(1, 0.3 + v)),
   jump: () => tone(300, 0.3, 'triangle', 0.07, 0, 700),
   land: () => {
     tone(90, 0.18, 'sine', 0.12, 0, 45);

@@ -61,7 +61,7 @@ stay in English.
   spin you out unless a shield takes the hit, and a boosting kart smashes crates. The other karts are ghosts you drive
   through, but their missiles and oil slicks still hit you. First to finish the laps wins, final included. The host
   sets the laps, or the game picks them from the round length.
-  Each round draws one of two maps from the seed. In space the gravity is lighter, ramps launch you over gaps, and
+  The host picks the map for each round: the coast or space. In space the gravity is lighter, ramps launch you over gaps, and
   leaving the track sets you floating off; you come back 2 s later a little way behind. Space has its own items (warp,
   jet hop, freeze ray, black hole, shockwave) and hazards: asteroid chunks, sweeping satellite arms and meteor strikes.
 - Players who are out, or done with the round, can watch another player's game live; click a name in the ranking to

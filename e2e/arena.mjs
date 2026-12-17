@@ -8,7 +8,7 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
 /** Runs `body({ host, bob, cat })` with a fresh server and three players already in one lobby with the rounds set. */
-/** `rounds`: `{ game, limit, diff?, goal? }` (goal: Rat Smash or Block Drop points, typed in the lobby like a host would). */
+/** `rounds`: `{ game, limit, diff?, goal?, map? }` (map: Sunset Drift's coast or space; goal: Rat Smash or Block Drop points, typed in the lobby like a host would). */
 export async function withTournament(port, body, rounds = [{ game: 'liquid', limit: 60 }, { game: 'nut', limit: 60 }]) {
   const server = spawn('node', ['server/index.ts'], { env: { ...process.env, PORT: port, LOG_LEVEL: 'warn' }, stdio: 'inherit' });
   const browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? 'msedge' });
@@ -44,7 +44,7 @@ export async function withTournament(port, body, rounds = [{ game: 'liquid', lim
     await host.waitForFunction(() => document.querySelectorAll('#lobby .players li:not(.sep)').length === 3);
 
     // Round setup through the UI, the way a host does it.
-    for (const [i, { game, limit, diff, goal, photo }] of rounds.entries()) {
+    for (const [i, { game, limit, diff, goal, photo, map }] of rounds.entries()) {
       const li = `#rounds li[data-i="${i}"]`;
       if (i > 0) {
         await host.click('#btnAddRound');
@@ -68,10 +68,15 @@ export async function withTournament(port, body, rounds = [{ game: 'liquid', lim
       await host.fill(input, String(limit));
       await host.press(input, 'Tab');
       await host.waitForFunction(([s, v]) => document.querySelector(s).value === v, [input, String(limit)]);
-      if (goal && game === 'drift') {
-        const b = `${li} [data-act=laps][data-v="${goal}"]`;
+      if (map) {
+        const b = `${li} [data-act=map][data-v=${map}]`;
         await host.click(b);
         await host.waitForSelector(`${b}[aria-pressed=true]`);
+      }
+      if (goal && game === 'drift') {
+        const g = `${li} select[data-k=goal]`;
+        await host.selectOption(g, String(goal));
+        await host.waitForFunction(([s, v]) => document.querySelector(s).value === v, [g, String(goal)]);
       } else if (goal) {
         const g = `${li} input[data-k=goal]`;
         await host.fill(g, String(goal));

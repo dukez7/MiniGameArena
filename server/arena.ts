@@ -6,6 +6,7 @@ import { TICK_MS } from '../games/runner/core/sim.ts';
 import { autopilot as fightAutopilot, IDLE, TICK_MS as FIGHT_TICK_MS, type Input } from '../games/sumo/core/sim.ts';
 import { isPointer, MAX_MOVES } from '../games/shared/embed.ts';
 import { LIMITS, type PlayerView, type RoomState, type RoomView, type RoundSpec, type ServerMsg, type Params } from '../src/net/protocol.ts';
+import { isSpace } from '../games/drift/core/track.ts';
 import type { Key } from '../games/shared/i18n.ts';
 import { eliminate, finalTarget, overallStandings, quota, rankByScore, rankRound, rankSurvival } from './rules.ts';
 import { fightStopMs, puzzlePace, solvePuzzle, timedBot, type TimedBot } from './bots.ts';
@@ -168,6 +169,7 @@ export function cleanRounds(raw: unknown, imageIds: ReadonlySet<string> = new Se
     if (r.game === 'drift') {
       spec.diff = 'hard';
       if (spec.goal) spec.goal = Math.min(LIMITS.maxLaps, spec.goal);
+      if (r.map === 'space') spec.map = 'space';
     }
     if (r.game === 'jigsaw') {
       spec.diff = 'medium';
@@ -307,6 +309,8 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
     room.round = round;
     // Seeds are picked only now so nobody can see or practise the puzzle beforehand.
     room.seed = 100_000 + randomInt(0, 900_000);
+    // Sunset Drift's map comes from the seed: step to the next seed that gives the host's pick.
+    if (spec.game === 'drift') while (isSpace(spec.diff, room.seed) !== (spec.map === 'space')) room.seed++;
     const game = GAMES[spec.game];
     room.puzzle = game.kind === 'puzzle' ? game.create(spec.diff, room.seed) : null;
     room.goal = game.kind === 'survival' ? spec.goal ?? game.goal(spec.diff, room.seed, spec.limitSec, round === room.rounds.length - 1) : 0;

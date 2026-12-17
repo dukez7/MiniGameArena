@@ -11,6 +11,8 @@ export interface RoundSpec {
   goal?: number;
   /** Jigsaw only: id of a photo uploaded to this room; missing: the sample picture. */
   image?: string;
+  /** Sunset Drift only: the map the host picked; missing: the coast. */
+  map?: 'space';
 }
 
 export type RoomState = 'lobby' | 'countdown' | 'playing' | 'result' | 'final';

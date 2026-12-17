@@ -43,6 +43,7 @@ const el = {
   howto: $('howto'),
   stage: $('stage'),
   stageMsg: $('stageMsg'),
+  watchLoad: $('watchLoad'),
   winCard: $('winCard'),
   watchBar: $('watchBar'),
   eyes: $('eyes'),
@@ -155,7 +156,11 @@ let mine: { key: string; moves: Move[] } = { key: '', moves: [] };
 const frame = new GameFrame(el.stage, (m) => {
   if (m.type === 'arena:input') return room.send({ t: 'input', dir: m.dir, dash: m.dash });
   if (m.type === 'arena:pointer') return room.send({ t: 'pointer', p: m.p });
-  if (m.type === 'arena:loaded') return room.send({ t: 'loaded' });
+  if (m.type === 'arena:loaded') {
+    el.watchLoad.hidden = true;
+    // A spectator's frame is not in the race: the server waits only for racers.
+    return frame.key.includes(':watch:') ? undefined : room.send({ t: 'loaded' });
+  }
   if (m.type !== 'arena:ready') mine = { key: frame.key, moves: m.moves };
   if (m.type === 'arena:progress') room.send({ t: 'progress', moves: m.moves, ...(m.tick !== undefined ? { tick: m.tick } : {}) });
   else if (m.type === 'arena:finish') {
@@ -281,7 +286,8 @@ const isSurvival = (r: RoomView) => (isTimed(r) && !r.total) || isFight(r);
 const diffLabel = (d: DiffKey) => t(`diff.${d}`);
 // Jigsaw, Gold Claw and Sunset Drift have one mode: no difficulty to show.
 const oneMode = (g: GameId) => g === 'jigsaw' || g === 'hook' || g === 'drift';
-const roundLabel = (s: RoundSpec) => (oneMode(s.game) ? GAMES[s.game].label : `${GAMES[s.game].label} · ${diffLabel(s.diff)}`);
+const roundLabel = (s: RoundSpec) =>
+  s.game === 'drift' ? `${GAMES[s.game].label} · ${t(s.map === 'space' ? 'drift.space' : 'drift.coast')}` : oneMode(s.game) ? GAMES[s.game].label : `${GAMES[s.game].label} · ${diffLabel(s.diff)}`;
 
 // ---------------------------------------------------------------- home
 // A fresh example name in the placeholder on every load (a hint only, never used as the name).
@@ -343,10 +349,13 @@ function renderLobby(r: RoomView): void {
   el.players.innerHTML = guests.map(row).join('');
 
   if (!host) drafts = 0;
-  /** Sunset Drift: lap buttons in the difficulty's place (0 = from the seed and the round length). */
-  const lapSeg = (s: RoundSpec) => `<span class="seg" data-k="laps" role="group" aria-label="${t('lobby.lapsAria')}">${[0, ...Array.from({ length: LIMITS.maxLaps }, (_, k) => k + 1)]
-    .map((n) => `<button type="button" data-act="laps" data-v="${n}" aria-pressed="${(s.goal ?? 0) === n}">${n || t('lobby.auto')}</button>`)
+  /** Sunset Drift: the map in the difficulty's place, laps in the goal's (empty = from the seed and the round length). */
+  const mapSeg = (s: RoundSpec) => `<span class="seg" data-k="map" role="group" aria-label="${t('lobby.mapAria')}">${(['coast', 'space'] as const)
+    .map((m) => `<button type="button" data-act="map" data-v="${m}" aria-pressed="${(s.map ?? 'coast') === m}">${t(`drift.${m}`)}</button>`)
     .join('')}</span>`;
+  const lapSelect = (s: RoundSpec) => `<label class="unit"><select data-k="goal" aria-label="${t('lobby.lapsAria')}">${[0, ...Array.from({ length: LIMITS.maxLaps }, (_, k) => k + 1)]
+    .map((n) => `<option value="${n || ''}"${(s.goal ?? 0) === n ? ' selected' : ''}>${n ? t('drift.laps', { n }) : t('lobby.auto')}</option>`)
+    .join('')}</select></label>`;
   const draftRow = (i: number) => `<li class="edit draft" data-i="${i}">
             <span class="no">${i + 1}</span>
             <button type="button" class="pick empty" data-k="game" data-act="pick" aria-label="${t('lobby.pickAria', { n: i + 1 })}"><span class="plus" aria-hidden="true">+</span><span class="pick-txt"><b>${t('lobby.pick')}</b><small>${t('lobby.pickHint')}</small></span></button>
@@ -358,12 +367,12 @@ function renderLobby(r: RoomView): void {
         ? `<li class="edit" data-i="${i}">
             <span class="no">${i + 1}</span>
             <button type="button" class="pick" data-k="game" data-act="pick" data-g="${s.game}" aria-label="${t('lobby.gameAria', { game: GAMES[s.game].label })}">${thumb(s.game, 64)}<span class="pick-txt"><b>${GAMES[s.game].label}</b><small>${gameTag(s.game)}</small></span><span class="chev" aria-hidden="true">▾</span></button>
-            ${s.game === 'jigsaw' ? photoButton(r.code, s, i) : s.game === 'drift' ? lapSeg(s) : s.game === 'hook' ? '<span></span>' : `<span class="seg" data-k="diff" role="group" aria-label="${t('lobby.diffAria')}">${(Object.keys(DIFFS) as DiffKey[])
+            ${s.game === 'jigsaw' ? photoButton(r.code, s, i) : s.game === 'drift' ? mapSeg(s) : s.game === 'hook' ? '<span></span>' : `<span class="seg" data-k="diff" role="group" aria-label="${t('lobby.diffAria')}">${(Object.keys(DIFFS) as DiffKey[])
           .map((d) => `<button type="button" data-act="diff" data-v="${d}" aria-pressed="${d === s.diff}">${diffLabel(d)}</button>`)
           .join('')}</span>`}
             <label class="unit"><input data-k="limitSec" type="number" min="${LIMITS.minLimitSec}" max="${LIMITS.maxLimitSec}" step="10" value="${s.limitSec}" aria-label="${t('lobby.timeAria')}" /><span>${t('lobby.sec')}</span></label>
             ${s.game === 'drift'
-          ? `<span class="none laps">${s.goal ? t('drift.laps', { n: s.goal }) : t('lobby.auto')}</span>`
+          ? lapSelect(s)
           : hostGoal(s.game)
           ? `<label class="unit"><input data-k="goal" type="number" min="1" max="${LIMITS.maxGoal}" step="${s.game === 'tower' ? 5 : 10}" value="${s.goal ?? ''}" placeholder="${t('lobby.auto')}" aria-label="${t('lobby.goalAria')}" /><span>${t(s.game === 'tower' ? 'lobby.floors' : 'lobby.points')}</span></label>`
           : `<span class="none" title="${t('lobby.noGoal')}">—</span>`}
@@ -443,11 +452,10 @@ el.rounds.addEventListener('click', (e) => {
     return room.room && renderLobby(room.room);
   }
   editRounds((rs) => {
-    if (b.dataset.act === 'laps') {
+    if (b.dataset.act === 'map') {
       const s = rs[i];
-      const n = Number(b.dataset.v);
-      if (s && n) s.goal = n;
-      else if (s) delete s.goal;
+      if (s && b.dataset.v === 'space') s.map = 'space';
+      else if (s) delete s.map;
       return;
     }
     if (b.dataset.act === 'diff') {
@@ -873,10 +881,12 @@ function renderArena(r: RoomView): void {
   if (watched !== watchId) watchDoneAt = 0;
   watchId = watched;
   el.arena.classList.toggle('spectate', !!watched);
+  if (!watched || r.seed === null) el.watchLoad.hidden = true;
   if (watched && r.seed !== null) {
     const key = `${r.code}:${r.round}:${r.seed}:watch:${watched}`;
     if (frame.key !== key) {
       frame.load(key, spec.game, spec.diff, r.seed, r.total && isTimed(r) ? r.total : 0, spec.limitSec, photoUrl(r.code, spec), true);
+      el.watchLoad.hidden = false;
       room.send({ t: 'watch', id: watched });
     }
     renderWatchBar(r, watched);

@@ -49,7 +49,7 @@ tiếng Anh.
 - Sky Tower: một tấm khối trượt qua lại trên đỉnh tháp, bấm để thả. Phần thò ra ngoài bị cắt nên khối nhỏ dần, còn thả
   gần như khít thì giữ nguyên cỡ. Trượt hẳn khỏi tháp thì phải xây lại từ đầu, đồng hồ vẫn chạy. Để yên không thả thì
   sau hai lượt qua lại khối tự rơi. Chủ phòng đặt số tầng mục tiêu, để trống thì game tính theo thời gian màn.
-  Mỗi màn bốc ngẫu nhiên một trong hai map theo seed. Ngoài không gian trọng lực nhẹ hơn, dốc nhảy đưa xe bay qua
+  Chủ phòng chọn map cho từng màn: bờ biển hoặc không gian. Ngoài không gian trọng lực nhẹ hơn, dốc nhảy đưa xe bay qua
   khe hở, ra khỏi đường là xe trôi đi; 2 s sau xe hồi sinh lùi lại một đoạn. Map này có đồ riêng (dịch chuyển, nhảy
   phản lực, tia băng, hố đen, sóng xung kích) và chướng ngại riêng: mảnh thiên thạch, cánh tay vệ tinh quét ngang và
   mưa thiên thạch. Nếu chủ

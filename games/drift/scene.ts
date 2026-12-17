@@ -17,6 +17,7 @@ import { canvasTex, Props, type Car } from './props.ts';
 import { Fx } from './fx.ts';
 import { Decor } from './decor.ts';
 import { rampMaterials, Space } from './space.ts';
+import { turnSigns } from './signs.ts';
 import { heightAt, RAMP_H, RAMP_LEN, STEP, VERGE, type Track } from './core/track.ts';
 import { animateCar, CAR_COLORS, fadeCar, makeKart, REAR_X, REAR_Z, type CarView } from './kart.ts';
 
@@ -436,6 +437,7 @@ export class DriftScene {
     const hw = t.hw;
     if (t.space) this.space.build(t, this.world);
     else this.coastWorld(t);
+    this.world.add(turnSigns(t));
 
     // Start/finish: chequered strip and a gantry with a banner.
     const check = canvasTex(128, 32, (g) => {

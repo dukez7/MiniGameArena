@@ -7,7 +7,7 @@ import {
   meteorStrikes, MISSILE, MISSILE_TICKS, RIGHT, runOver, SENS, SENS_DEFAULT, SHIELD, speed, standing, step, TICK_MS, TRAP, USE, VMAX, WARP, WAVE,
   wantsItem, type Ev, type Input, type Run,
 } from './core/sim.ts';
-import { CP } from './core/track.ts';
+import { CP, isSpace } from './core/track.ts';
 import { CAR_COLORS, DriftScene, type Pose } from './scene.ts';
 import { sfx } from './sfx.ts';
 
@@ -93,7 +93,7 @@ function bump(el: HTMLElement, cls: string): void {
   void el.offsetWidth;
   el.classList.add(cls);
 }
-const seen = { warp: -1, frozen: false, lost: false, hole: -1, wave: -1, meteor: -1, jump: -1, land: -1, place: 0, lap: 0, boost: -1, wall: -1, hit: -1, block: -1, laps: 0, lv: 0, crates: 0, used: 0, item: -1, warn: -1, roll: 0 };
+const seen = { scrape: 0, warp: -1, frozen: false, lost: false, hole: -1, wave: -1, meteor: -1, jump: -1, land: -1, place: 0, lap: 0, boost: -1, wall: -1, hit: -1, block: -1, laps: 0, lv: 0, crates: 0, used: 0, item: -1, warn: -1, roll: 0 };
 
 const snap = (r: Run): Pose => ({ x: r.x, y: r.y, hx: r.hx, hy: r.hy, air: r.air });
 function lerp(a: Pose, b: Pose, k: number): Pose {
@@ -125,7 +125,7 @@ function load(d: DiffKey, s: number, g: number): void {
   autoUntil = -1;
   ui.board.classList.remove('cine');
   ui.finish.hidden = true;
-  sfx.music(true);
+  sfx.music(isSpace(d, s) ? 'space' : 'coast');
   fresh();
 }
 
@@ -346,13 +346,22 @@ function hud(r: Run, now: number): void {
 
 /** Sounds for what changed in the followed run. */
 function sounds(r: Run): void {
-  const once = (k: 'boost' | 'wall' | 'hit' | 'block' | 'jump' | 'land' | 'warp', at: number, play: () => void) => {
+  const once = (k: 'boost' | 'hit' | 'block' | 'jump' | 'land' | 'warp', at: number, play: () => void) => {
     if (at === seen[k]) return;
     seen[k] = at;
     if (at >= 0) play();
   };
   once('boost', r.boostAt, sfx.boost);
-  once('wall', r.wallAt, sfx.wall);
+  // A fresh hit clangs by the speed; staying against the barrier only grinds.
+  if (r.wallAt >= 0 && r.wallAt !== seen.wall) {
+    const v = speed(r) / VMAX;
+    if (seen.wall < 0 || r.wallAt - seen.wall > 12) sfx.wall(v, r.track.space);
+    else if (performance.now() - seen.scrape > 180) {
+      seen.scrape = performance.now();
+      sfx.scrape(v, r.track.space);
+    }
+    seen.wall = r.wallAt;
+  }
   once('hit', r.hitAt, sfx.hit);
   once('block', r.blockAt, sfx.block);
   once('jump', r.jumpAt, sfx.jump);
