@@ -127,6 +127,8 @@ export const LIMITS = {
   minPlayers: 2,
   maxRounds: 10,
   maxGoal: 9999,
+  /** Sunset Drift: the most laps a host can set. */
+  maxLaps: 5,
   /** Jigsaw photos: the page sends ~150 KB JPEGs; a room keeps at most this many. */
   maxImageBytes: 512 * 1024,
   maxImages: 10,

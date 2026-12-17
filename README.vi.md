@@ -22,7 +22,7 @@ tiếng Anh.
 | Block Drop | Xếp khối rơi, xoá hàng để đạt điểm mục tiêu trước người khác. | Dễ, Trung bình, Khó |
 | Gold Claw | Thả móc đung đưa để kéo vàng và kim cương lên. Ai đủ điểm mục tiêu trước thì thắng. | Một mức |
 | Sky Tower | Thả các tấm khối đang trượt để xây tháp 3D, phần thò ra bị cắt mất. Ai đủ số tầng mục tiêu trước thì thắng. | Dễ, Trung bình, Khó |
-| Sunset Drift | Đua kart với các bạn thú bông trên đường ven biển. Drift để lấy tăng tốc, nhặt đồ để cản đối thủ. | Dễ, Trung bình, Khó |
+| Sunset Drift | Đua kart với các bạn thú bông, trên bờ biển hoàng hôn hoặc đường đua ngoài không gian. Drift để lấy tăng tốc, nhặt đồ để cản đối thủ. | Chỉ có Khó |
 
 ## Luật chơi
 
@@ -48,7 +48,11 @@ tiếng Anh.
   cuối móc quay nhanh dần. Ai đủ điểm mục tiêu trước thì về đích, kể cả ở chung kết.
 - Sky Tower: một tấm khối trượt qua lại trên đỉnh tháp, bấm để thả. Phần thò ra ngoài bị cắt nên khối nhỏ dần, còn thả
   gần như khít thì giữ nguyên cỡ. Trượt hẳn khỏi tháp thì phải xây lại từ đầu, đồng hồ vẫn chạy. Để yên không thả thì
-  sau hai lượt qua lại khối tự rơi. Chủ phòng đặt số tầng mục tiêu, để trống thì game tính theo thời gian màn. Nếu chủ
+  sau hai lượt qua lại khối tự rơi. Chủ phòng đặt số tầng mục tiêu, để trống thì game tính theo thời gian màn.
+  Mỗi màn bốc ngẫu nhiên một trong hai map theo seed. Ngoài không gian trọng lực nhẹ hơn, dốc nhảy đưa xe bay qua
+  khe hở, ra khỏi đường là xe trôi đi; 2 s sau xe hồi sinh lùi lại một đoạn. Map này có đồ riêng (dịch chuyển, nhảy
+  phản lực, tia băng, hố đen, sóng xung kích) và chướng ngại riêng: mảnh thiên thạch, cánh tay vệ tinh quét ngang và
+  mưa thiên thạch. Nếu chủ
   phòng không đặt mục tiêu, chung kết chỉ có một mạng: tháp cao hơn xếp trên, cao bằng nhau thì ai trụ lâu hơn xếp
   trên. Khi chỉ còn một người, vòng kết thúc ngay lúc tháp người đó cao nhất.
   Tháp càng cao khối trượt càng nhanh; ở độ Khó tốc độ còn đổi theo từng tầng.

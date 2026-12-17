@@ -165,6 +165,10 @@ export function cleanRounds(raw: unknown, imageIds: ReadonlySet<string> = new Se
     if (hostGoal(r.game) && goal >= 1) spec.goal = Math.min(LIMITS.maxGoal, goal);
     // Xếp hình has one mode; its photo must be one uploaded to this room.
     if (r.game === 'hook') spec.diff = 'medium';
+    if (r.game === 'drift') {
+      spec.diff = 'hard';
+      if (spec.goal) spec.goal = Math.min(LIMITS.maxLaps, spec.goal);
+    }
     if (r.game === 'jigsaw') {
       spec.diff = 'medium';
       if (typeof r.image === 'string' && imageIds.has(r.image)) spec.image = r.image;

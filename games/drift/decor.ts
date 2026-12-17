@@ -152,9 +152,10 @@ export class Decor {
       const a = at(t, i, edge + 0.4);
       const b = at(t, i, -edge - 0.4);
       const H = 6.5;
+      const z0 = t.z[i];
       for (const p of [a, b]) {
         const pole = new Mesh(new CylinderGeometry(0.09, 0.12, H, 8), poleMat);
-        pole.position.set(p.x, H / 2, -p.y);
+        pole.position.set(p.x, z0 + H / 2, -p.y);
         pole.castShadow = true;
         this.group.add(pole);
       }
@@ -165,7 +166,7 @@ export class Decor {
       for (let k = 0; k < count; k++) {
         const u = (k + 0.5) / count;
         const sag = 1.6 * 4 * u * (1 - u);
-        pts.push({ p: new Vector3(a.x + (b.x - a.x) * u, H - 0.2 - sag, -(a.y + (b.y - a.y) * u)), ry, ph: k * 0.7 });
+        pts.push({ p: new Vector3(a.x + (b.x - a.x) * u, z0 + H - 0.2 - sag, -(a.y + (b.y - a.y) * u)), ry, ph: k * 0.7 });
         mesh.setColorAt(k, new Color(PALETTE[k % PALETTE.length]));
       }
       this.bunting.push({ mesh, pts });

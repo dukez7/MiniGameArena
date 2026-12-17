@@ -6,11 +6,12 @@ import { gameFrame, log, playDrift, podium, shots, sleep, spectating, withTourna
 
 const keysOf = (f) => f.evaluate(() => window.__drift.run.keys);
 
-const rounds = [{ game: 'drift', limit: 75, diff: 'medium', goal: 1 }, { game: 'drift', limit: 75, diff: 'easy', goal: 1 }];
+const rounds = [{ game: 'drift', limit: 75, goal: 1 }, { game: 'drift', limit: 75, goal: 1 }];
 await withTournament(process.env.E2E_PORT ?? '3465', async ({ host, bob, cat }) => {
   await sleep(1500);
   await shots(bob, 'drift-countdown');
   assert.ok(await host.locator('#countdown .lights i').count() === 5, 'the countdown shows the start lights');
+  log('map', await host.textContent('#countdown .race-map'));
   const [fh, fb] = [await gameFrame(host), await gameFrame(bob)];
   await fh.waitForFunction(() => window.__drift?.started, null, { timeout: 30000 });
   assert.equal(await fh.evaluate(() => window.__drift.run.goal), 1, 'the host set one lap');

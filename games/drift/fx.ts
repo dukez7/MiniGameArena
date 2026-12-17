@@ -31,6 +31,7 @@ class Puffs {
   private grow: Float32Array;
   private size0: Float32Array;
   private a0: Float32Array;
+  private floor: Float32Array;
   private next = 0;
 
   private n: number;
@@ -63,9 +64,10 @@ class Puffs {
     this.grow = new Float32Array(n);
     this.size0 = new Float32Array(n);
     this.a0 = new Float32Array(n);
+    this.floor = new Float32Array(n);
   }
 
-  add(p: Vector3, color: Color, size: number, life: number, vx = 0, vy = 0, vz = 0, grow = 1, alpha = 1): void {
+  add(p: Vector3, color: Color, size: number, life: number, vx = 0, vy = 0, vz = 0, grow = 1, alpha = 1, floor = p.y - 1): void {
     const i = this.next;
     this.next = (this.next + 1) % this.n;
     const g = this.points.geometry.attributes;
@@ -76,6 +78,7 @@ class Puffs {
     this.grow[i] = grow;
     this.size0[i] = size;
     this.a0[i] = alpha;
+    this.floor[i] = floor + 0.08;
   }
 
   update(dt: number): void {
@@ -94,8 +97,8 @@ class Puffs {
       const drag = Math.exp(-dt * 2.5);
       for (let c = 0; c < 3; c++) this.vel[i * 3 + c] *= drag;
       let y = pos.getY(i) + this.vel[i * 3 + 1] * dt;
-      if (y < 0.08) {
-        y = 0.08;
+      if (y < this.floor[i]) {
+        y = this.floor[i];
         this.vel[i * 3 + 1] = Math.abs(this.vel[i * 3 + 1]) * 0.3;
       }
       pos.setXYZ(i, pos.getX(i) + this.vel[i * 3] * dt, y, pos.getZ(i) + this.vel[i * 3 + 2] * dt);
@@ -130,15 +133,15 @@ export class Fx {
   }
 
   /** `n` soft bits flung up and out from `at`, every other one with a glowing spark. */
-  scatter(at: Vector3, n: number, colors: number[], speed: number, size: number): void {
+  scatter(at: Vector3, n: number, colors: number[], speed: number, size: number, floor = at.y - 1): void {
     for (let k = 0; k < n; k++) {
       const a = Math.random() * Math.PI * 2;
       const sp = speed * (0.4 + Math.random() * 0.8);
       const vy = speed * (0.6 + Math.random() * 0.9);
       this.col.set(colors[k % colors.length]);
       const life = 0.6 + Math.random() * 0.5;
-      this.bits.add(at, this.col, size * (1.2 + Math.random()), life, Math.cos(a) * sp, vy, Math.sin(a) * sp, -0.6, 1);
-      if (k % 2 === 0) this.sparks.add(at, this.col, size * 1.4, life * 0.7, Math.cos(a) * sp * 1.2, vy, Math.sin(a) * sp * 1.2, -0.7, 0.9);
+      this.bits.add(at, this.col, size * (1.2 + Math.random()), life, Math.cos(a) * sp, vy, Math.sin(a) * sp, -0.6, 1, floor);
+      if (k % 2 === 0) this.sparks.add(at, this.col, size * 1.4, life * 0.7, Math.cos(a) * sp * 1.2, vy, Math.sin(a) * sp * 1.2, -0.7, 0.9, floor);
     }
   }
 

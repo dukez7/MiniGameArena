@@ -6,8 +6,9 @@ import {
 } from 'three';
 import type { Fx } from './fx.ts';
 import { barrelAt, EV_HIT, EV_TRAP, MISSILE_TICKS, TRAP_ARM, TRAP_LIFE, type Run } from './core/sim.ts';
-import type { Track } from './core/track.ts';
+import { heightAt, type Track } from './core/track.ts';
 import type { Pose } from './scene.ts';
+import { crystal, rockGeometry } from './space.ts';
 
 export function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, repeat = true): CanvasTexture {
   const c = document.createElement('canvas');
@@ -25,6 +26,16 @@ export function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext
 const MAX_OIL = 24;
 const MAX_MISSILES = 12;
 const spot = (t: Track, i: number, off: number) => ({ x: t.x[i] - t.ty[i] * off, y: t.y[i] + t.tx[i] * off });
+/** Road height under a point with no known track index (an oil slick): the nearest point decides. */
+function groundAt(t: Track, x: number, y: number): number {
+  let best = Infinity;
+  let at = 0;
+  for (let i = 0; i < t.n; i++) {
+    const d = (t.x[i] - x) ** 2 + (t.y[i] - y) ** 2;
+    if (d < best) [best, at] = [d, i];
+  }
+  return heightAt(t, at, x, y);
+}
 
 function giftTexture(): CanvasTexture {
   return canvasTex(128, 128, (g) => {
@@ -156,11 +167,13 @@ export class Props {
   private bubbleMat = bubbleMaterial();
   private cars = new Map<Object3D, CarFx>();
   private splats = new Set<number>();
+  private oilY = new Map<number, number>();
   private last = 0;
   private geo = {
     gift: new BoxGeometry(1.5, 1.5, 1.5),
     ribbon: new TorusGeometry(0.32, 0.09, 8, 16),
     crate: new BoxGeometry(2.2, 2.2, 2.2),
+    rock: rockGeometry(),
     barrel: new CylinderGeometry(1.1, 1.1, 2.2, 20, 1),
     oil: new CircleGeometry(2.6, 24),
     bubble: new SphereGeometry(2.4, 48, 32),
@@ -175,6 +188,7 @@ export class Props {
     ribbon: new MeshStandardMaterial({ color: 0xffe36a, roughness: 0.4 }),
     glow: new MeshBasicMaterial({ color: 0xffd0e4, transparent: true, opacity: 0.12, blending: AdditiveBlending, depthWrite: false }),
     crate: new MeshStandardMaterial({ map: crateTexture(), roughness: 0.85 }),
+    rock: new MeshStandardMaterial({ color: 0x6b5a73, emissive: 0x2a1408, roughness: 0.9, flatShading: true }),
     barrel: new MeshStandardMaterial({ map: barrelTexture(), roughness: 0.4, metalness: 0.3 }),
     lid: new MeshStandardMaterial({ color: 0x1b5f99, roughness: 0.4, metalness: 0.3 }),
     oil: new MeshStandardMaterial({ map: oilTexture(), transparent: true, roughness: 0.35, metalness: 0, envMapIntensity: 0.05, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
@@ -195,8 +209,17 @@ export class Props {
     this.group.clear();
     this.flights.clear();
     this.splats.clear();
-    this.boxes = t.boxes.map((b) => {
-      const g = new Group();
+    this.oilY.clear();
+    this.boxes = t.boxes.map((b, k) => {
+      const g = t.space ? crystal(k % 2 ? 0xd16bff : 0x5fe8ff) : new Group();
+      if (t.space) {
+        const p = spot(t, b.i, b.off);
+        g.position.set(p.x, 1.3, -p.y);
+        g.userData.phase = b.i * 0.37 + b.off;
+        g.userData.y = heightAt(t, b.i, p.x, p.y);
+        this.group.add(g);
+        return g;
+      }
       const cube = new Mesh(this.geo.gift, this.mat.gift);
       cube.castShadow = true;
       const bow = new Group();
@@ -212,14 +235,16 @@ export class Props {
       const p = spot(t, b.i, b.off);
       g.position.set(p.x, 1.3, -p.y);
       g.userData.phase = b.i * 0.37 + b.off;
+      g.userData.y = heightAt(t, b.i, p.x, p.y);
       this.group.add(g);
       return g;
     });
     this.boxShown = t.boxes.map(() => 1);
     this.crates = t.crates.map((c) => {
-      const m = new Mesh(this.geo.crate, this.mat.crate);
+      const m = t.space ? new Mesh(this.geo.rock, this.mat.rock) : new Mesh(this.geo.crate, this.mat.crate);
+      if (t.space) m.scale.setScalar(1.3);
       const p = spot(t, c.i, c.off);
-      m.position.set(p.x, 1.1, -p.y);
+      m.position.set(p.x, heightAt(t, c.i, p.x, p.y) + 1.1, -p.y);
       m.rotation.y = Math.atan2(t.ty[c.i], t.tx[c.i]) + 0.25;
       m.castShadow = m.receiveShadow = true;
       this.group.add(m);
@@ -290,27 +315,29 @@ export class Props {
     const dt = Math.min(0.05, this.last ? (now - this.last) / 1000 : 0);
     this.last = now;
     const poses = new Map(cars.map((c) => [c.run.slot, c.pose]));
+    const lift = new Map(cars.map((c) => [c.run.slot, c.root.position.y]));
 
     this.boxes.forEach((g, k) => {
       const want = r.boxAt[k] > r.tick ? 0 : 1;
       if (want < this.boxShown[k]) {
         const at = g.position.clone();
-        fx.scatter(at, 18, [0xff8fb8, 0xff5f8f, 0xffe36a, 0xfff6d0], 7, 0.22);
-        fx.ring(at, 0xffc0dc, 0.4, 2.4, 0.35, false);
-        for (let n = 0; n < 10; n++) fx.glowAt(at, n % 2 ? 0xffe36a : 0xffffff, 0.5, 0.5, 8, 2);
+        const cols = t.space ? [0x5fe8ff, 0xd16bff, 0xffffff, 0xbff4ff] : [0xff8fb8, 0xff5f8f, 0xffe36a, 0xfff6d0];
+        fx.scatter(at, 18, cols, 7, 0.22);
+        fx.ring(at, t.space ? 0xbfe8ff : 0xffc0dc, 0.4, 2.4, 0.35, false);
+        for (let n = 0; n < 10; n++) fx.glowAt(at, n % 2 ? cols[1] : 0xffffff, 0.5, 0.5, 8, 2);
       }
       this.boxShown[k] = want ? Math.min(1, this.boxShown[k] + dt * 3) : 0;
       const k2 = this.boxShown[k];
       g.visible = k2 > 0;
       g.scale.setScalar(k2 < 1 ? k2 * (1.2 - 0.2 * k2) : 1);
-      g.position.y = 1.3 + Math.sin(s * 2.4 + g.userData.phase) * 0.18;
+      g.position.y = g.userData.y + 1.3 + Math.sin(s * 2.4 + g.userData.phase) * 0.18;
       g.rotation.y = s * 1.3 + g.userData.phase;
-      g.rotation.x = 0.35;
+      g.rotation.x = t.space ? 0 : 0.35;
     });
     this.crates.forEach((m, k) => {
       if (r.cratesGone[k] && m.visible) {
-        fx.scatter(m.position, 14, [0xc98a4a, 0xad6f36, 0x7a4a22], 8, 0.3);
-        for (let n = 0; n < 6; n++) fx.smokeAt(m.position, 0xd8bc90, 0.8, 0.7, 5, 0.4);
+        fx.scatter(m.position, 14, t.space ? [0x6b5a73, 0x3a2a3a, 0xff9a5a] : [0xc98a4a, 0xad6f36, 0x7a4a22], 8, 0.3);
+        for (let n = 0; n < 6; n++) fx.smokeAt(m.position, t.space ? 0x8a7a96 : 0xd8bc90, 0.8, 0.7, 5, 0.4);
       }
       m.visible = !r.cratesGone[k];
     });
@@ -318,7 +345,7 @@ export class Props {
       const b = barrelAt(t, lane, tick);
       const p = spot(t, b.i, b.off);
       const g = this.barrels[k];
-      g.position.set(p.x, 1.1, -p.y);
+      g.position.set(p.x, heightAt(t, b.i, p.x, p.y) + 1.1, -p.y);
       (g.children[0] as Group).rotation.x = -b.off / 1.1;
     });
 
@@ -328,11 +355,13 @@ export class Props {
       if (e[1] === EV_TRAP && o < MAX_OIL && tick >= e[0] - TRAP_ARM && tick < e[0] + TRAP_LIFE) {
         const mesh = this.oil[o++];
         mesh.visible = true;
-        mesh.position.set(e[4] / 10, 0.05, -e[5] / 10);
         const key = e[0] * 64 + e[2];
+        let y = this.oilY.get(key);
+        if (y === undefined) this.oilY.set(key, (y = groundAt(t, e[4] / 10, e[5] / 10)));
+        mesh.position.set(e[4] / 10, y + 0.05, -e[5] / 10);
         if (!this.splats.has(key)) {
           this.splats.add(key);
-          fx.scatter(mesh.position, 10, [0x1a1420, 0x2a1f3a], 4, 0.16);
+          fx.scatter(mesh.position, 10, [0x1a1420, 0x2a1f3a], 4, 0.16, y);
         }
         // Spreads out while it arms, shrinks away at the end.
         const grow = Math.min(1, (tick - e[0] + TRAP_ARM) / TRAP_ARM);
@@ -352,7 +381,7 @@ export class Props {
       if (!target) continue;
       if (!f) {
         const sp = poses.get(e[2]) ?? target;
-        f = { from: new Vector3(sp.x + sp.hx * 1.5, 1.2, -(sp.y + sp.hy * 1.5)), target: e[3], shooter: e[2], hit: false, trail: 0 };
+        f = { from: new Vector3(sp.x + sp.hx * 1.5, (lift.get(e[2]) ?? lift.get(e[3]) ?? 0) + 1.2, -(sp.y + sp.hy * 1.5)), target: e[3], shooter: e[2], hit: false, trail: 0 };
         this.flights.set(key, f);
         fx.ring(f.from, 0xffb040, 0.2, 2.6, 0.3, false);
         for (let n = 0; n < 6; n++) fx.glowAt(f.from, 0xffd080, 0.9, 0.25, 4);
@@ -361,14 +390,14 @@ export class Props {
       if (k >= 1) {
         if (!f.hit) {
           f.hit = true;
-          fx.blast(new Vector3(target.x, 1, -target.y));
+          fx.blast(new Vector3(target.x, (lift.get(e[3]) ?? 0) + 1, -target.y));
         }
         continue;
       }
       if (m >= MAX_MISSILES) continue;
       const g = this.missiles[m++];
       g.visible = true;
-      const to = new Vector3(target.x, 0.9, -target.y);
+      const to = new Vector3(target.x, (lift.get(e[3]) ?? 0) + 0.9, -target.y);
       const at = f.from.clone().lerp(to, k * k * (3 - 2 * k));
       at.y += Math.sin(k * Math.PI) * 2;
       const k2 = Math.min(1, k + 0.02);
@@ -390,7 +419,8 @@ export class Props {
 
     for (const { run: q, pose: p, root } of cars) {
       const c = this.carFx(root, q);
-      const kart = new Vector3(p.x, 1, -p.y);
+      const gy = root.position.y;
+      const kart = new Vector3(p.x, gy + 1, -p.y);
       const fresh = (at: number) => at >= 0 && at > q.tick - 5;
       if (q.hitAt !== c.hit) {
         c.hit = q.hitAt;
@@ -400,7 +430,7 @@ export class Props {
         }
       }
       if (q.trapsHit.length !== c.traps) {
-        if (q.trapsHit.length > c.traps) fx.scatter(new Vector3(p.x, 0.3, -p.y), 16, [0x1a1420, 0x3a2f4a], 6, 0.18);
+        if (q.trapsHit.length > c.traps) fx.scatter(new Vector3(p.x, gy + 0.3, -p.y), 16, [0x1a1420, 0x3a2f4a], 6, 0.18, gy);
         c.traps = q.trapsHit.length;
       }
       if (q.blockAt !== c.block) {
@@ -412,11 +442,11 @@ export class Props {
       }
       if (q.boostAt !== c.boost) {
         c.boost = q.boostAt;
-        if (fresh(q.boostAt)) fx.ring(new Vector3(p.x - p.hx * 1.2, 0.15, -(p.y - p.hy * 1.2)), 0xffa040, 0.6, 4.5, 0.4);
+        if (fresh(q.boostAt)) fx.ring(new Vector3(p.x - p.hx * 1.2, gy + 0.15, -(p.y - p.hy * 1.2)), 0xffa040, 0.6, 4.5, 0.4);
       }
       if (q.boost > 0 && now - c.trail > 24) {
         c.trail = now;
-        fx.glowAt(new Vector3(p.x - p.hx * 1.9, 0.5, -(p.y - p.hy * 1.9)), Math.random() < 0.5 ? 0xff8a2a : 0xffd36a, 0.7, 0.25, 1);
+        fx.glowAt(new Vector3(p.x - p.hx * 1.9, gy + 0.5, -(p.y - p.hy * 1.9)), Math.random() < 0.5 ? 0xff8a2a : 0xffd36a, 0.7, 0.25, 1);
       }
 
       // Shield bubble: pops in with an overshoot and breathes while it lasts.

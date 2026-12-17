@@ -1,5 +1,6 @@
 import { DIFFS, GAMES, hostGoal, watchable, type DiffKey, type GameId, type Move } from '../games/registry.ts';
 import { NUT_COLORS } from '../games/nut/render/palette.ts';
+import { isSpace } from '../games/drift/core/track.ts';
 import { cssColor, PALETTE } from '../games/liquid/render/palette.ts';
 import { beep, music, musicVol, muted, setMusicVolume, toggleMute } from './audio.ts';
 import { GameFrame } from './frame.ts';
@@ -260,11 +261,11 @@ const isTimed = (r: RoomView) => r.round >= 0 && GAMES[r.rounds[r.round].game].k
 const isRunner = (r: RoomView) => r.round >= 0 && r.rounds[r.round].game === 'runner';
 const isStack = (r: RoomView) => r.round >= 0 && r.rounds[r.round].game === 'stack';
 /** Sunset Drift's countdown: a start-light gantry (the last 5 s light up red, then all green) and the keys. */
-function raceStart(count: string, laps: number): string {
+function raceStart(count: string, laps: number, space: boolean): string {
   const go = count === 'go';
   const lit = go ? 5 : Math.max(0, 6 - (Number(count) || 9));
   const lamps = Array.from({ length: 5 }, (_, i) => `<i class="${go ? 'green' : i < lit ? 'red' : ''}"></i>`).join('');
-  return `<div class="lights">${lamps}</div>${count.startsWith('load') ? loadingNote(count) : `<span class="race-n${go ? ' go' : ''}">${go ? t('go') : count}</span>`}${go ? '' : `<div class="race-keys">
+  return `<em class="race-map${space ? ' space' : ''}">${t(space ? 'drift.mapSpace' : 'drift.mapCoast')}</em><div class="lights">${lamps}</div>${count.startsWith('load') ? loadingNote(count) : `<span class="race-n${go ? ' go' : ''}">${go ? t('go') : count}</span>`}${go ? '' : `<div class="race-keys">
   <span><kbd>←</kbd><kbd>→</kbd>${t('drift.steer')}</span><span><kbd>Shift</kbd>${t('drift.drift')}</span><span><kbd>↓</kbd>${t('drift.brake')}</span><span><kbd>E</kbd>${t('drift.item')}</span><span class="laps">${t('drift.laps', { n: laps })}</span>
 </div>`}`;
 }
@@ -278,8 +279,8 @@ const isTower = (r: RoomView) => r.round >= 0 && r.rounds[r.round].game === 'tow
 /** One life, ranked by who is still in: a timed round with no goal (runner and Sky Tower finals) and every sumo round. */
 const isSurvival = (r: RoomView) => (isTimed(r) && !r.total) || isFight(r);
 const diffLabel = (d: DiffKey) => t(`diff.${d}`);
-// Jigsaw and Gold Claw have one mode: no difficulty to show.
-const oneMode = (g: GameId) => g === 'jigsaw' || g === 'hook';
+// Jigsaw, Gold Claw and Sunset Drift have one mode: no difficulty to show.
+const oneMode = (g: GameId) => g === 'jigsaw' || g === 'hook' || g === 'drift';
 const roundLabel = (s: RoundSpec) => (oneMode(s.game) ? GAMES[s.game].label : `${GAMES[s.game].label} · ${diffLabel(s.diff)}`);
 
 // ---------------------------------------------------------------- home
@@ -342,6 +343,10 @@ function renderLobby(r: RoomView): void {
   el.players.innerHTML = guests.map(row).join('');
 
   if (!host) drafts = 0;
+  /** Sunset Drift: lap buttons in the difficulty's place (0 = from the seed and the round length). */
+  const lapSeg = (s: RoundSpec) => `<span class="seg" data-k="laps" role="group" aria-label="${t('lobby.lapsAria')}">${[0, ...Array.from({ length: LIMITS.maxLaps }, (_, k) => k + 1)]
+    .map((n) => `<button type="button" data-act="laps" data-v="${n}" aria-pressed="${(s.goal ?? 0) === n}">${n || t('lobby.auto')}</button>`)
+    .join('')}</span>`;
   const draftRow = (i: number) => `<li class="edit draft" data-i="${i}">
             <span class="no">${i + 1}</span>
             <button type="button" class="pick empty" data-k="game" data-act="pick" aria-label="${t('lobby.pickAria', { n: i + 1 })}"><span class="plus" aria-hidden="true">+</span><span class="pick-txt"><b>${t('lobby.pick')}</b><small>${t('lobby.pickHint')}</small></span></button>
@@ -353,12 +358,14 @@ function renderLobby(r: RoomView): void {
         ? `<li class="edit" data-i="${i}">
             <span class="no">${i + 1}</span>
             <button type="button" class="pick" data-k="game" data-act="pick" data-g="${s.game}" aria-label="${t('lobby.gameAria', { game: GAMES[s.game].label })}">${thumb(s.game, 64)}<span class="pick-txt"><b>${GAMES[s.game].label}</b><small>${gameTag(s.game)}</small></span><span class="chev" aria-hidden="true">▾</span></button>
-            ${s.game === 'jigsaw' ? photoButton(r.code, s, i) : s.game === 'hook' ? '<span></span>' : `<span class="seg" data-k="diff" role="group" aria-label="${t('lobby.diffAria')}">${(Object.keys(DIFFS) as DiffKey[])
+            ${s.game === 'jigsaw' ? photoButton(r.code, s, i) : s.game === 'drift' ? lapSeg(s) : s.game === 'hook' ? '<span></span>' : `<span class="seg" data-k="diff" role="group" aria-label="${t('lobby.diffAria')}">${(Object.keys(DIFFS) as DiffKey[])
           .map((d) => `<button type="button" data-act="diff" data-v="${d}" aria-pressed="${d === s.diff}">${diffLabel(d)}</button>`)
           .join('')}</span>`}
             <label class="unit"><input data-k="limitSec" type="number" min="${LIMITS.minLimitSec}" max="${LIMITS.maxLimitSec}" step="10" value="${s.limitSec}" aria-label="${t('lobby.timeAria')}" /><span>${t('lobby.sec')}</span></label>
-            ${hostGoal(s.game)
-          ? `<label class="unit"><input data-k="goal" type="number" min="1" max="${LIMITS.maxGoal}" step="${s.game === 'tower' ? 5 : s.game === 'drift' ? 1 : 10}" value="${s.goal ?? ''}" placeholder="${t('lobby.auto')}" aria-label="${t('lobby.goalAria')}" /><span>${t(s.game === 'tower' ? 'lobby.floors' : s.game === 'drift' ? 'lobby.laps' : 'lobby.points')}</span></label>`
+            ${s.game === 'drift'
+          ? `<span class="none laps">${s.goal ? t('drift.laps', { n: s.goal }) : t('lobby.auto')}</span>`
+          : hostGoal(s.game)
+          ? `<label class="unit"><input data-k="goal" type="number" min="1" max="${LIMITS.maxGoal}" step="${s.game === 'tower' ? 5 : 10}" value="${s.goal ?? ''}" placeholder="${t('lobby.auto')}" aria-label="${t('lobby.goalAria')}" /><span>${t(s.game === 'tower' ? 'lobby.floors' : 'lobby.points')}</span></label>`
           : `<span class="none" title="${t('lobby.noGoal')}">—</span>`}
             <span class="tools">
               <button type="button" data-act="up" aria-label="${t('lobby.up')}"${i === 0 ? ' disabled' : ''}>↑</button>
@@ -366,7 +373,7 @@ function renderLobby(r: RoomView): void {
               <button type="button" data-act="del" aria-label="${t('lobby.remove')}"${r.rounds.length === 1 ? ' disabled' : ''}>✕</button>
             </span>
           </li>`
-        : `<li class="view"><span class="no">${i + 1}</span>${thumb(s.game, 64)}<span>${roundLabel(s)}</span><span class="muted">${clock(s.limitSec * 1000)}${s.goal ? ` · ${t('lobby.pointsN', { n: s.goal })}` : ''}</span></li>`,
+        : `<li class="view"><span class="no">${i + 1}</span>${thumb(s.game, 64)}<span>${roundLabel(s)}</span><span class="muted">${clock(s.limitSec * 1000)}${s.goal ? ` · ${t(s.game === 'drift' ? 'drift.laps' : s.game === 'tower' ? 'tower.floors' : 'lobby.pointsN', { n: s.goal })}` : ''}</span></li>`,
     )
     .join('') + Array.from({ length: drafts }, (_, k) => draftRow(r.rounds.length + k)).join('');
 
@@ -436,6 +443,13 @@ el.rounds.addEventListener('click', (e) => {
     return room.room && renderLobby(room.room);
   }
   editRounds((rs) => {
+    if (b.dataset.act === 'laps') {
+      const s = rs[i];
+      const n = Number(b.dataset.v);
+      if (s && n) s.goal = n;
+      else if (s) delete s.goal;
+      return;
+    }
     if (b.dataset.act === 'diff') {
       const s = rs[i];
       if (s && s.diff !== b.dataset.v) Object.assign(s, { diff: b.dataset.v as DiffKey, limitSec: s.game === 'sumo' ? s.limitSec : LIMITS.defaultLimitSec[b.dataset.v as DiffKey] });
@@ -476,17 +490,18 @@ picker.addEventListener('click', (e) => {
   const fresh = pickFor >= (room.room?.rounds.length ?? 0);
   editRounds((rs) => {
     // Jigsaw has its own length; leaving it goes back to the difficulty's.
-    const limit = (s: RoundSpec) => (s.game === 'jigsaw' ? LIMITS.jigsawLimitSec : s.game === 'sumo' ? LIMITS.sumoLimitSec : s.game === 'hook' ? LIMITS.hookLimitSec : LIMITS.defaultLimitSec[s.diff]);
+    const limit = (s: RoundSpec) => (s.game === 'jigsaw' ? LIMITS.jigsawLimitSec : s.game === 'sumo' ? LIMITS.sumoLimitSec : s.game === 'hook' ? LIMITS.hookLimitSec : s.game === 'drift' ? LIMITS.defaultLimitSec.hard : LIMITS.defaultLimitSec[s.diff]);
     if (!fresh) {
       const s = rs[pickFor];
       if (!s || s.game === g) return;
       // Keep the host's time unless the round moves into or out of Jigsaw's or Neon Bumpers' own length.
-      if ([s.game, g].some((x) => x === 'jigsaw' || x === 'sumo' || x === 'hook')) s.limitSec = limit({ ...s, game: g });
+      if (g === 'drift') s.diff = 'hard';
+      if ([s.game, g].some((x) => x === 'jigsaw' || x === 'sumo' || x === 'hook' || x === 'drift')) s.limitSec = limit({ ...s, game: g });
       s.game = g;
       return;
     }
     // An empty round becomes a real one, appended after the rounds the server has.
-    const diff = rs[rs.length - 1]?.diff ?? 'easy';
+    const diff = g === 'drift' ? 'hard' : (rs[rs.length - 1]?.diff ?? 'easy');
     rs.push({ game: g, diff, limitSec: limit({ game: g, diff, limitSec: 0 }) });
   });
   if (fresh) drafts = Math.max(0, drafts - 1);
@@ -1048,7 +1063,7 @@ function tick(): void {
     el.countdown.classList.toggle('race', spec?.game === 'drift');
     el.countdown.innerHTML = count && spec
       ? spec.game === 'drift'
-        ? `<small>${t('round', { n: r!.round + 1 })} · ${roundLabel(spec)}</small>${raceStart(count, r!.total)}`
+        ? `<small>${t('round', { n: r!.round + 1 })} · ${roundLabel(spec)}</small>${raceStart(count, r!.total, r!.seed != null && isSpace(spec.diff, r!.seed))}`
         : count.startsWith('load')
         ? `<small>${t('round', { n: r!.round + 1 })} · ${roundLabel(spec)}</small>${loadingNote(count)}${spec.game === 'runner' ? runnerGuide(isSurvival(r!)) : spec.game === 'whack' ? whackGuide(r!.total, spec.diff === 'hard') : spec.game === 'sumo' ? sumoGuide() : spec.game === 'stack' ? stackGuide(r!.total) : spec.game === 'hook' ? hookGuide(r!.total) : spec.game === 'tower' ? towerGuide(r!.total) : ''}`
         : count === 'go'

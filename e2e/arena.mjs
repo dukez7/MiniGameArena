@@ -68,7 +68,11 @@ export async function withTournament(port, body, rounds = [{ game: 'liquid', lim
       await host.fill(input, String(limit));
       await host.press(input, 'Tab');
       await host.waitForFunction(([s, v]) => document.querySelector(s).value === v, [input, String(limit)]);
-      if (goal) {
+      if (goal && game === 'drift') {
+        const b = `${li} [data-act=laps][data-v="${goal}"]`;
+        await host.click(b);
+        await host.waitForSelector(`${b}[aria-pressed=true]`);
+      } else if (goal) {
         const g = `${li} input[data-k=goal]`;
         await host.fill(g, String(goal));
         await host.press(g, 'Tab');

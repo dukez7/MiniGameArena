@@ -22,7 +22,7 @@ stay in English.
 | Block Drop | Falling blocks: clear rows to reach the target score first. | Easy, Medium, Hard |
 | Gold Claw | Drop a swinging claw and haul up gold and diamonds. First to the target score wins. | One level |
 | Sky Tower | Drop sliding slabs to build a 3D tower; whatever hangs over the edge is cut off. First to the target height wins. | Easy, Medium, Hard |
-| Sunset Drift | Kart race with plush-animal drivers on a coastal track. Drift for boosts and grab items to slow the others down. | Easy, Medium, Hard |
+| Sunset Drift | Kart race with plush-animal drivers, on a sunset coast or a track in space. Drift for boosts and grab items to slow the others down. | Hard only |
 
 ## Rules
 
@@ -61,6 +61,9 @@ stay in English.
   spin you out unless a shield takes the hit, and a boosting kart smashes crates. The other karts are ghosts you drive
   through, but their missiles and oil slicks still hit you. First to finish the laps wins, final included. The host
   sets the laps, or the game picks them from the round length.
+  Each round draws one of two maps from the seed. In space the gravity is lighter, ramps launch you over gaps, and
+  leaving the track sets you floating off; you come back 2 s later a little way behind. Space has its own items (warp,
+  jet hop, freeze ray, black hole, shockwave) and hazards: asteroid chunks, sweeping satellite arms and meteor strikes.
 - Players who are out, or done with the round, can watch another player's game live; click a name in the ranking to
   switch. The view runs about half a second behind. In Rat Smash and Jigsaw it shows the player's mouse, and in the two
   colour puzzles the tube or bolt they picked up.

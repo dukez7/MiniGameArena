@@ -182,6 +182,11 @@ export const sfx = {
     tone(120, 0.15, 'square', 0.08, 0, 60);
     burst(0.15, 900, 0.2);
   },
+  jump: () => tone(300, 0.3, 'triangle', 0.07, 0, 700),
+  land: () => {
+    tone(90, 0.18, 'sine', 0.12, 0, 45);
+    burst(0.2, 600, 0.16);
+  },
   roll: () => tone(900 + Math.random() * 300, 0.04, 'square', 0.025),
   item: () => [784, 1047, 1319].forEach((f, i) => tone(f, 0.12, 'triangle', 0.08, i * 0.05)),
   use: () => tone(520, 0.18, 'triangle', 0.08, 0, 260),
@@ -205,4 +210,23 @@ export const sfx = {
   },
   lap: () => [659, 988].forEach((f, i) => tone(f, 0.16, 'triangle', 0.1, i * 0.09)),
   goal: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.24, 'triangle', 0.12, i * 0.08)),
+  warp: () => {
+    tone(1600, 0.35, 'sine', 0.07, 0, 200);
+    tone(200, 0.4, 'sine', 0.06, 0.12, 1800);
+  },
+  freeze: () => {
+    tone(2400, 0.5, 'sine', 0.05, 0, 3200);
+    [1760, 2093, 2637].forEach((f, i) => tone(f, 0.3, 'triangle', 0.04, 0.05 + i * 0.06));
+  },
+  hole: () => tone(180, 1.2, 'sine', 0.1, 0, 40),
+  wave: () => {
+    burst(0.7, 700, 0.25);
+    tone(140, 0.6, 'sine', 0.12, 0, 50);
+  },
+  lost: () => tone(700, 1.6, 'sine', 0.07, 0, 90),
+  respawn: () => [523, 784, 1047].forEach((f, i) => tone(f, 0.18, 'sine', 0.07, i * 0.07)),
+  meteor: () => {
+    burst(0.9, 500, 0.35);
+    tone(90, 0.8, 'sine', 0.14, 0, 35);
+  },
 };

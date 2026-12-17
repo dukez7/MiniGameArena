@@ -3,8 +3,9 @@ import type { DiffKey } from '../liquid/core/types.ts';
 import { isWatched, onHostMessage, sendToHost, WATCH_SKIP_TICKS, WATCHED_SEND_MS, watchMode, watchPace } from '../shared/embed.ts';
 import { followLang, t } from '../shared/i18n.ts';
 import {
-  advance, applyInput, autopilot, BOOST, BRAKE, createRun, DRIFT, EV_HIT, LEFT, level, MISSILE, MISSILE_TICKS, RIGHT, runOver, SENS,
-  SENS_DEFAULT, SHIELD, speed, standing, step, TICK_MS, TRAP, USE, VMAX, wantsItem, type Ev, type Input, type Run,
+  advance, applyInput, autopilot, BOOST, BRAKE, createRun, DRIFT, EV_HIT, EV_HOLE, EV_WAVE, FREEZE, HOLE, HOP, LEFT, level,
+  meteorStrikes, MISSILE, MISSILE_TICKS, RIGHT, runOver, SENS, SENS_DEFAULT, SHIELD, speed, standing, step, TICK_MS, TRAP, USE, VMAX, WARP, WAVE,
+  wantsItem, type Ev, type Input, type Run,
 } from './core/sim.ts';
 import { CP } from './core/track.ts';
 import { CAR_COLORS, DriftScene, type Pose } from './scene.ts';
@@ -30,6 +31,8 @@ const ui = {
   finTime: $('finTime'),
   minimap: $<HTMLCanvasElement>('minimap'),
   itemBtn: $<HTMLButtonElement>('itemBtn'),
+  lost: $('lost'),
+  lostIn: $('lostIn'),
 };
 const view = new DriftScene($<HTMLCanvasElement>('stage'));
 
@@ -38,9 +41,15 @@ const ICONS: Record<number, string> = {
   [SHIELD]: '<svg viewBox="0 0 24 24"><path fill="#7fe0ff" stroke="#1f6f99" d="M12 2 4 5v6c0 5 3.4 9.3 8 11 4.6-1.7 8-6 8-11V5z"/><path fill="none" stroke="#fff" d="M8 11l3 3 5-6"/></svg>',
   [MISSILE]: '<svg viewBox="0 0 24 24"><g transform="rotate(45 12 12)"><path fill="#ffb040" d="M10 18h4l-2 5z"/><path fill="#f4f1ea" stroke="#7a1616" d="M9 14l-3 4h3zM15 14l3 4h-3z"/><rect x="9" y="6" width="6" height="12" rx="2" fill="#f04848" stroke="#7a1616"/><path fill="#f4f1ea" stroke="#7a1616" d="M9 7q3-6 6 0z"/></g></svg>',
   [TRAP]: '<svg viewBox="0 0 24 24"><path fill="#2a1f3a" stroke="#0c0814" d="M12 3c3 5 6 8 6 12a6 6 0 0 1-12 0c0-4 3-7 6-12z"/><circle cx="10" cy="15" r="1.6" fill="#b89cff"/></svg>',
+  [WARP]: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#3a2a7a" stroke="#b8a4ff" stroke-width="1.6"/><path fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" d="M12 6.5a5.5 5.5 0 1 1-5.2 3.7M12 9.5a2.5 2.5 0 1 1-2.3 1.6"/></svg>',
+  [HOP]: '<svg viewBox="0 0 24 24"><path fill="#6fd6ff" d="M8 16q1 4 1.5 6 .5-2 1.5-6zM13 16q1 4 1.5 6 .5-2 1.5-6z"/><path fill="#e8f6ff" stroke="#2a6f99" stroke-linejoin="round" d="M12 2 6 9h3.5v7h5V9H18z"/></svg>',
+  [FREEZE]: '<svg viewBox="0 0 24 24"><g stroke="#bff4ff" stroke-width="1.8" stroke-linecap="round"><path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7"/><path d="M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5"/></g><circle cx="12" cy="12" r="2.2" fill="#5ab8ff"/></svg>',
+  [HOLE]: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="10" ry="4.5" fill="none" stroke="#c08aff" stroke-width="1.8" transform="rotate(-15 12 12)"/><circle cx="12" cy="12" r="4.6" fill="#0a0414" stroke="#ffd9a0" stroke-width="1.2"/></svg>',
+  [WAVE]: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="#e8fbff"/><g fill="none" stroke="#35c8ff" stroke-width="1.8" stroke-linecap="round"><path d="M7 7.5a6.5 6.5 0 0 0 0 9M17 7.5a6.5 6.5 0 0 1 0 9"/><path d="M4 4.5a10.5 10.5 0 0 0 0 15M20 4.5a10.5 10.5 0 0 1 0 15" opacity=".6"/></g></svg>',
 };
-const ITEM_NAME: Record<number, 'drift.boost' | 'drift.shield' | 'drift.missile' | 'drift.trap'> = {
+const ITEM_NAME: Record<number, 'drift.boost' | 'drift.shield' | 'drift.missile' | 'drift.trap' | 'drift.warp' | 'drift.hop' | 'drift.freeze' | 'drift.hole' | 'drift.wave'> = {
   [BOOST]: 'drift.boost', [SHIELD]: 'drift.shield', [MISSILE]: 'drift.missile', [TRAP]: 'drift.trap',
+  [WARP]: 'drift.warp', [HOP]: 'drift.hop', [FREEZE]: 'drift.freeze', [HOLE]: 'drift.hole', [WAVE]: 'drift.wave',
 };
 /** Ticks the item roulette spins after a pickup. */
 const ROULETTE = 50;
@@ -84,14 +93,18 @@ function bump(el: HTMLElement, cls: string): void {
   void el.offsetWidth;
   el.classList.add(cls);
 }
-const seen = { place: 0, lap: 0, boost: -1, wall: -1, hit: -1, block: -1, laps: 0, lv: 0, crates: 0, used: 0, item: -1, warn: -1, roll: 0 };
+const seen = { warp: -1, frozen: false, lost: false, hole: -1, wave: -1, meteor: -1, jump: -1, land: -1, place: 0, lap: 0, boost: -1, wall: -1, hit: -1, block: -1, laps: 0, lv: 0, crates: 0, used: 0, item: -1, warn: -1, roll: 0 };
 
-const snap = (r: Run): Pose => ({ x: r.x, y: r.y, hx: r.hx, hy: r.hy });
+const snap = (r: Run): Pose => ({ x: r.x, y: r.y, hx: r.hx, hy: r.hy, air: r.air });
 function lerp(a: Pose, b: Pose, k: number): Pose {
+  // A warp or a respawn moves the kart in one tick: no sliding across the gap.
+  if (Math.abs(b.x - a.x) + Math.abs(b.y - a.y) > 6) return b;
   const hx = a.hx + (b.hx - a.hx) * k;
   const hy = a.hy + (b.hy - a.hy) * k;
   const l = Math.hypot(hx, hy) || 1;
-  return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, hx: hx / l, hy: hy / l };
+  // A landing snaps to the road: easing the last airborne height down would sink the kart into it.
+  const air = b.air ? (a.air ?? 0) + (b.air - (a.air ?? 0)) * k : 0;
+  return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, hx: hx / l, hy: hy / l, air };
 }
 function formatTime(ms: number): string {
   const tenths = Math.floor(ms / 100);
@@ -122,7 +135,7 @@ function fresh(): void {
   inputs = watching ? [] : [[0, SENS + sens]];
   if (!watching) applyInput(run, SENS + sens);
   prev = snap(run);
-  Object.assign(seen, { boost: -1, wall: -1, hit: -1, block: -1, laps: 0, lv: 0, crates: 0, used: 0, item: -1, warn: -1 });
+  Object.assign(seen, { warp: -1, lost: false, frozen: false, boost: -1, wall: -1, hit: -1, block: -1, laps: 0, lv: 0, crates: 0, used: 0, item: -1, warn: -1 });
   build();
 }
 
@@ -303,7 +316,8 @@ function hud(r: Run, now: number): void {
 
   // Item slot: a roulette right after a pickup, then the item.
   const rolling = r.item && r.tick - r.itemAt < ROULETTE;
-  const shown = rolling ? [BOOST, SHIELD, MISSILE, TRAP][Math.floor(now / 70) % 4] : r.item;
+  const pool = r.track.space ? [WARP, HOP, FREEZE, HOLE, WAVE] : [BOOST, SHIELD, MISSILE, TRAP];
+  const shown = rolling ? pool[Math.floor(now / 70) % pool.length] : r.item;
   ui.item.classList.toggle('full', !!r.item);
   ui.item.classList.toggle('rolling', !!rolling);
   ui.itemIcon.innerHTML = shown ? ICONS[shown] : '';
@@ -318,6 +332,10 @@ function hud(r: Run, now: number): void {
     sfx.item();
   }
 
+  // Floating off the deck: the respawn count, over a dark vignette.
+  ui.lost.hidden = !(r.lost > 0) || runOver(r);
+  if (r.lost > 0) ui.lostIn.textContent = t('drift.respawn', { n: Math.max(1, Math.ceil(r.lost / 60)) });
+
   const incoming = r.events.find((e) => e[1] === EV_HIT && e[3] === r.slot && e[0] > r.tick && e[0] - r.tick <= MISSILE_TICKS);
   ui.warn.hidden = !incoming || runOver(r);
   if (incoming && seen.warn !== incoming[0]) {
@@ -328,7 +346,7 @@ function hud(r: Run, now: number): void {
 
 /** Sounds for what changed in the followed run. */
 function sounds(r: Run): void {
-  const once = (k: 'boost' | 'wall' | 'hit' | 'block', at: number, play: () => void) => {
+  const once = (k: 'boost' | 'wall' | 'hit' | 'block' | 'jump' | 'land' | 'warp', at: number, play: () => void) => {
     if (at === seen[k]) return;
     seen[k] = at;
     if (at >= 0) play();
@@ -337,6 +355,8 @@ function sounds(r: Run): void {
   once('wall', r.wallAt, sfx.wall);
   once('hit', r.hitAt, sfx.hit);
   once('block', r.blockAt, sfx.block);
+  once('jump', r.jumpAt, sfx.jump);
+  once('land', r.landAt, sfx.land);
   const laps = r.lapTicks.length;
   if (laps > seen.laps && !runOver(r)) sfx.lap();
   seen.laps = laps;
@@ -348,6 +368,31 @@ function sounds(r: Run): void {
   seen.crates = crates;
   if (r.used.length > seen.used) (r.used.at(-1)!.item === MISSILE ? sfx.missile : sfx.use)();
   seen.used = r.used.length;
+  once('warp', r.warpAt, sfx.warp);
+  const lost = r.lost > 0;
+  if (lost !== seen.lost) (lost ? sfx.lost : sfx.respawn)();
+  seen.lost = lost;
+  const frozen = r.frozen > 0;
+  if (frozen && !seen.frozen) sfx.freeze();
+  seen.frozen = frozen;
+  // Black holes, shockwaves and meteors that go off within earshot.
+  const near = (x: number, y: number) => (x - r.x) ** 2 + (y - r.y) ** 2 < 45 * 45;
+  for (const e of r.events) {
+    if (e[0] !== r.tick || !near(e[4] / 10, e[5] / 10)) continue;
+    if (e[1] === EV_HOLE && seen.hole !== e[0]) {
+      seen.hole = e[0];
+      sfx.hole();
+    } else if (e[1] === EV_WAVE && seen.wave !== e[0]) {
+      seen.wave = e[0];
+      sfx.wave();
+    }
+  }
+  const tr = r.track;
+  for (const m of tr.meteors) {
+    if (!meteorStrikes(m, r.tick) || seen.meteor === r.tick || !near(tr.x[m.i], tr.y[m.i])) continue;
+    seen.meteor = r.tick;
+    sfx.meteor();
+  }
 }
 
 function finishBanner(r: Run, now: number): void {

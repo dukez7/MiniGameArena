@@ -409,8 +409,8 @@ describe('arena', () => {
   });
 
   describe('Sunset Drift rounds (lap race, shared event log)', () => {
-    const driftRound: RoundSpec = { game: 'drift', diff: 'medium', limitSec: 150 };
-    // A seed whose autopilot fires its first missile early (tick 323).
+    const driftRound: RoundSpec = { game: 'drift', diff: 'hard', limitSec: 150 };
+    // A seed whose autopilot fires its first missile early (tick 362), on the coast map.
     beforeEach(() => void vi.mocked(randomInt).mockReturnValue(466_662 as never));
     const drive = (h: { view(): RoomView }, v: RoomView, players: [ReturnType<typeof room>['ps'][number], Move[]][], toMs: number, fromMs = 500) => {
       for (let ms = fromMs; ms <= toMs; ms += 500) {
@@ -426,7 +426,7 @@ describe('arena', () => {
     const msAfter = (tick: number) => Math.ceil(((tick + 2) * TICK_MS) / 500) * 500;
     /** Autopilot log of a racer nobody hits, up to the first missile it fires. */
     const firstMissile = (v: RoomView) => {
-      const r = drift.createRun('medium', v.seed!, v.total, 0, []);
+      const r = drift.createRun('hard', v.seed!, v.total, 0, []);
       const log = drift.autoplay(r, 7000);
       const use = r.used.find((u) => u.item === drift.MISSILE)!;
       return { log, use };
@@ -436,11 +436,11 @@ describe('arena', () => {
       const { ps, host: h } = room(['A1', 'B2', 'C3', 'D4'], [driftRound, driftRound]);
       h.send({ t: 'start' });
       const v = h.view();
-      expect(v.total).toBe(drift.goalFor('medium', v.seed!, 150));
+      expect(v.total).toBe(drift.goalFor('hard', v.seed!, 150));
       expect(v.roster).toEqual(ps.map((p) => p.id));
-      const a = noItems(drift.autoplay(drift.createRun('medium', v.seed!, v.total, 0, []), 9000));
-      const b = noItems(drift.autoplay(drift.createRun('medium', v.seed!, v.total, 1, []), Math.floor(40_000 / TICK_MS), [], 0.3));
-      const c = noItems(drift.autoplay(drift.createRun('medium', v.seed!, v.total, 2, []), Math.floor(8_000 / TICK_MS), [], 0.3));
+      const a = noItems(drift.autoplay(drift.createRun('hard', v.seed!, v.total, 0, []), 9000));
+      const b = noItems(drift.autoplay(drift.createRun('hard', v.seed!, v.total, 1, []), Math.floor(40_000 / TICK_MS), [], 0.3));
+      const c = noItems(drift.autoplay(drift.createRun('hard', v.seed!, v.total, 2, []), Math.floor(8_000 / TICK_MS), [], 0.3));
       drive(h, v, [[ps[0], a], [ps[1], b], [ps[2], c]], 152_000);
       while (h.view().state === 'playing') vi.advanceTimersByTime(500);
       const r = h.view();
@@ -479,7 +479,7 @@ describe('arena', () => {
       h.send({ t: 'start' });
       const v = h.view();
       const { log } = firstMissile(v);
-      const b = noItems(drift.autoplay(drift.createRun('medium', v.seed!, 9, 1, []), Math.floor(40_000 / TICK_MS), [], 0.5));
+      const b = noItems(drift.autoplay(drift.createRun('hard', v.seed!, 9, 1, []), Math.floor(40_000 / TICK_MS), [], 0.5));
       // A's inputs reach the server 1 s late (batched every 0.5 s, still after the judge), B's on time: B's runs are already past some hits.
       for (let ms = 500; ms <= 40_000; ms += 500) {
         at(v, ms);
@@ -488,7 +488,7 @@ describe('arena', () => {
       }
       expect(hits(ps[1]).length).toBeGreaterThan(0);
       while (h.view().state === 'playing') vi.advanceTimersByTime(500);
-      const expected = drift.createRun('medium', v.seed!, 9, 1, eventsOf(ps[1])!.events);
+      const expected = drift.createRun('hard', v.seed!, 9, 1, eventsOf(ps[1])!.events);
       drift.advance(expected, b, 0, Math.floor(40_000 / TICK_MS));
       expect(expected.hitAt).toBeGreaterThan(0);
       expect(h.view().players.find((p) => p.id === ps[1].id)!.done).toBe(drift.progress(expected));
@@ -1147,6 +1147,12 @@ describe('jigsaw photos', () => {
     expect(v[2].image).toBeUndefined();
   });
 
+  it('stores every Sunset Drift round as hard, its one mode, with at most maxLaps laps', () => {
+    const r = room(['Host', 'Bob'], [easy('liquid')]);
+    r.host.send({ t: 'setRounds', rounds: [{ game: 'drift', diff: 'easy', limitSec: 150, goal: 99 }, { game: 'drift', diff: 'medium', limitSec: 150, goal: 2 }] });
+    expect(r.host.view().rounds.map((s) => [s.diff, s.goal])).toEqual([['hard', LIMITS.maxLaps], ['hard', 2]]);
+  });
+
   it('evicts unused photos so a host can keep replacing them', () => {
     const r = room(['Host', 'Bob'], [jigsaw()]);
     const { id } = upload(r) as { id: string };
@@ -1357,7 +1363,7 @@ describe('bots', () => {
 
   it('drives Sunset Drift laps and fires items into the shared event log', () => {
     vi.mocked(randomInt).mockReturnValue(466_662 as never);
-    const { host } = withBots([{ game: 'drift', diff: 'medium', limitSec: 90 }, { game: 'drift', diff: 'medium', limitSec: 90 }], 2);
+    const { host } = withBots([{ game: 'drift', diff: 'hard', limitSec: 90 }, { game: 'drift', diff: 'hard', limitSec: 90 }], 2);
     host.send({ t: 'start' });
     at(host.view(), 60_000);
     for (const b of bots(host.view())) expect(b.done).toBeGreaterThan(0.5);
