@@ -62,8 +62,12 @@ stay in English.
   through, but their missiles and oil slicks still hit you. First to finish the laps wins, final included. The host
   sets the laps, or the game picks them from the round length.
   The host picks the map for each round: the coast or space. In space the gravity is lighter, ramps launch you over gaps, and
-  leaving the track sets you floating off; you come back 2 s later a little way behind. Space has its own items (warp,
-  jet hop, freeze ray, black hole, shockwave) and hazards: asteroid chunks, sweeping satellite arms and meteor strikes.
+  leaving the track, or flying wide off a ramp, sets you floating off; you come back 2 s later a little way behind. Space
+  has its own items (warp, jet hop, freeze ray, black hole, shockwave) and hazards: asteroid chunks, sweeping satellite
+  arms and meteor strikes. Both maps also have a swap item, which the leader never gets: you go into a portal for 2 s and
+  come out where the racer just ahead of you was, and they take your spot. They get a 2 s warning and a shield blocks it;
+  a missile that hits you during those 2 s calls the swap off. Each race deals the animals out to the players in a new
+  order.
 - Players who are out, or done with the round, can watch another player's game live; click a name in the ranking to
   switch. The view runs about half a second behind. In Rat Smash and Jigsaw it shows the player's mouse, and in the two
   colour puzzles the tube or bolt they picked up.

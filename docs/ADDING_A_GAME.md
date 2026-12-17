@@ -64,8 +64,9 @@ Game `survival` có thêm ba tuỳ chọn:
   thể vô địch chỉ vì trụ lâu hơn.
 - `world`: cho game mà người chơi tác động lẫn nhau khi đang chơi (Sunset Drift: tên lửa, vết dầu). Server giữ một
   danh sách sự kiện chung xếp theo tick, gửi input của mỗi người cho mọi người khác (`arena:ghost`) và gửi cả danh sách
-  sự kiện (`arena:events`). Sự kiện nào rơi vào quá khứ của một lượt chơi thì lượt đó được chạy lại từ tick 0. Xem
-  `WorldDef` trong [games/registry.ts](../games/registry.ts) và `games/drift/`.
+  sự kiện (`arena:events`). Sự kiện nào rơi vào quá khứ của một lượt chơi thì lượt đó được chạy lại từ tick 0. Sự kiện
+  cần server trả lời sau (Đổi chỗ: hai xe ra ở đâu) khai báo qua `due` và `answer`: ngay trước tick đó, server chạy lại
+  lượt chơi của những người liên quan tới tick ấy rồi thêm câu trả lời vào danh sách. Xem `WorldDef` trong [games/registry.ts](../games/registry.ts) và `games/drift/`.
 
 ## Cấu trúc thư mục
 

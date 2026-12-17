@@ -61,6 +61,13 @@ tiếng Anh.
   dầu thả lại phía sau. Đâm thùng gỗ hay thùng lăn là xe xoay vòng, trừ khi có khiên đỡ; xe đang tăng tốc thì húc vỡ
   thùng gỗ. Xe người khác là bóng mờ, chạy xuyên qua được, nhưng tên lửa và vết dầu của họ vẫn trúng bạn. Ai chạy đủ
   số vòng trước thì thắng, chung kết cũng vậy. Chủ phòng đặt số vòng, để trống thì game tính theo thời gian màn.
+  Chủ phòng chọn map cho từng màn: bờ biển hoặc không gian. Ngoài không gian trọng lực nhẹ hơn, dốc hất xe bay qua các
+  khe hở, và ra khỏi đường đua (kể cả bay chệch khỏi dốc) là xe trôi ra không gian; 2 giây sau xe quay lại, lùi về phía
+  sau một đoạn. Map không gian có đồ riêng (dịch chuyển, nhảy phản lực, tia băng, hố đen, sóng xung kích) và chướng ngại
+  riêng: mảnh thiên thạch, cánh tay vệ tinh quét ngang đường và thiên thạch rơi. Cả hai map còn có item Đổi chỗ, người
+  dẫn đầu không bao giờ nhận được: xe bạn bay vào cổng dịch chuyển 2 giây rồi hiện ra ở chỗ người ngay phía trước, còn
+  họ về chỗ của bạn. Người đó được báo trước 2 giây và chặn được bằng khiên; nếu bạn trúng tên lửa trong 2 giây đó thì
+  lượt đổi chỗ bị huỷ. Mỗi cuộc đua, các con vật được chia lại cho người chơi theo thứ tự mới.
 - Người đã bị loại hoặc đã xong màn có thể xem trực tiếp người khác chơi; bấm vào tên trong bảng xếp hạng để đổi người.
   Hình chậm khoảng nửa giây. Ở Rat Smash và Jigsaw thấy cả chuột của người chơi, ở hai game xếp màu thấy ống hoặc bu
   lông họ đang nhấc lên.
