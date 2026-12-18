@@ -51,6 +51,8 @@ await withTournament(process.env.E2E_PORT ?? '3465', async ({ host, bob, cat }) 
 
   await cat.waitForFunction(() => document.querySelector('#banner')?.textContent.includes('Bạn đã bị loại'), null, { timeout: 90000 });
   log('round 1:', (await host.textContent('#rankList')).replace(/\s+/g, ' '));
+  await cat.waitForFunction(() => document.getElementById('arena').classList.contains('spectate') && !document.getElementById('countdown').hidden, null, { timeout: 30000 });
+  await shots(cat, 'drift-watch-countdown');
 
   const [gh, gb] = [await gameFrame(host), await gameFrame(bob)];
   await gh.waitForFunction(() => window.__drift?.started, null, { timeout: 30000 });

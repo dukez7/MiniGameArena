@@ -894,7 +894,8 @@ export function createArena(cleanName: (raw: unknown) => string | null, { imageB
     watch(conn, msg) {
       const room = roomOf(conn);
       const p = room && conn.playerId ? room.players.get(conn.playerId) : undefined;
-      if (!room || !p || room.state !== 'playing' || racing(room, p)) return;
+      if (!room || !p || racing(room, p)) return;
+      if (room.state !== 'playing' && !(room.state === 'countdown' && p.out !== null)) return;
       const target = typeof msg.id === 'string' ? room.players.get(msg.id) : undefined;
       if (!watchable(room.rounds[room.round].game) || !target || target.out !== null || target === p) return;
       p.watch = target.id;

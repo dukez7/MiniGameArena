@@ -5,11 +5,13 @@ let out: GainNode | null = null;
 /** Music only, under `out` (which the mute toggle silences along with the beeps). */
 let musicOut: GainNode | null = null;
 export let muted = localStorage.getItem(KEY) === '1';
-// New key: volumes saved for the old, louder track must not carry over to this one.
-const VOL_KEY = 'arena.bgmVol';
-const savedVol = Number(localStorage.getItem(VOL_KEY) ?? 0.1);
-/** Music volume, 0..1 (default 10%). */
-export let musicVol = Number.isFinite(savedVol) ? Math.min(1, Math.max(0, savedVol)) : 0.1;
+// New key: the slider's scale changed (100% is now the quiet default), so old saved values must not carry over.
+const VOL_KEY = 'arena.musicVol';
+const savedVol = Number(localStorage.getItem(VOL_KEY) ?? 1);
+/** Music slider, 0..1 (default 100%). */
+export let musicVol = Number.isFinite(savedVol) ? Math.min(1, Math.max(0, savedVol)) : 1;
+/** Real music level at 100% on the slider. */
+const MUSIC_MAX = 0.05;
 
 function audio(): AudioContext | null {
   if (!ctx) {
@@ -18,7 +20,7 @@ function audio(): AudioContext | null {
     out.gain.value = muted ? 0 : 1;
     out.connect(ctx.destination);
     musicOut = ctx.createGain();
-    musicOut.gain.value = musicVol;
+    musicOut.gain.value = musicVol * MUSIC_MAX;
     musicOut.connect(out);
   }
   if (ctx.state === 'suspended') void ctx.resume();
@@ -99,7 +101,7 @@ function play(): void {
   if (!file && !noFile) {
     file = new Audio('/bgm.mp3');
     file.loop = true;
-    file.volume = musicVol;
+    file.volume = musicVol * MUSIC_MAX;
     file.onerror = () => { file = null; noFile = true; synth(); };
   }
   if (file) void file.play().catch(() => {});
@@ -130,8 +132,8 @@ export function music(on: boolean): void {
 export function setMusicVolume(v: number): void {
   musicVol = v;
   localStorage.setItem(VOL_KEY, String(v));
-  if (musicOut) musicOut.gain.value = v;
-  if (file) file.volume = v;
+  if (musicOut) musicOut.gain.value = v * MUSIC_MAX;
+  if (file) file.volume = v * MUSIC_MAX;
 }
 
 export function toggleMute(): boolean {

@@ -657,7 +657,9 @@ const later = (ms: number) => {
 /** Whom this player watches: only once they are out of a live watchable round; the leader unless they picked someone. */
 function watchTarget(r: RoomView): string | null {
   const self = me(r);
-  if (r.state !== 'playing' || !self || !watchable(r.rounds[r.round].game)) return null;
+  if (!self || !watchable(r.rounds[r.round].game)) return null;
+  // Eliminated players start watching at the countdown, so the game loads behind it instead of after it.
+  if (r.state !== 'playing' && !(r.state === 'countdown' && self.out !== null && r.seed !== null)) return null;
   if (self.out === null) {
     if (self.finishedMs === null && self.deadMs === null) return null;
     const key = `${r.code}:${r.round}`;
@@ -897,8 +899,6 @@ function renderArena(r: RoomView): void {
     else if (!fight && (self!.finishedMs !== null || self!.deadMs !== null)) frame.stop();
   } else frame.destroy();
   // Drift: the page's own kart is the watched racer's slot when spectating.
-  // Sunset Drift plays its own music while racing.
-  music(!(spec?.game === 'drift' && !!frame.key && (r.state === 'countdown' || r.state === 'playing')));
   if ((fight || spec?.game === 'drift') && r.roster) frame.roster(r.roster.map((id) => r.players.find((p) => p.id === id)?.name ?? ''), r.roster.indexOf(watched ?? self?.id ?? ''));
 
   // The ranking stays visible to everyone for the whole round; the final card lists everyone instead.
@@ -1009,8 +1009,6 @@ function renderStageMsg(r: RoomView): void {
   el.banner.innerHTML = msg;
 }
 
-// Background music on every screen, home included; it starts on the first tap or key (browser autoplay rules).
-music(true);
 const soundIcon = (): void => {
   el.btnSound.classList.toggle('off', muted);
   el.btnMute.textContent = t(muted ? 'sound.on' : 'sound.off');
@@ -1146,6 +1144,8 @@ function render(r: RoomView | null): void {
   const soundAt = r?.state === 'lobby' ? el.lobbyActions : r?.state === 'final' ? el.stage : r ? el.arenaActions : document.body;
   if (el.btnSound.parentElement !== soundAt) soundAt.append(el.btnLang, el.btnSound);
   renderRain(r);
+  // Music only while a round is being played; Sunset Drift plays its own.
+  music(r?.state === 'playing' && r.rounds[r.round]?.game !== 'drift');
   el.home.hidden = !!r;
   el.lobby.hidden = r?.state !== 'lobby';
   el.arena.hidden = !r || r.state === 'lobby';

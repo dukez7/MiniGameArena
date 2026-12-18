@@ -7,16 +7,16 @@ musicBus.connect(master);
 
 const isMuted = () => localStorage.getItem('arena.muted') === '1';
 const musicVol = () => {
-  const v = Number(localStorage.getItem('arena.bgmVol') ?? 0.1);
-  return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.1;
+  const v = Number(localStorage.getItem('arena.musicVol') ?? 1);
+  return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 1;
 };
 function levels(): void {
   master.gain.setTargetAtTime(isMuted() ? 0 : 1, ctx.currentTime, 0.05);
-  musicBus.gain.setTargetAtTime(musicVol() * 1.4, ctx.currentTime, 0.1);
+  musicBus.gain.setTargetAtTime(musicVol() * 0.07, ctx.currentTime, 0.1);
 }
 levels();
 // The arena's mute button and music slider live in the parent page.
-window.addEventListener('storage', (e) => (e.key === 'arena.muted' || e.key === 'arena.bgmVol') && levels());
+window.addEventListener('storage', (e) => (e.key === 'arena.muted' || e.key === 'arena.musicVol') && levels());
 const wake = () => ctx.state === 'suspended' && void ctx.resume();
 addEventListener('pointerdown', wake);
 addEventListener('keydown', wake);
