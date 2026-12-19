@@ -7,3 +7,4 @@ data/
 docs/superpowers/
 *.db
 .claude/settings.local.json
+public/drift/meshes/

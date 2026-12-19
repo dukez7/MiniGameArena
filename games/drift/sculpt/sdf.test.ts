@@ -29,11 +29,13 @@ describe('polygonize', () => {
   });
 
   it('winds triangles outward', () => {
-    const [a, b, c] = [m.idx[0] * 3, m.idx[1] * 3, m.idx[2] * 3];
-    const u = [m.pos[b] - m.pos[a], m.pos[b + 1] - m.pos[a + 1], m.pos[b + 2] - m.pos[a + 2]];
-    const v = [m.pos[c] - m.pos[a], m.pos[c + 1] - m.pos[a + 1], m.pos[c + 2] - m.pos[a + 2]];
-    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-    expect(n[0] * m.pos[a] + n[1] * m.pos[a + 1] + n[2] * m.pos[a + 2]).toBeGreaterThan(0);
+    for (let t = 0; t < m.idx.length; t += 3) {
+      const [a, b, c] = [m.idx[t] * 3, m.idx[t + 1] * 3, m.idx[t + 2] * 3];
+      const u = [m.pos[b] - m.pos[a], m.pos[b + 1] - m.pos[a + 1], m.pos[b + 2] - m.pos[a + 2]];
+      const v = [m.pos[c] - m.pos[a], m.pos[c + 1] - m.pos[a + 1], m.pos[c + 2] - m.pos[a + 2]];
+      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      expect(n[0] * m.pos[a] + n[1] * m.pos[a + 1] + n[2] * m.pos[a + 2]).toBeGreaterThan(0);
+    }
   });
 });
 
@@ -49,6 +51,11 @@ describe('mesh codec', () => {
       expect(Math.abs(d.col[i] - m.col[i])).toBeLessThanOrEqual(1 / 255);
       expect(Math.abs(d.nrm[i] - m.nrm[i])).toBeLessThan(0.02);
     }
+  });
+
+  it('packs surface-net quads as four indices', () => {
+    const m = sphere(), nv = m.pos.length / 3;
+    expect(encodeMesh(m).byteLength).toBeLessThan(64 + nv * 12 + (m.idx.length * 2 * 4) / 6);
   });
 
   it('uses 32-bit indices past 65535 vertices', () => {

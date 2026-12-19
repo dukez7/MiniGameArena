@@ -103,8 +103,9 @@ export function polygonize(sdf: Sdf, paint: Paint, min: Vec3, max: Vec3, step: n
       const c = (du: number, dw: number) => vid[at(x - u[0] * du - w[0] * dw, y - u[1] * du - w[1] * dw, z - u[2] * du - w[2] * dw)];
       const q = [c(0, 0), c(1, 0), c(1, 1), c(0, 1)];
       if (q.some((i) => i < 0)) continue;
+      // Always a fan (a,b,c)(a,c,d) so the codec can store each quad as four indices.
       if (a) idx.push(q[0], q[1], q[2], q[0], q[2], q[3]);
-      else idx.push(q[0], q[2], q[1], q[0], q[3], q[2]);
+      else idx.push(q[0], q[3], q[2], q[0], q[2], q[1]);
     }
   }
   const nrm = new Float32Array(pos.length), col = new Float32Array(pos.length), e = step * 0.5;
