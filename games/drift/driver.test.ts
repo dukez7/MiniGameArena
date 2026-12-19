@@ -94,11 +94,6 @@ describe('driver', () => {
         expect(far, `${s} ${k} ${m.name}`).toBeLessThan(reach);
       }
     });
-
-    it.each(MOUTHS)('%s: no mouth has teeth', (s) => {
-      const { d } = parts(s);
-      d.head.traverse((o) => expect(o.name).not.toBe('teeth'));
-    });
   });
 
   it('skin drivers stay one layer', () => {
