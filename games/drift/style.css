@@ -117,23 +117,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
   border: 1px solid var(--line); background: rgba(0, 0, 0, 0.18); border-radius: var(--radius); font-weight: 700;
 }
 .btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.btn.gear { width: 44px; padding: 0; }
-.btn.gear[aria-expanded="true"] { border-color: var(--accent); }
 .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.settings {
-  position: fixed; right: 12px; bottom: 70px; width: min(320px, calc(100vw - 24px)); padding: 16px 18px; z-index: 5;
-  border-radius: 16px; background: linear-gradient(180deg, rgba(74, 37, 52, 0.97), rgba(52, 24, 42, 0.97));
-  border: 1px solid var(--line); box-shadow: 0 12px 40px rgba(20, 5, 10, 0.45);
-}
-.settings h2 { margin: 0 0 12px; font-size: 15px; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
-.set-row { display: flex; align-items: baseline; gap: 6px; font-weight: 700; }
-.set-row b { margin-left: auto; font-size: 22px; font-variant-numeric: tabular-nums; }
-.set-row small { color: var(--muted); }
-.slider { display: flex; align-items: center; gap: 10px; margin: 8px 0 6px; font-size: 12px; color: var(--muted); }
-.slider input { flex: 1; accent-color: var(--accent); height: 28px; }
-.set-hint { margin: 4px 0 12px; font-size: 12px; color: var(--muted); line-height: 1.4; }
-.btn.close { width: 100%; }
 
 /* Finish cut scene: the HUD steps aside and a banner pops in over the camera sweep. */
 .board.cine .hud, .board.cine .touch, .board.cine .boostfx { opacity: 0; transition: opacity 0.4s; }

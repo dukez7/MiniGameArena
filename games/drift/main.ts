@@ -4,7 +4,7 @@ import { isWatched, onHostMessage, sendToHost, WATCH_SKIP_TICKS, WATCHED_SEND_MS
 import { followLang, t } from '../shared/i18n.ts';
 import {
   advance, applyInput, autopilot, BOOST, BRAKE, createRun, DRIFT, EV_HIT, EV_HOLE, EV_WAVE, FREEZE, HOLE, HOP, LEFT, level,
-  meteorStrikes, MISSILE, MISSILE_TICKS, RIGHT, EV_SWAP, PORT_TICKS, SWAP, swapCancelled, runOver, SENS, SENS_DEFAULT, SHIELD, speed, standing, step, TICK_MS, TRAP, USE, VMAX, WARP, WAVE,
+  meteorStrikes, MISSILE, MISSILE_TICKS, RIGHT, EV_SWAP, PORT_TICKS, SWAP, swapCancelled, runOver, SENS, SHIELD, speed, standing, step, TICK_MS, TRAP, USE, VMAX, WARP, WAVE,
   wantsItem, type Ev, type Input, type Run,
 } from './core/sim.ts';
 import { CP, isSpace } from './core/track.ts';
@@ -84,10 +84,8 @@ let applied = 0;
 let autoUntil = -1;
 let held = 0;
 let touchKeys = 0;
-let sens = (() => {
-  const v = Number(localStorage.getItem('drift.sens'));
-  return v >= 1 && v <= 10 ? v : SENS_DEFAULT;
-})();
+// Fixed below the sim default (5): 5 felt too twitchy, and the in-game slider is gone.
+const sens = 3;
 /** Restarts a one-shot CSS animation on `el`. */
 function bump(el: HTMLElement, cls: string): void {
   el.classList.remove(cls);
@@ -485,33 +483,6 @@ for (const ev of ['pointerup', 'pointercancel'] as const) {
 }
 ui.itemBtn.addEventListener('pointerdown', () => press(USE));
 
-// Settings: steering sensitivity, kept on this device and logged as an input so replays match.
-const panel = $('settings');
-const gear = $('btnSettings');
-const slider = $<HTMLInputElement>('sens');
-function setSens(v: number): void {
-  sens = v;
-  slider.value = String(v);
-  $('sensVal').textContent = String(v);
-  localStorage.setItem('drift.sens', String(v));
-  if (!run || watching) return;
-  if (started) press(SENS + v);
-  else if (!runOver(run)) {
-    inputs[0] = [0, SENS + v];
-    applyInput(run, SENS + v);
-  }
-}
-setSens(sens);
-const openPanel = (on: boolean) => {
-  panel.hidden = !on;
-  gear.setAttribute('aria-expanded', String(on));
-  if (on) slider.focus();
-  else gear.blur();
-};
-gear.addEventListener('click', () => openPanel(panel.hidden === true));
-$('btnCloseSettings').addEventListener('click', () => openPanel(false));
-slider.addEventListener('input', () => setSens(Number(slider.value)));
-window.addEventListener('keydown', (e) => e.code === 'Escape' && openPanel(false));
 
 // ---------------------------------------------------------------- frame
 function frame(now: number): void {

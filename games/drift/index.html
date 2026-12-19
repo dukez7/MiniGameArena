@@ -35,15 +35,7 @@
       <span><kbd>↓</kbd><b data-i18n="drift.brake">Phanh</b></span>
       <span><kbd>E</kbd><b data-i18n="drift.item">Dùng đồ</b></span>
     </div>
-    <button class="btn gear" id="btnSettings" type="button" title="Cài đặt" aria-label="Cài đặt" data-i18n-title="drift.settings" data-i18n-aria="drift.settings" aria-expanded="false" aria-controls="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
   </footer>
-  <div class="settings" id="settings" role="dialog" aria-label="Cài đặt" data-i18n-aria="drift.settings" hidden>
-    <h2 data-i18n="drift.settings">Cài đặt</h2>
-    <label class="set-row" for="sens"><span data-i18n="drift.sens">Độ nhạy lái</span> <b id="sensVal">5</b><small>/10</small></label>
-    <div class="slider"><span data-i18n="drift.smooth">Mượt</span><input id="sens" type="range" min="1" max="10" step="1" value="5" /><span data-i18n="drift.sharp">Nhạy</span></div>
-    <p class="set-hint" data-i18n="drift.sensHint">Độ nhạy chỉ đổi tốc độ ăn lái, góc lái tối đa vẫn như nhau.</p>
-    <button class="btn close" id="btnCloseSettings" type="button" data-i18n="drift.close">Đóng</button>
-  </div>
   <script type="module" src="/games/drift/main.ts"></script>
 </body>
 </html>
