@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DRIVERS, SPECIES, WHEEL_AT } from './drivers.ts';
 import { hullMask, hullSdf } from './hull.ts';
-import { meshKeys, meshUrl } from './keys.ts';
+import { keysFor, lobbyKeys, meshKeys, meshUrl } from './keys.ts';
 
 describe('drivers', () => {
   it('lists slots in kart-colour order', () => expect(SPECIES).toEqual(['bear', 'bunny', 'frog', 'pig', 'penguin', 'cat', 'panda', 'fox']));
@@ -51,5 +51,21 @@ describe('keys', () => {
     for (const x of ['penguin-beak', 'hull', 'hull-lo', 'bear-head', 'fox-body-lo', 'cat-nose']) expect(k).toContain(x);
     expect(k).not.toContain('frog-nose');
     expect(meshUrl('hull')).toBe('/drift/meshes/hull.bin');
+  });
+
+  it('a race needs the followed kart in detail and the others light', () => {
+    const k = keysFor([5, 0, 8]);
+    for (const x of ['cat-head', 'cat-body', 'cat-nose', 'hull', 'bear-head-lo', 'bear-body-lo', 'bear-nose', 'hull-lo']) expect(k).toContain(x);
+    for (const x of ['cat-head-lo', 'bear-head', 'fox-head-lo', 'penguin-beak']) expect(k).not.toContain(x);
+    expect(new Set(k).size).toBe(k.length);
+    expect(keysFor([4])).toEqual(expect.arrayContaining(['penguin-head', 'penguin-body', 'penguin-beak', 'hull']));
+    expect(keysFor([4])).not.toContain('hull-lo');
+    for (const x of keysFor([0, 1, 2, 3, 4, 5, 6, 7])) expect(meshKeys()).toContain(x);
+  });
+
+  it('the lobby prefetches every light mesh and the detailed hull', () => {
+    const k = lobbyKeys();
+    for (const x of ['hull', 'hull-lo', 'fox-head-lo', 'panda-body-lo', 'cat-nose', 'penguin-beak']) expect(k).toContain(x);
+    expect(k).not.toContain('bear-head');
   });
 });

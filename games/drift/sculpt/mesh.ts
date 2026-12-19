@@ -5,7 +5,8 @@ const HEAD = 4 + 4 + 4 + 4 + 24;
 const QUADS = 1;
 const pad4 = (n: number) => (n + 3) & ~3;
 
-export interface Decoded { pos: Float32Array; nrm: Float32Array; col: Float32Array; idx: Uint16Array | Uint32Array }
+/** Normals and colours stay bytes (use them as normalised attributes): `nrm` / 127, `col` / 255. */
+export interface Decoded { pos: Float32Array; nrm: Int8Array; col: Uint8Array; idx: Uint16Array | Uint32Array }
 
 const isFans = (idx: Uint32Array) => {
   if (idx.length % 6) return false;
@@ -57,10 +58,8 @@ export function decodeMesh(buf: ArrayBuffer): Decoded {
   const { oPos, oNrm, oCol, oIdx } = layout(nv);
   const q = new Uint16Array(buf, oPos, nv * 3), pos = new Float32Array(nv * 3);
   for (let i = 0; i < pos.length; i++) { const a = i % 3; pos[i] = lo[a] + (q[i] / 65535) * (hi[a] - lo[a]); }
-  const n8 = new Int8Array(buf, oNrm, nv * 3), nrm = new Float32Array(nv * 3);
-  for (let i = 0; i < nrm.length; i++) nrm[i] = n8[i] / 127;
-  const c8 = new Uint8Array(buf, oCol, nv * 3), col = new Float32Array(nv * 3);
-  for (let i = 0; i < col.length; i++) col[i] = c8[i] / 255;
+  // Copies, so the fetched buffer can be freed.
+  const nrm = new Int8Array(buf, oNrm, nv * 3).slice(), col = new Uint8Array(buf, oCol, nv * 3).slice();
   const stored = quads ? (ni / 6) * 4 : ni;
   const src = wide ? new Uint32Array(buf, oIdx, stored) : new Uint16Array(buf, oIdx, stored);
   const idx = wide ? new Uint32Array(ni) : new Uint16Array(ni);

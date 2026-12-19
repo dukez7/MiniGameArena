@@ -12,29 +12,36 @@ import { meshKeys, meshUrl } from './sculpt/keys.ts';
 import { decodeMesh, type Decoded } from './sculpt/mesh.ts';
 
 const geos = new Map<string, BufferGeometry>();
-let loading: Promise<void> | null = null;
+const pending = new Map<string, Promise<void>>();
 
 const toGeometry = (d: Decoded) => {
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(d.pos, 3));
-  g.setAttribute('normal', new BufferAttribute(d.nrm, 3));
-  g.setAttribute('color', new BufferAttribute(d.col, 3));
+  g.setAttribute('normal', new BufferAttribute(d.nrm, 3, true));
+  g.setAttribute('color', new BufferAttribute(d.col, 3, true));
   g.setIndex(new BufferAttribute(d.idx, 1));
   g.computeBoundingSphere();
   return g;
 };
 
-/** Fetches and decodes every baked mesh once; later calls share the same promise. */
-export function loadMeshes(): Promise<void> {
-  loading ??= Promise.all(meshKeys().map(async (k) => {
-    const res = await fetch(meshUrl(k));
-    if (!res.ok) throw new Error(`mesh ${k}: ${res.status}`);
-    geos.set(k, toGeometry(decodeMesh(await res.arrayBuffer())));
-  })).then(() => undefined, (e) => { loading = null; throw e; });
-  return loading;
+/** Fetches and decodes each of `keys` once; a key whose fetch failed is tried again on the next call. */
+export function loadMeshes(keys: string[]): Promise<void> {
+  return Promise.all(keys.map((k) => {
+    let p = pending.get(k);
+    if (!p) {
+      p = (async () => {
+        const res = await fetch(meshUrl(k));
+        if (!res.ok) throw new Error(`mesh ${k}: ${res.status}`);
+        geos.set(k, toGeometry(decodeMesh(await res.arrayBuffer())));
+      })();
+      p.catch(() => pending.delete(k));
+      pending.set(k, p);
+    }
+    return p;
+  })).then(() => undefined);
 }
 
-export const meshesReady = (): boolean => meshKeys().every((k) => geos.has(k));
+export const meshesReady = (keys: string[]): boolean => keys.every((k) => geos.has(k));
 
 export function mesh(key: string): BufferGeometry {
   const g = geos.get(key);
@@ -45,7 +52,7 @@ export function mesh(key: string): BufferGeometry {
 /** Tests only: a one-triangle mesh for every key, so no fetch is needed. */
 export function registerTestMeshes(): void {
   for (const k of meshKeys()) {
-    geos.set(k, toGeometry({ pos: new Float32Array([0, 0, 0, 0.1, 0, 0, 0, 0.1, 0]), nrm: new Float32Array(9).fill(0.5), col: new Float32Array(9).fill(1), idx: new Uint16Array([0, 1, 2]) }));
+    geos.set(k, toGeometry({ pos: new Float32Array([0, 0, 0, 0.1, 0, 0, 0, 0.1, 0]), nrm: new Int8Array(9).fill(64), col: new Uint8Array(9).fill(255), idx: new Uint16Array([0, 1, 2]) }));
   }
 }
 

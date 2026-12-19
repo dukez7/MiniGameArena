@@ -44,12 +44,14 @@ describe('mesh codec', () => {
     const m = sphere();
     const d = decodeMesh(encodeMesh(m).buffer as ArrayBuffer);
     expect(d.idx).toBeInstanceOf(Uint16Array);
+    expect(d.nrm).toBeInstanceOf(Int8Array);
+    expect(d.col).toBeInstanceOf(Uint8Array);
     expect(Array.from(d.idx)).toEqual(Array.from(m.idx));
     const tol = (0.8 / 65535) * 2;
     for (let i = 0; i < m.pos.length; i++) {
       expect(Math.abs(d.pos[i] - m.pos[i])).toBeLessThan(tol);
-      expect(Math.abs(d.col[i] - m.col[i])).toBeLessThanOrEqual(1 / 255);
-      expect(Math.abs(d.nrm[i] - m.nrm[i])).toBeLessThan(0.02);
+      expect(Math.abs(d.col[i] / 255 - m.col[i])).toBeLessThanOrEqual(1 / 255);
+      expect(Math.abs(d.nrm[i] / 127 - m.nrm[i])).toBeLessThan(0.02);
     }
   });
 
