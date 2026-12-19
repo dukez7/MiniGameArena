@@ -7,7 +7,7 @@ import {
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Expr } from './face.ts';
 import { DRIVERS, type Species } from './sculpt/drivers.ts';
-import { furMaterial } from './sculpt/fur.ts';
+import { furDepth, furMaterial } from './sculpt/fur.ts';
 import { meshKeys, meshUrl } from './sculpt/keys.ts';
 import { decodeMesh, type Decoded } from './sculpt/mesh.ts';
 
@@ -103,7 +103,8 @@ function eyeGeometry(s: Species, r: number, iris: number, ring: number, slit: bo
   return g;
 }
 
-export interface Driver { root: Group; head: Group; set(e: Expr): void; update(dt: number): void }
+/** `detail(f)`: draw f (0..1) of the fur shells, spread over the same fur length. */
+export interface Driver { root: Group; head: Group; set(e: Expr): void; update(dt: number): void; detail(f: number): void }
 
 interface Side { z: number; normal: Mesh; small: Mesh; brow: Mesh; glint: Mesh; up: Mesh; low: Mesh; lash: Record<'squeeze' | 'happy', Mesh> }
 
@@ -118,11 +119,14 @@ export function makeDriver(s: Species, o: { lod: 'hi' | 'lo'; shells: number }):
     ? new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.48, sheen: 0.6, sheenRoughness: 0.4, sheenColor: new Color(d.sheen ?? 0xd8ffb0), clearcoat: 0.25, clearcoatRoughness: 0.35 })
     : furMaterial(d.furLen, o.shells, d.light);
   const n = d.skin ? 1 : o.shells;
+  const coats: InstancedMesh[] = [];
   const coat = (g: BufferGeometry) => {
     const m = new InstancedMesh(g, skinMat, n);
     const id = new Matrix4();
     for (let i = 0; i < n; i++) m.setMatrixAt(i, id);
     m.frustumCulled = false;
+    if (!d.skin) m.customDepthMaterial = furDepth();
+    coats.push(m);
     return m;
   };
   head.add(coat(mesh(`${s}-head${lo}`)));
@@ -251,6 +255,11 @@ export function makeDriver(s: Species, o: { lod: 'hi' | 'lo'; shells: number }):
   return {
     root, head,
     set(e) { if (e !== target) { target = e; prog = 0; } },
+    detail(f) {
+      const c = Math.max(1, Math.min(n, Math.round(n * f)));
+      for (const m of coats) m.count = c;
+      if (skinMat.userData.shells) skinMat.userData.shells.value = c;
+    },
     update(dt) {
       const k = Math.min(1, dt * 12), x = EXPR[target];
       const ease = (a: number[], b: readonly number[]) => { for (let i = 0; i < a.length; i++) a[i] += (b[i] - a[i]) * k; };

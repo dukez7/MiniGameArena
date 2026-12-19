@@ -964,6 +964,8 @@ export class DriftScene {
       animateCar(c, { f: v, lat: 0, yaw: 0, steer: 0, braking: false, boost: false, offroad: false, cheer: T > 0.25, dt: dt * (T < 0.9 ? 0.3 : 1), now });
       this.celebrate(p, T, dt * (T < 0.9 ? 0.3 : 1));
     } else this.place(this.me, p, r, dt, now);
+    const fur = this.shadowsCut ? 0.5 : 1;
+    this.me.driver.detail(fur);
     others.forEach((o, i) => {
       const g = this.ghosts[i];
       if (!g) return;
@@ -972,6 +974,7 @@ export class DriftScene {
       const d = this.camera.position.distanceTo(g.root.position);
       g.root.visible = o.run.tick > 0 && d > 9;
       fadeCar(g, Math.min(1, (d - 9) / 10) * (g.root.userData.blink ?? 1));
+      g.driver.detail(fur * Math.min(1, Math.max(0, (45 - d) / 30)));
     });
 
     const cars: Car[] = [{ run: r, pose: p, root: this.me.root }];

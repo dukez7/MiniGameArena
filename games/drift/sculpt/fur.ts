@@ -1,12 +1,13 @@
-import { Color, MeshPhysicalMaterial } from 'three';
+import { Color, MeshDepthMaterial, MeshPhysicalMaterial } from 'three';
 
 /** Shell fur for an InstancedMesh with `shells` identity instances: instance i is layer i / shells, pushed out along the normal. */
 export function furMaterial(len: number, shells: number, sheen: number): MeshPhysicalMaterial {
   const m = new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.92, sheen: 1, sheenRoughness: 0.45, sheenColor: new Color(sheen) });
+  m.userData.shells = { value: shells };
   m.onBeforeCompile = (s) => {
     s.uniforms.furLen = { value: len };
     s.uniforms.density = { value: 1 / 0.0042 };
-    s.uniforms.shells = { value: shells };
+    s.uniforms.shells = m.userData.shells;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float furLen, shells; varying vec3 vBase; varying float vLayer;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -37,4 +38,15 @@ export function furMaterial(len: number, shells: number, sheen: number): MeshPhy
         diffuseColor.rgb *= mix(0.55, 1.0, smoothstep(0.0, 0.9, vLayer)) * (0.92 + 0.16 * strand);`);
   };
   return m;
+}
+
+let depth: MeshDepthMaterial | null = null;
+/** Shadow pass for a fur coat: only layer 0 is drawn, the shells would add little but cost a full pass each. */
+export function furDepth(): MeshDepthMaterial {
+  if (depth) return depth;
+  depth = new MeshDepthMaterial();
+  depth.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  if (gl_InstanceID > 0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);');
+  };
+  return depth;
 }
