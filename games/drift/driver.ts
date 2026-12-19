@@ -1,6 +1,6 @@
 // Sculpted cartoon drivers: baked head/body meshes with shell fur, plus eyes, lids, brows and mouths that act out a face.
 import {
-  BufferAttribute, BufferGeometry, CapsuleGeometry, CatmullRomCurve3, Color, ConeGeometry, CylinderGeometry, DoubleSide,
+  BufferAttribute, BufferGeometry, CapsuleGeometry, CatmullRomCurve3, Color, ConeGeometry, CylinderGeometry,
   Float32BufferAttribute, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial,
   QuadraticBezierCurve3, SphereGeometry, TorusGeometry, TubeGeometry, Vector3,
 } from 'three';
@@ -343,7 +343,7 @@ function drape(s: Species, M: Matrix4, g: Group): void {
   }
 }
 
-/** Each species' kit: goggles, scarf, headband, earring, beak and bow tie, cap, bamboo, plasters. */
+/** Each species' kit: goggles, scarf, headband, earring, beak and bow tie, cap, plasters. */
 function accessory(s: Species, root: Group, head: Group): void {
   const add = (m: Mesh, parent: Group = head) => { parent.add(m); return m; };
   if (s === 'bear') {
@@ -396,17 +396,6 @@ function accessory(s: Species, root: Group, head: Group): void {
     const brim = add(new Mesh(new CylinderGeometry(0.2, 0.2, 0.014, 40, 1, false, Math.PI / 2, Math.PI), capMat));
     brim.position.set(-0.27, 0.12, 0); brim.scale.set(0.9, 1, 1.15); brim.rotation.z = 0.25;
     add(new Mesh(new SphereGeometry(0.022, 16, 10), new MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }))).position.set(0, 0.31, 0);
-  }
-  if (s === 'panda') {
-    const bamboo = new Group();
-    const green = new MeshPhysicalMaterial({ color: 0x6f9c3a, roughness: 0.35, clearcoat: 0.6 });
-    bamboo.add(new Mesh(new CylinderGeometry(0.012, 0.012, 0.24, 16), green));
-    for (const y of [-0.05, 0.06]) { const k = new Mesh(new TorusGeometry(0.013, 0.004, 8, 16).rotateX(Math.PI / 2), green); k.position.y = y; bamboo.add(k); }
-    const leaf = new Mesh(new SphereGeometry(1, 16, 8), new MeshPhysicalMaterial({ color: 0x5f9a2e, roughness: 0.5, side: DoubleSide }));
-    leaf.scale.set(0.012, 0.05, 0.02); leaf.position.set(0.02, 0.12, 0); leaf.rotation.z = -0.6;
-    bamboo.add(leaf);
-    bamboo.position.set(0.36, -0.15, 0.1); bamboo.rotation.set(1.2, 0.2, 0.25);
-    head.add(bamboo);
   }
   if (s === 'fox') {
     const tape = new MeshStandardMaterial({ color: 0xe9cfae, roughness: 0.8 });
