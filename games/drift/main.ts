@@ -1,6 +1,6 @@
 // Sunset Drift page: embed-only controller. Runs this player's kart, replays the other racers as ghosts, draws via scene.ts.
 import type { DiffKey } from '../liquid/core/types.ts';
-import { isWatched, onHostMessage, sendToHost, WATCH_SKIP_TICKS, WATCHED_SEND_MS, watchMode, watchPace } from '../shared/embed.ts';
+import { isWatched, onHostMessage, sendLoaded, sendToHost, WATCH_SKIP_TICKS, WATCHED_SEND_MS, watchMode, watchPace } from '../shared/embed.ts';
 import { followLang, t } from '../shared/i18n.ts';
 import {
   advance, applyInput, autopilot, BOOST, BRAKE, createRun, DRIFT, EV_HIT, EV_HOLE, EV_WAVE, FREEZE, HOLE, HOP, LEFT, level,
@@ -72,6 +72,8 @@ let prev: Pose = { x: 0, y: 0, hx: 1, hy: 0 };
 const ghosts = new Map<number, Ghost>();
 /** Slots in the order the scene was built with: [followed, ...ghosts]. */
 let built: number[] = [];
+/** `arena:loaded` waits until the karts are built, so the countdown never starts on an empty stage. */
+let loadPending = false;
 let startedAt = 0;
 let started = false;
 let stopped = false;
@@ -126,6 +128,7 @@ function load(d: DiffKey, s: number, g: number): void {
   ui.board.classList.remove('cine');
   ui.finish.hidden = true;
   sfx.music(isSpace(d, s) ? 'space' : 'coast');
+  loadPending = true;
   fresh();
 }
 
@@ -148,6 +151,10 @@ function build(): void {
   if (want.join() === built.join()) return;
   built = want;
   view.setTrack(run.track, want.map((slot) => ({ slot, name: names[slot] })));
+  if (loadPending) {
+    loadPending = false;
+    sendLoaded();
+  }
 }
 
 let waiting = false;
@@ -546,7 +553,7 @@ onHostMessage((m) => {
     inputs.splice(Math.max(m.from, applied), Infinity, ...m.moves.slice(Math.max(0, applied - m.from)));
     feedTick = m.tick;
   }
-});
+}, { manualLoaded: true });
 requestAnimationFrame(frame);
 sendToHost({ type: 'arena:ready' });
 

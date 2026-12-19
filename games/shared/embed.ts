@@ -156,14 +156,19 @@ export function sendToHost(msg: GameMsg): void {
   window.parent.postMessage(msg, location.origin);
 }
 
-export function onHostMessage(cb: (m: HostMsg) => void): () => void {
+/** Two frames from now the scene has been built and drawn once (shaders compiled), so the countdown can start. */
+export function sendLoaded(): void {
+  requestAnimationFrame(() => requestAnimationFrame(() => sendToHost({ type: 'arena:loaded' })));
+}
+
+/** `manualLoaded`: the game calls `sendLoaded()` itself once its scene is ready, instead of right after `arena:load`. */
+export function onHostMessage(cb: (m: HostMsg) => void, o: { manualLoaded?: boolean } = {}): () => void {
   const listener = (e: MessageEvent) => {
     if (e.source !== window.parent || e.origin !== location.origin) return;
     const m = parseHostMsg(e.data);
     if (m?.type === 'arena:watched') watched = m.on;
     else if (m) cb(m);
-    // Two frames after the load handler: the scene is built and drawn once (shaders compiled), so the countdown can start.
-    if (m?.type === 'arena:load') requestAnimationFrame(() => requestAnimationFrame(() => sendToHost({ type: 'arena:loaded' })));
+    if (m?.type === 'arena:load' && !o.manualLoaded) sendLoaded();
   };
   window.addEventListener('message', listener);
   return () => window.removeEventListener('message', listener);
