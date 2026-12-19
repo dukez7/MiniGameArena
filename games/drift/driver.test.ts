@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { InstancedMesh, Material, Mesh } from 'three';
-import { Box3 } from 'three';
+import { Object3D, Vector3 } from 'three';
+import { DRIVERS, SPECIES, type Species } from './sculpt/drivers.ts';
 import { EXPR, lidTurn, makeDriver, registerTestMeshes } from './driver.ts';
 import { makeKart } from './kart.ts';
 
@@ -58,20 +59,46 @@ describe('driver', () => {
     d.root.traverse((o) => { if ((o as InstancedMesh).isInstancedMesh) expect(o.customDepthMaterial).toBeTruthy(); });
   });
 
-  it('teeth sit in front of the dark opening and reach its flat top', () => {
-    const box = (m: Mesh) => { m.updateMatrix(); m.geometry.computeBoundingBox(); return new Box3().copy(m.geometry.boundingBox!).applyMatrix4(m.matrix); };
-    for (const s of ['bear', 'cat', 'fox', 'frog'] as const) {
+  describe('mouths', () => {
+    const MOUTHS = SPECIES.filter((s) => DRIVERS[s].mouth);
+    const OPEN = ['grit', 'grin', 'laugh', 'oh'];
+    const parts = (s: Species) => {
       const d = makeDriver(s, { lod: 'lo', shells: 1 });
-      for (const k of ['grit', 'grin', 'laugh']) {
-        const g = d.head.getObjectByName(`mouth-${k}`)!;
-        const hole = box(g.getObjectByName('hole') as Mesh);
-        for (const t of g.children.filter((c) => c.name === 'teeth')) {
-          const tb = box(t as Mesh);
-          expect(tb.max.x, `${s} ${k}`).toBeGreaterThan(hole.max.x + 0.001);
-          if (k !== 'grit' && tb.min.y > 0) expect(tb.max.y, `${s} ${k} top`).toBeCloseTo(hole.max.y, 4);
+      d.root.updateMatrixWorld(true);
+      return { d, toHead: d.head.matrixWorld.clone().invert() };
+    };
+    const meshes = (o: Object3D) => { const r: Mesh[] = []; o.traverse((c) => { if ((c as Mesh).isMesh) r.push(c as Mesh); }); return r; };
+
+    it.each(MOUTHS)('%s: every open mouth hugs the face just outside the fur', (s) => {
+      const { d, toHead } = parts(s);
+      const def = DRIVERS[s], v = new Vector3(), at = def.furLen * 1.15;
+      for (const k of [...OPEN, 'smirk']) for (const m of meshes(d.head.getObjectByName(`mouth-${k}`)!)) {
+        const M = toHead.clone().multiply(m.matrixWorld), pos = m.geometry.getAttribute('position');
+        let worst = 0;
+        for (let i = 0; i < pos.count; i++) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(M);
+          worst = Math.max(worst, Math.abs(def.head([v.x, v.y, v.z]) - at));
         }
+        expect(worst, `${s} ${k} ${m.name}`).toBeLessThan(0.02);
       }
-    }
+    });
+
+    it.each(MOUTHS)('%s: no part of a mouth is dragged away across the head', (s) => {
+      const { d, toHead } = parts(s);
+      const [, , W] = DRIVERS[s].mouth!, reach = 1.25 * (W * 1.1 + 0.01), v = new Vector3();
+      const o = d.head.getObjectByName('mouth-smirk')!.parent!.getWorldPosition(new Vector3()).applyMatrix4(toHead);
+      for (const k of [...OPEN, 'smirk']) for (const m of meshes(d.head.getObjectByName(`mouth-${k}`)!)) {
+        const M = toHead.clone().multiply(m.matrixWorld), pos = m.geometry.getAttribute('position');
+        let far = 0;
+        for (let i = 0; i < pos.count; i++) far = Math.max(far, v.fromBufferAttribute(pos, i).applyMatrix4(M).distanceTo(o));
+        expect(far, `${s} ${k} ${m.name}`).toBeLessThan(reach);
+      }
+    });
+
+    it.each(MOUTHS)('%s: no mouth has teeth', (s) => {
+      const { d } = parts(s);
+      d.head.traverse((o) => expect(o.name).not.toBe('teeth'));
+    });
   });
 
   it('skin drivers stay one layer', () => {

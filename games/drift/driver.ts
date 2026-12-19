@@ -173,42 +173,31 @@ export function makeDriver(s: Species, o: { lod: 'hi' | 'lo'; shells: number }):
     sides.push({ z, normal, small, brow, glint, up, low, lash });
   }
 
-  // Mouths: a curved line when shut; a dark opening with teeth and tongue when open.
+  // Mouths: a curved line when shut; a dark opening (with a tongue when laughing) when open.
   const mouths = new Map<Mouth, Group>();
   if (d.mouth) {
-    const [mx, my, W, tilt] = d.mouth;
+    const [mx, my, W, tilt, wrap] = d.mouth;
     const mouth = new Group();
     // Past the outer fur shell (furLen out), or the strands cover the lips and teeth.
     mouth.position.set(mx + d.furLen * 1.15, my, 0);
     mouth.rotation.z = tilt ?? -0.25;
     head.add(mouth);
     const holeMat = new MeshPhysicalMaterial({ color: 0x3e0c12, roughness: 0.6 });
-    const toothMat = new MeshPhysicalMaterial({ color: 0xfbf8f0, roughness: 0.25, clearcoat: 0.6 });
     const tongueMat = new MeshPhysicalMaterial({ color: 0xe0606e, roughness: 0.45, clearcoat: 0.3 });
     const line = (l: number, c: number, rr: number) => {
       const g = new Group();
       g.add(new Mesh(new TubeGeometry(new QuadraticBezierCurve3(new Vector3(0, l, -W), new Vector3(0.006, c, 0), new Vector3(0, rr, W)), 24, 0.0065, 8), lineMat));
       return g;
     };
-    const open = (h: number, w: number, f: { top?: boolean; bottom?: boolean; tongue?: boolean; flatTop?: boolean } = {}) => {
+    const open = (tall: number, w: number, f: { tongue?: boolean; flatTop?: boolean } = {}) => {
       const g = new Group();
+      // A snout mouth sits on a short jaw.
+      const h = wrap ? tall * 0.7 : tall;
       const hole = new Mesh(new SphereGeometry(1, 32, 20, 0, Math.PI * 2, 0, f.flatTop ? Math.PI / 2 : Math.PI), holeMat);
-      hole.scale.set(0.006, h, w);
+      hole.scale.set(0.0015, h, w);
       if (f.flatTop) { hole.rotation.x = Math.PI; hole.position.y = h * 0.35; }
       hole.name = 'hole';
       g.add(hole);
-      if (f.top) {
-        const t = new Mesh(new RoundedBoxGeometry(0.01, h * (f.bottom ? 0.42 : 0.32), w * (f.bottom ? 1.55 : 1.5), 2, 0.003), toothMat);
-        t.position.set(0.009, f.bottom ? h * 0.21 : (f.flatTop ? h * 0.35 : h) - h * 0.16, 0);
-        t.name = 'teeth';
-        g.add(t);
-      }
-      if (f.bottom) {
-        const t = new Mesh(new RoundedBoxGeometry(0.01, h * 0.42, w * 1.55, 2, 0.003), toothMat);
-        t.position.set(0.009, -h * 0.21, 0);
-        t.name = 'teeth';
-        g.add(t);
-      }
       if (f.tongue) {
         const t = new Mesh(new SphereGeometry(1, 20, 12), tongueMat);
         t.scale.set(0.012, h * 0.4, w * 0.55);
@@ -219,11 +208,12 @@ export function makeDriver(s: Species, o: { lod: 'hi' | 'lo'; shells: number }):
     };
     const lift = (g: Group, y: number) => { g.position.y = y; return g; };
     mouths.set('smirk', line(0, -0.008, 0.03));
-    mouths.set('grit', open(0.03, W * 0.9, { top: true, bottom: true }));
-    mouths.set('grin', lift(open(0.05, W * 1.05, { top: true, flatTop: true }), 0.01));
+    mouths.set('grit', open(0.03, W * 0.9));
+    mouths.set('grin', lift(open(0.05, W * 1.05, { flatTop: true }), 0.01));
     mouths.set('oh', open(0.05, W * 0.5));
-    mouths.set('laugh', lift(open(0.075, W * 1.1, { top: true, tongue: true, flatTop: true }), 0.02));
-    for (const [k, g] of mouths) { g.name = `mouth-${k}`; mouth.add(g); }
+    mouths.set('laugh', lift(open(0.075, W * 1.1, { tongue: true, flatTop: true }), 0.02));
+    mouth.updateMatrix();
+    for (const [k, g] of mouths) { g.name = `mouth-${k}`; mouth.add(g); drape(s, mouth.matrix, g); }
   }
 
   if (d.nose) {
@@ -274,6 +264,83 @@ export function makeDriver(s: Species, o: { lod: 'hi' | 'lo'; shells: number }):
       if (was < 0.5 && prog >= 0.5) swap(x);
     },
   };
+}
+
+const faces = new Map<Species, Map<number, Float32Array>>();
+/**
+ * Bends a mouth part onto the face. The mouth is drawn on a plane (x = out of the face), or on a cylinder of radius
+ * `wrap` round its y axis for a narrow snout. Each sheet point (y, z) is cast along the sheet's normal onto the face
+ * just outside the fur (nearest face point if the ray slips past the snout), and x becomes the distance along the
+ * face normal there.
+ */
+function drape(s: Species, M: Matrix4, g: Group): void {
+  const d = DRIVERS[s], at = d.furLen * 1.15 + 0.002, G = 0.004, E = 0.001, R = d.mouth?.[4] ?? 0;
+  const back = M.clone().invert(), turn = new Matrix4().extractRotation(back), out = new Matrix4().extractRotation(M);
+  const p = new Vector3(), n = new Vector3(), o = new Vector3(), dir = new Vector3();
+  const f = (x: number, y: number, z: number) => d.head([x, y, z]) - at;
+  const grad = () => n.set(
+    f(p.x + E, p.y, p.z) - f(p.x - E, p.y, p.z), f(p.x, p.y + E, p.z) - f(p.x, p.y - E, p.z), f(p.x, p.y, p.z + E) - f(p.x, p.y, p.z - E),
+  ).normalize();
+  let memo = faces.get(s);
+  if (!memo) faces.set(s, (memo = new Map()));
+  const raw = (iy: number, iz: number): Float32Array => {
+    const key = (iy + 500) * 1000 + iz + 500;
+    let v = memo.get(key);
+    if (v) return v;
+    const y = iy * G, z = iz * G, a = R ? z / R : 0;
+    dir.set(R ? Math.cos(a) : 1, 0, R ? Math.sin(a) : 0);
+    o.set(R ? -R * (1 - Math.cos(a)) : 0, y, R ? R * Math.sin(a) : z).applyMatrix4(M);
+    dir.applyMatrix4(out);
+    let t = -0.04;
+    while (t > -0.2 && f(o.x - dir.x * t, o.y - dir.y * t, o.z - dir.z * t) < 0) t -= 0.02;
+    for (let i = 0; i < 150 && t < 0.25; i++) {
+      p.copy(o).addScaledVector(dir, -t);
+      const e = f(p.x, p.y, p.z);
+      if (e < 1e-4) break;
+      t += Math.max(e * 0.8, 2e-4);
+    }
+    // The ray slipped past a narrow snout (or hit the cheek behind it): take the nearest face point instead.
+    if (t > 0.06) {
+      p.copy(o);
+      for (let i = 0; i < 10; i++) {
+        const e = f(p.x, p.y, p.z);
+        if (Math.abs(e) < 1e-5) break;
+        p.addScaledVector(grad(), -e);
+      }
+    }
+    grad().applyMatrix4(turn);
+    p.applyMatrix4(back);
+    memo.set(key, (v = new Float32Array([p.x, p.y, p.z, n.x, n.y, n.z])));
+    return v;
+  };
+  // Averaged over about 2 cm, so the mouth follows the face's shape, not each dimple (the pig's chin groove).
+  const smooth = new Map<number, Float32Array>();
+  const node = (iy: number, iz: number): Float32Array => {
+    const key = (iy + 500) * 1000 + iz + 500;
+    let v = smooth.get(key);
+    if (v) return v;
+    v = new Float32Array(6);
+    for (let a = -1; a <= 1; a++) for (let b = -2; b <= 2; b++) { const w = raw(iy + a, iz + b); for (let k = 0; k < 6; k++) v[k] += w[k] / 15; }
+    smooth.set(key, v);
+    return v;
+  };
+  const q = new Float32Array(6), N = new Vector3();
+  const sample = (y: number, z: number) => {
+    const fy = y / G, fz = z / G, iy = Math.floor(fy), iz = Math.floor(fz), a = fy - iy, b = fz - iz;
+    const n00 = node(iy, iz), n01 = node(iy, iz + 1), n10 = node(iy + 1, iz), n11 = node(iy + 1, iz + 1);
+    for (let k = 0; k < 6; k++) q[k] = (n00[k] * (1 - b) + n01[k] * b) * (1 - a) + (n10[k] * (1 - b) + n11[k] * b) * a;
+    return N.set(q[3], q[4], q[5]).normalize();
+  };
+  for (const m of g.children as Mesh[]) {
+    m.updateMatrix();
+    const geo = m.geometry.applyMatrix4(m.matrix), pos = geo.getAttribute('position');
+    m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); m.scale.set(1, 1, 1);
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), nn = sample(pos.getY(i) + g.position.y, pos.getZ(i));
+      pos.setXYZ(i, q[0] + nn.x * x, q[1] + nn.y * x - g.position.y, q[2] + nn.z * x);
+    }
+    geo.computeVertexNormals();
+  }
 }
 
 /** Each species' kit: goggles, scarf, headband, earring, beak and bow tie, cap, bamboo, plasters. */

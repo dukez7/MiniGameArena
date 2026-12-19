@@ -9,7 +9,7 @@ export const WHEEL_AT: Vec3 = [0.43, 0.38, 0.12];
 export interface DriverDef {
   skin: boolean; furLen: number; fur: number; light: number; brow?: number; sheen?: number;
   iris: number; ring: number; slit: boolean; eyes: { at: Vec3; r: number };
-  mouth: [x: number, y: number, half: number, tilt?: number] | null;
+  mouth: [x: number, y: number, half: number, tilt?: number, wrap?: number] | null;
   nose?: { at: Vec3; r: Vec3; color?: number; soft?: boolean };
   head: Sdf; paint: Paint; body: Sdf; bodyPaint: Paint;
 }
@@ -114,11 +114,13 @@ const pig = (() => {
   const fur = 0xf0a3b2, light = 0xf8c6cf, dark = 0xd77a90;
   return def({
     skin: true, sheen: 0xffd6de, fur, light, iris: 0x2f5d8c, ring: 0x132a40,
-    eyes: { at: [0.252, 0.05, 0.12], r: 0.04 }, mouth: [0.312, -0.172, 0.075],
+    eyes: { at: [0.252, 0.05, 0.12], r: 0.04 }, mouth: [0.214, -0.18, 0.075, -0.8],
     head(p) {
       const q = mz(p);
       let d = ell(p, [-0.02, 0.04, 0], [0.3, 0.28, 0.32]);
-      d = smin(d, ell(q, [0.1, -0.1, 0.15], [0.19, 0.15, 0.17]), 0.12);
+      // Two cheeks blended, not one mirrored: a mirrored blob that crosses z = 0 leaves a crease down the chin.
+      const cheek = (z: number) => ell(p, [0.1, -0.1, z], [0.19, 0.15, 0.17]);
+      d = smin(d, smin(cheek(0.15), cheek(-0.15), 0.08), 0.12);
       const sn = smax(ell(p, [0.29, -0.05, 0], [0.11, 0.095, 0.115]), p[0] - 0.375, 0.025);
       d = smin(d, sn, 0.05);
       d = smax(d, -ell(q, [0.378, -0.05, 0.036], [0.018, 0.026, 0.016]), 0.008);
@@ -259,13 +261,15 @@ const fox = (() => {
   const fur = 0xdc6a26, light = 0xf8efe2, dark = 0x231915;
   return def({
     fur, light, iris: 0xe09a1c, ring: 0x5a2c08, furLen: 0.013,
-    eyes: { at: [0.222, 0.05, 0.11], r: 0.045 }, mouth: [0.431, -0.132, 0.06, -0.6],
+    eyes: { at: [0.222, 0.05, 0.11], r: 0.045 }, mouth: [0.425, -0.124, 0.06, -0.45, 0.035],
     nose: { at: [0.465, -0.07, 0], r: [0.035, 0.03, 0.042] },
     head(p) {
       const q = mz(p);
       let d = ell(p, [-0.03, 0.05, 0], [0.27, 0.25, 0.28]);
       d = smin(d, ell(q, [0.05, -0.08, 0.18], [0.15, 0.12, 0.18]), 0.1);
       d = smin(d, rcone(p, [0.14, -0.06, 0], [0.43, -0.075, 0], 0.11, 0.035), 0.07);
+      // Lower jaw, shorter than the snout: the small blend leaves a groove where the mouth goes.
+      d = smin(d, rcone(p, [0.2, -0.165, 0], [0.4, -0.13, 0], 0.06, 0.022), 0.02);
       d = smin(d, cap(q, [0.215, 0.075, 0.035], [0.16, 0.13, 0.16], 0.035), 0.06);
       d = smax(d, -ell(q, [0.225, 0.05, 0.11], [0.045, 0.05, 0.055]), 0.025);
       let ear = rcone(q, [-0.05, 0.2, 0.15], [-0.08, 0.5, 0.24], 0.11, 0.02);
