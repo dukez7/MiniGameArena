@@ -193,23 +193,26 @@ export function makeDriver(s: Species, o: { lod: 'hi' | 'lo'; shells: number }):
     const open = (h: number, w: number, f: { top?: boolean; bottom?: boolean; tongue?: boolean; flatTop?: boolean } = {}) => {
       const g = new Group();
       const hole = new Mesh(new SphereGeometry(1, 32, 20, 0, Math.PI * 2, 0, f.flatTop ? Math.PI / 2 : Math.PI), holeMat);
-      hole.scale.set(0.012, h, w);
+      hole.scale.set(0.006, h, w);
       if (f.flatTop) { hole.rotation.x = Math.PI; hole.position.y = h * 0.35; }
+      hole.name = 'hole';
       g.add(hole);
       if (f.top) {
         const t = new Mesh(new RoundedBoxGeometry(0.01, h * (f.bottom ? 0.42 : 0.32), w * (f.bottom ? 1.55 : 1.5), 2, 0.003), toothMat);
-        t.position.set(0.006, f.bottom ? h * 0.28 : (f.flatTop ? h * 0.35 : h) - h * 0.2, 0);
+        t.position.set(0.009, f.bottom ? h * 0.21 : (f.flatTop ? h * 0.35 : h) - h * 0.16, 0);
+        t.name = 'teeth';
         g.add(t);
       }
       if (f.bottom) {
         const t = new Mesh(new RoundedBoxGeometry(0.01, h * 0.42, w * 1.55, 2, 0.003), toothMat);
-        t.position.set(0.006, -h * 0.28, 0);
+        t.position.set(0.009, -h * 0.21, 0);
+        t.name = 'teeth';
         g.add(t);
       }
       if (f.tongue) {
         const t = new Mesh(new SphereGeometry(1, 20, 12), tongueMat);
         t.scale.set(0.012, h * 0.4, w * 0.55);
-        t.position.set(0.004, f.flatTop ? -h * 0.45 : -h * 0.5, 0);
+        t.position.set(0.004, f.flatTop ? -h * 0.4 : -h * 0.5, 0);
         g.add(t);
       }
       return g;

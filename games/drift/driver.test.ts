@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { InstancedMesh, Material, Mesh } from 'three';
+import { Box3 } from 'three';
 import { EXPR, lidTurn, makeDriver, registerTestMeshes } from './driver.ts';
 import { makeKart } from './kart.ts';
 
@@ -55,6 +56,22 @@ describe('driver', () => {
   it('fur casts its shadow from the base layer only', () => {
     const d = makeDriver('fox', { lod: 'lo', shells: 8 });
     d.root.traverse((o) => { if ((o as InstancedMesh).isInstancedMesh) expect(o.customDepthMaterial).toBeTruthy(); });
+  });
+
+  it('teeth sit in front of the dark opening and reach its flat top', () => {
+    const box = (m: Mesh) => { m.updateMatrix(); m.geometry.computeBoundingBox(); return new Box3().copy(m.geometry.boundingBox!).applyMatrix4(m.matrix); };
+    for (const s of ['bear', 'cat', 'fox', 'frog'] as const) {
+      const d = makeDriver(s, { lod: 'lo', shells: 1 });
+      for (const k of ['grit', 'grin', 'laugh']) {
+        const g = d.head.getObjectByName(`mouth-${k}`)!;
+        const hole = box(g.getObjectByName('hole') as Mesh);
+        for (const t of g.children.filter((c) => c.name === 'teeth')) {
+          const tb = box(t as Mesh);
+          expect(tb.max.x, `${s} ${k}`).toBeGreaterThan(hole.max.x + 0.001);
+          if (k !== 'grit' && tb.min.y > 0) expect(tb.max.y, `${s} ${k} top`).toBeCloseTo(hole.max.y, 4);
+        }
+      }
+    }
   });
 
   it('skin drivers stay one layer', () => {
