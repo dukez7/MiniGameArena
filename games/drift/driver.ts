@@ -167,7 +167,8 @@ export function makeDriver(s: Species, o: { lod: 'hi' | 'lo'; shells: number }):
   if (d.mouth) {
     const [mx, my, W, tilt] = d.mouth;
     const mouth = new Group();
-    mouth.position.set(mx + d.furLen * 0.6, my, 0);
+    // Past the outer fur shell (furLen out), or the strands cover the lips and teeth.
+    mouth.position.set(mx + d.furLen * 1.15, my, 0);
     mouth.rotation.z = tilt ?? -0.25;
     head.add(mouth);
     const holeMat = new MeshPhysicalMaterial({ color: 0x3e0c12, roughness: 0.6 });
