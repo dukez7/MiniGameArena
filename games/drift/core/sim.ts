@@ -98,7 +98,7 @@ export const VBOOST = 0.82;
 const ACCEL = 0.028;
 const BRAKING = 0.02;
 /** Most yaw per tick with grip, and in a drift steering into it / out of it. */
-const TURN = 0.046;
+const TURN = 0.036;
 const DRIFT_IN = 0.07;
 const DRIFT_OUT = 0.018;
 /** How fast the yaw rate follows the keys, by sensitivity 1..10 (5 = 0.31). */
