@@ -19,6 +19,7 @@ import { Decor } from './decor.ts';
 import { rampMaterials, Space } from './space.ts';
 import { turnSigns } from './signs.ts';
 import { heightAt, RAMP_H, RAMP_LEN, STEP, VERGE, type Track } from './core/track.ts';
+import { exprFor } from './face.ts';
 import { animateCar, CAR_COLORS, fadeCar, makeKart, REAR_X, REAR_Z, type CarView } from './kart.ts';
 
 export { CAR_COLORS };
@@ -843,7 +844,7 @@ export class DriftScene {
     car.root.rotation.y = Math.atan2(p.hy, p.hx) + k * (2 - k) * Math.PI * 4;
     animateCar(car, {
       f: r.vx * p.hx + r.vy * p.hy, lat: r.vy * p.hx - r.vx * p.hy, yaw: r.yaw, steer: (r.keys & 1 ? 1 : 0) - (r.keys & 2 ? 1 : 0),
-      braking: (r.keys & 4) !== 0, boost: r.boost > 0, offroad: r.offroad, dt, now,
+      braking: (r.keys & 4) !== 0, boost: r.boost > 0, offroad: r.offroad, expr: exprFor(r, car.face), dt, now,
     });
   }
 
@@ -867,7 +868,7 @@ export class DriftScene {
     car.root.rotation.y = u.lostYaw + s * 0.9 * (r.lostSide || 1);
     car.root.rotation.z = s * 1.7;
     car.root.rotation.x = s * 1.1;
-    animateCar(car, { f: 0, lat: 0, yaw: 0, steer: 0, braking: false, boost: false, offroad: false, dt, now });
+    animateCar(car, { f: 0, lat: 0, yaw: 0, steer: 0, braking: false, boost: false, offroad: false, expr: 'hit', dt, now });
   }
 
   /** Fades a kart in and out (the blink after a respawn); the followed kart is opaque, so it turns transparent only while blinking. */

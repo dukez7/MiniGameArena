@@ -1,6 +1,7 @@
 import { DIFFS, GAMES, hostGoal, watchable, type DiffKey, type GameId, type Move } from '../games/registry.ts';
 import { NUT_COLORS } from '../games/nut/render/palette.ts';
 import { isSpace } from '../games/drift/core/track.ts';
+import { meshKeys, meshUrl } from '../games/drift/sculpt/keys.ts';
 import { cssColor, PALETTE } from '../games/liquid/render/palette.ts';
 import { beep, music, musicVol, muted, setMusicVolume, toggleMute } from './audio.ts';
 import { GameFrame } from './frame.ts';
@@ -330,7 +331,16 @@ el.codeInput.addEventListener('input', () => (el.codeInput.value = el.codeInput.
 // ---------------------------------------------------------------- lobby
 const CROWN = '<svg class="crown" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/></svg>';
 const BOT = '<span class="bot-av" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M9 17h6"/></svg></span>';
+let meshesFetched = false;
+/** Sunset Drift's driver meshes are megabytes: start fetching them while the lobby waits. */
+function prefetchDrift(r: RoomView): void {
+  if (meshesFetched || !r.rounds.some((s) => s.game === 'drift')) return;
+  meshesFetched = true;
+  for (const k of meshKeys()) document.head.append(Object.assign(document.createElement('link'), { rel: 'prefetch', href: meshUrl(k) }));
+}
+
 function renderLobby(r: RoomView): void {
+  prefetchDrift(r);
   el.roomCode.textContent = r.code;
   const host = isHost(r);
   el.playerCount.textContent = `${r.players.length}/${LIMITS.maxPlayers}`;

@@ -8,6 +8,7 @@ import {
   wantsItem, type Ev, type Input, type Run,
 } from './core/sim.ts';
 import { CP, isSpace } from './core/track.ts';
+import { loadMeshes, meshesReady } from './driver.ts';
 import { CAR_COLORS, DriftScene, type Pose } from './scene.ts';
 import { sfx } from './sfx.ts';
 
@@ -141,11 +142,23 @@ function fresh(): void {
 /** (Re)builds the scene when the racers on screen change. */
 function build(): void {
   if (!run) return;
+  if (!meshesReady()) return waitMeshes();
   const others = names.map((_, slot) => slot).filter((s) => s !== mySlot);
   const want = [mySlot, ...others];
   if (want.join() === built.join()) return;
   built = want;
   view.setTrack(run.track, want.map((slot) => ({ slot, name: names[slot] })));
+}
+
+let waiting = false;
+/** Builds once the driver meshes are in; a failed fetch retries. */
+function waitMeshes(): void {
+  if (waiting) return;
+  waiting = true;
+  loadMeshes().then(
+    () => { waiting = false; built = []; build(); },
+    () => { waiting = false; setTimeout(build, 2000); },
+  );
 }
 
 function ghostOf(slot: number): Ghost {
@@ -506,6 +519,7 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
 }
 
+loadMeshes().catch(() => undefined);
 followLang();
 if (watching) ui.board.classList.add('spectate');
 onHostMessage((m) => {
