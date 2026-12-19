@@ -195,7 +195,7 @@ const cat = (() => {
   const fur = 0x8a93a3, light = 0xeef0f4, dark = 0x464c58;
   return def({
     brow: 0x3e4450, fur, light, iris: 0x8bc34a, ring: 0x2c4a12, furLen: 0.011, slit: true,
-    eyes: { at: [0.237, 0.045, 0.115], r: 0.05 }, mouth: [0.292, -0.118, 0.055],
+    eyes: { at: [0.237, 0.045, 0.115], r: 0.05 }, mouth: [0.302, -0.138, 0.055],
     nose: { at: [0.335, -0.035, 0], r: [0.022, 0.018, 0.03], color: 0xe08096, soft: true },
     head(p) {
       const q = mz(p);
@@ -259,7 +259,7 @@ const fox = (() => {
   const fur = 0xdc6a26, light = 0xf8efe2, dark = 0x231915;
   return def({
     fur, light, iris: 0xe09a1c, ring: 0x5a2c08, furLen: 0.013,
-    eyes: { at: [0.222, 0.05, 0.11], r: 0.045 }, mouth: [0.385, -0.112, 0.06, -0.6],
+    eyes: { at: [0.222, 0.05, 0.11], r: 0.045 }, mouth: [0.431, -0.132, 0.06, -0.6],
     nose: { at: [0.465, -0.07, 0], r: [0.035, 0.03, 0.042] },
     head(p) {
       const q = mz(p);

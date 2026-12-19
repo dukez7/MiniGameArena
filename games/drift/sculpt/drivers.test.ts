@@ -19,6 +19,16 @@ describe('drivers', () => {
 
   it.each(SPECIES)('%s: hands reach the wheel', (s) => expect(DRIVERS[s].body(WHEEL_AT)).toBeLessThan(0.02));
 
+  // The driver puts the mouth furLen·1.15 forward; local y up is turned by the tilt.
+  it.each(['cat', 'fox'] as const)('%s: muzzle does not cover the teeth or tongue', (s) => {
+    const d = DRIVERS[s];
+    const [mx, my, W, t = -0.25] = d.mouth!;
+    const X = mx + d.furLen * 1.15;
+    const clear = (y: number, z: number) => d.head([X - y * Math.sin(t), my + y * Math.cos(t), z]) - d.furLen;
+    for (const z of [0, W / 2]) for (const y of [0.02, 0.035]) expect(clear(y, z)).toBeGreaterThan(-0.004);
+    expect(clear(-0.03, 0)).toBeGreaterThan(0.003);
+  });
+
   it.each(SPECIES)('%s: paints stay in 0..1', (s) => {
     for (const p of [[0.3, 0, 0], [0, 0.3, 0.1], [-0.2, -0.2, 0.2]] as const) {
       for (const c of [...DRIVERS[s].paint([...p]), ...DRIVERS[s].bodyPaint([...p])]) { expect(c).toBeGreaterThanOrEqual(0); expect(c).toBeLessThanOrEqual(1); }
