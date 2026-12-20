@@ -1,15 +1,16 @@
 // Sunset Drift's Three.js view: a coastal track at sunset, or a deck floating in space. Draws runs, never changes them. Sim (x, y) maps to world (x, 0, -y).
 import {
   ACESFilmicToneMapping, AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry,
-  DirectionalLight, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, Fog,
+  DirectionalLight, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, FogExp2,
   Group, HemisphereLight, InstancedMesh, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  Object3D, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Points, PointsMaterial,
+  type Material, Object3D, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Points, PointsMaterial,
   Scene, ShaderMaterial, SphereGeometry, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { EDGE, level, STUN_TICKS, TICK_MS, VBOOST, VMAX, type Run } from './core/sim.ts';
 import { canvasTex, Props, type Car } from './props.ts';
@@ -19,7 +20,7 @@ import { rampMaterials, Space } from './space.ts';
 import { turnSigns } from './signs.ts';
 import { heightAt, RAMP_H, RAMP_LEN, STEP, type Track } from './core/track.ts';
 import { exprFor } from './face.ts';
-import { TIERS, deviceTier, type Tier } from './coast/tier.ts';
+import { TIERS, deviceTier, lower, type Tier } from './coast/tier.ts';
 import { coastRoad, RAIL_AT } from './coast/world.ts';
 import { scatter } from './coast/scatter.ts';
 import { palm, rock as rockGeometry, shrub } from './coast/flora.ts';
@@ -33,6 +34,26 @@ const SPARKS = 220;
 const SMOKE = 120;
 const SKIDS = 700;
 const WATER_Y = -1.4;
+const COAST_EXPOSURE = 0.6;
+
+/** Ambient occlusion that skips cut-out and see-through things (leaves, grass, foam): its normal pass ignores alpha. */
+function gtao(scene: Scene, camera: PerspectiveCamera, size: number[]): GTAOPass {
+  const p = new GTAOPass(scene, camera, size[0], size[1]);
+  const hidden = p as unknown as { _overrideVisibility: () => void; _visibilityCache: Object3D[] };
+  const base = hidden._overrideVisibility.bind(p);
+  hidden._overrideVisibility = () => {
+    base();
+    scene.traverse((o) => {
+      const m = (o as Mesh).material as Material | undefined;
+      if (o.visible && m && !Array.isArray(m) && (m.transparent || m.alphaTest > 0)) {
+        o.visible = false;
+        hidden._visibilityCache.push(o);
+      }
+    });
+  };
+  p.blendIntensity = 0.8;
+  return p;
+}
 /** Sun direction: low in the west, golden hour. */
 const SUN = new Vector3().setFromSphericalCoords(1, MathUtils.degToRad(81), MathUtils.degToRad(200));
 /** Space: the star's direction, high and to the side. */
@@ -141,7 +162,10 @@ const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
 export class DriftScene {
   private renderer: WebGLRenderer;
-  readonly tier: Tier = deviceTier();
+  tier: Tier = deviceTier();
+  /** Which chain the composer was built for: 'bloom' (space) or 'gtao' (coast, high tier). */
+  private chain = '';
+  private grass: InstancedMesh | null = null;
   private scene = new Scene();
   private camera = new PerspectiveCamera(60, 1, 0.3, 4000);
   private fx = new Fx();
@@ -150,7 +174,7 @@ export class DriftScene {
   private space = new Space(this.fx);
   private spaceOn = false;
   private hemi: HemisphereLight;
-  private fog = new Fog(0xe8a98a, 240, 1600);
+  private fog = new FogExp2(0xe3ad90, 0.00055);
   /** Bloom, in space only; dropped on a slow device. */
   private composer: EffectComposer | null = null;
   private bloomCut = false;
@@ -204,7 +228,7 @@ export class DriftScene {
     const r = (this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }));
     r.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     r.toneMapping = ACESFilmicToneMapping;
-    r.toneMappingExposure = 0.6;
+    r.toneMappingExposure = COAST_EXPOSURE;
     r.shadowMap.enabled = true;
     r.shadowMap.type = PCFShadowMap;
     canvas.addEventListener('webglcontextlost', (e) => {
@@ -269,7 +293,7 @@ export class DriftScene {
     s.add((this.hemi = new HemisphereLight(0xffc09a, 0x5a4a50, 1.3)));
     const sun = (this.sun = new DirectionalLight(0xffa066, 3.4));
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.setScalar(TIERS[this.tier].shadow);
     Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 10, far: 400 });
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.04;
@@ -378,7 +402,7 @@ export class DriftScene {
     this.hemi.intensity = space ? 1.1 : 1.3;
     this.sun.color.set(space ? 0xfff0e0 : 0xffa066);
     this.sun.intensity = space ? 3 : 3.4;
-    this.renderer.toneMappingExposure = space ? 0.95 : 0.6;
+    this.renderer.toneMappingExposure = space ? 0.95 : COAST_EXPOSURE;
     this.light();
   }
 
@@ -652,6 +676,7 @@ export class DriftScene {
       grassMesh.setColorAt(i / 2, c.setHSL(0.2 + rnd() * 0.05, 0.4, 0.4 + rnd() * 0.15));
     }
     grassMesh.name = 'grass';
+    this.grass = grassMesh;
     grassMesh.receiveShadow = true;
     this.world.add(grassMesh);
 
@@ -1013,16 +1038,22 @@ export class DriftScene {
     this.shoreTime.value = now / 1000;
     this.sky.material.uniforms.time.value = now / 1000;
 
-    if (this.spaceOn && !this.bloomCut) {
-      if (!this.composer) {
+    const want = this.spaceOn ? (this.bloomCut ? '' : 'bloom') : TIERS[this.tier].gtao ? 'gtao' : '';
+    if (want !== this.chain) {
+      this.composer?.dispose();
+      this.composer = null;
+      this.chain = want;
+      if (want) {
         const c = (this.composer = new EffectComposer(this.renderer));
         c.addPass(new RenderPass(this.scene, this.camera));
-        c.addPass(new UnrealBloomPass(new Vector2(256, 256), 0.7, 0.5, 0.85));
+        if (want === 'bloom') c.addPass(new UnrealBloomPass(new Vector2(256, 256), 0.7, 0.5, 0.85));
+        else c.addPass(gtao(this.scene, this.camera, this.size));
         c.addPass(new OutputPass());
         c.setSize(this.size[0], this.size[1]);
       }
-      this.composer.render(dt);
-    } else this.renderer.render(this.scene, this.camera);
+    }
+    if (this.composer) this.composer.render(dt);
+    else this.renderer.render(this.scene, this.camera);
   }
 
   /** Pose of the coasting car `T` seconds into the cut scene: it slows down along the track and drifts to its centre. */
@@ -1195,6 +1226,14 @@ export class DriftScene {
       this.sun.shadow.map?.dispose();
       this.sun.shadow.map = null;
       this.size = [0, 0];
+      s.since = 0;
+      return;
+    }
+    // Then a step down the quality tiers: GTAO off, half the grass.
+    if (s.since > 2 && this.tier !== 'low') {
+      this.tier = lower(this.tier);
+      if (this.grass) this.grass.count = Math.min(this.grass.count, Math.floor(this.grass.count / 2));
+      s.since = 0;
     }
   }
 }
