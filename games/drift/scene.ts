@@ -22,6 +22,8 @@ import { heightAt, RAMP_H, RAMP_LEN, STEP, VERGE, type Track } from './core/trac
 import { exprFor } from './face.ts';
 import { TIERS, deviceTier, type Tier } from './coast/tier.ts';
 import { coastRoad } from './coast/world.ts';
+import { scatter } from './coast/scatter.ts';
+import { tex } from './coast/load.ts';
 import { animateCar, CAR_COLORS, fadeCar, makeKart, REAR_X, REAR_Z, type CarView } from './kart.ts';
 
 export { CAR_COLORS };
@@ -588,8 +590,10 @@ export class DriftScene {
     };
     const pos = new Float32Array((GX + 1) * (GY + 1) * 3);
     const col = new Float32Array((GX + 1) * (GY + 1) * 3);
+    const uv = new Float32Array((GX + 1) * (GY + 1) * 2);
     const heights = new Float32Array((GX + 1) * (GY + 1));
-    const grass = new Color(0x5f8a3a), grass2 = new Color(0x86a04a), sand = new Color(0xe2c695), wet = new Color(0xa88a62), rock = new Color(0x8a7a6c);
+    const lush = new Float32Array((GX + 1) * (GY + 1));
+    const grass = new Color(0x56782c), grass2 = new Color(0x8b9a45), dry = new Color(0xb59f5c), sand = new Color(0xe6cd98), wet = new Color(0xa48660), rock = new Color(0x8a7f74);
     const c = new Color();
     for (let j = 0; j <= GY; j++) {
       for (let i = 0; i <= GX; i++) {
@@ -611,12 +615,14 @@ export class DriftScene {
         const k = j * (GX + 1) + i;
         heights[k] = h;
         pos.set([x, h, -y], k * 3);
+        uv.set([x / 6, y / 6], k * 2);
         const n2 = noise(x / 25 + 9, y / 25);
-        c.copy(grass).lerp(grass2, n2);
-        if (!inn) c.lerp(sand, MathUtils.smoothstep(d, 18 + n2 * 30, 45 + n2 * 30));
-        if (h < WATER_Y + 0.6) c.lerp(wet, MathUtils.smoothstep(WATER_Y + 0.6 - h, 0, 0.8));
-        if (h > 9) c.lerp(rock, MathUtils.smoothstep(h, 9, 18) * 0.8);
-        c.lerp(rock, MathUtils.smoothstep(bank, 1.2, 4) * 0.85);
+        c.copy(grass).lerp(grass2, n2).lerp(dry, MathUtils.smoothstep(noise(x / 60 - 4, y / 60), 0.55, 0.85) * 0.7);
+        const sandy = inn ? 0 : MathUtils.smoothstep(d, 18 + n2 * 30, 45 + n2 * 30);
+        const damp = h < WATER_Y + 0.6 ? MathUtils.smoothstep(WATER_Y + 0.6 - h, 0, 0.8) : 0;
+        const rocky = Math.max(h > 9 ? MathUtils.smoothstep(h, 9, 18) * 0.8 : 0, MathUtils.smoothstep(bank, 1.2, 4) * 0.85);
+        c.lerp(sand, sandy).lerp(wet, damp).lerp(rock, rocky);
+        lush[k] = (1 - sandy) * (1 - damp) * (1 - rocky);
         col.set([c.r, c.g, c.b], k * 3);
       }
     }
@@ -628,9 +634,12 @@ export class DriftScene {
     const tg = new BufferGeometry();
     tg.setAttribute('position', new Float32BufferAttribute(pos, 3));
     tg.setAttribute('color', new Float32BufferAttribute(col, 3));
+    tg.setAttribute('uv', new Float32BufferAttribute(uv, 2));
     tg.setIndex(idx);
     tg.computeVertexNormals();
-    const ground = new Mesh(tg, new MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
+    const ground = new Mesh(tg, new MeshStandardMaterial({
+      vertexColors: true, roughness: 0.95, map: tex('grain'), normalMap: tex('terrain-normal'), normalScale: new Vector2(0.8, 0.8),
+    }));
     ground.receiveShadow = true;
     this.world.add(ground);
     const hAt = (x: number, y: number) => {
@@ -638,6 +647,24 @@ export class DriftScene {
       const j = Math.round(((y - (minY - pad)) / H) * GY);
       return i < 0 || j < 0 || i > GX || j > GY ? -9 : heights[j * (GX + 1) + i];
     };
+    const lushAt = (x: number, y: number) => {
+      const i = Math.round(((x - (minX - pad)) / W) * GX);
+      const j = Math.round(((y - (minY - pad)) / H) * GY);
+      return i < 0 || j < 0 || i > GX || j > GY ? 0 : lush[j * (GX + 1) + i];
+    };
+    const tufts = scatter(TIERS[this.tier].grass, rnd, (x, y) => dist(x, y) > hw + VERGE + 1.5 && lushAt(x, y) > 0.7 && hAt(x, y) > WATER_Y + 0.3,
+      [minX - 60, minY - 60, maxX + 60, maxY + 60]);
+    const grassMesh = new InstancedMesh(tuftGeometry(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: DoubleSide }), tufts.length / 2);
+    for (let i = 0; i < tufts.length; i += 2) {
+      o.position.set(tufts[i], hAt(tufts[i], tufts[i + 1]) - 0.05, -tufts[i + 1]);
+      o.rotation.set(0, rnd() * Math.PI * 2, 0);
+      o.scale.setScalar(0.6 + rnd() * 0.7);
+      o.updateMatrix();
+      grassMesh.setMatrixAt(i / 2, o.matrix);
+      grassMesh.setColorAt(i / 2, c.setHSL(0.2 + rnd() * 0.05, 0.4, 0.4 + rnd() * 0.15));
+    }
+    grassMesh.receiveShadow = true;
+    this.world.add(grassMesh);
 
     // Palms, bushes and rocks; nothing within reach of the road.
     const [trunkG, leafG] = palmGeometry();
@@ -1181,4 +1208,20 @@ export class DriftScene {
       this.size = [0, 0];
     }
   }
+}
+
+/** Five thin blades fanned out, darker at the root. */
+function tuftGeometry(): BufferGeometry {
+  const pos: number[] = [], col: number[] = [];
+  for (let b = 0; b < 5; b++) {
+    const a = (b / 5) * Math.PI, lean = 0.15 + (b % 3) * 0.1, h = 0.45 + (b % 2) * 0.2;
+    const cx = Math.cos(a) * 0.06, cz = Math.sin(a) * 0.06;
+    pos.push(-cx, 0, -cz, cx, 0, cz, Math.cos(a + 1.6) * lean, h, Math.sin(a + 1.6) * lean);
+    col.push(0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 1, 1, 1);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
 }
