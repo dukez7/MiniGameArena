@@ -25,6 +25,7 @@ import { coastRoad, RAIL_AT } from './coast/world.ts';
 import { scatter } from './coast/scatter.ts';
 import { palm, rock as rockGeometry, shrub } from './coast/flora.ts';
 import { foamMaterial, shoreGeometry } from './coast/foam.ts';
+import { sway } from './coast/wind.ts';
 import { tex } from './coast/load.ts';
 import { animateCar, CAR_COLORS, fadeCar, makeKart, REAR_X, REAR_Z, type CarView } from './kart.ts';
 
@@ -666,7 +667,7 @@ export class DriftScene {
     };
     const tufts = scatter(TIERS[this.tier].grass, rnd, (x, y) => dist(x, y) > hw + RAIL_AT + 1.6 && lushAt(x, y) > 0.7 && hAt(x, y) > WATER_Y + 0.3,
       [minX - 60, minY - 60, maxX + 60, maxY + 60]);
-    const grassMesh = new InstancedMesh(tuftGeometry(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: DoubleSide }), tufts.length / 2);
+    const grassMesh = new InstancedMesh(tuftGeometry(), sway(new MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: DoubleSide }), this.shoreTime, 0.12, 'position.y'), tufts.length / 2);
     for (let i = 0; i < tufts.length; i += 2) {
       o.position.set(tufts[i], hAt(tufts[i], tufts[i + 1]) - 0.05, -tufts[i + 1]);
       o.rotation.set(0, rnd() * Math.PI * 2, 0);
@@ -686,11 +687,13 @@ export class DriftScene {
     const stones = [0, 1, 2].map(() => rockGeometry(rnd));
     const PALMS = 60, SHRUBS = 140, ROCKS = 50;
     const trunkMat = new MeshStandardMaterial({ color: 0x9a7b58, vertexColors: true, roughness: 0.92 });
-    const leafMat = new MeshStandardMaterial({ map: tex('leaf'), alphaTest: 0.3, side: DoubleSide, roughness: 0.75 });
+    const leaf = () => new MeshStandardMaterial({ map: tex('leaf'), alphaTest: 0.3, side: DoubleSide, roughness: 0.75 });
+    const leafMat = sway(leaf(), this.shoreTime, 0.28, 'pow(1.0 - uv.y, 2.0)');
+    const bushMat = sway(leaf(), this.shoreTime, 0.07, '1.0 - uv.y');
     const rockMat = new MeshStandardMaterial({ color: 0x9a8f82, vertexColors: true, roughness: 0.95 });
     const trunks = palms.map((p) => new InstancedMesh(p.trunk, trunkMat, PALMS));
     const crowns = palms.map((p) => new InstancedMesh(p.leaves, leafMat, PALMS));
-    const clumps = shrubs.map((g) => new InstancedMesh(g, leafMat, SHRUBS));
+    const clumps = shrubs.map((g) => new InstancedMesh(g, bushMat, SHRUBS));
     const boulders = stones.map((g) => new InstancedMesh(g, rockMat, ROCKS));
     const np = [0, 0, 0], ns = [0, 0], nr = [0, 0, 0];
     const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);

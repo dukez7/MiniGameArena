@@ -471,7 +471,7 @@ export class Props {
       }
       if (q.boost > 0 && now - c.trail > 24) {
         c.trail = now;
-        fx.glowAt(new Vector3(p.x - p.hx * 1.9, gy + 0.5, -(p.y - p.hy * 1.9)), Math.random() < 0.5 ? 0xff8a2a : 0xffd36a, 0.7, 0.25, 1);
+        fx.glowAt(new Vector3(p.x - p.hx * 1.9, gy + 0.5, -(p.y - p.hy * 1.9)), Math.random() < 0.5 ? 0xff8a2a : 0xffd36a, 0.4, 0.2, 1);
       }
 
       // Shield bubble: pops in with an overshoot and breathes while it lasts.

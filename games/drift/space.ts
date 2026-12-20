@@ -17,6 +17,7 @@ import { asteroid } from './coast/flora.ts';
 
 const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const hot = (c: number, k: number) => new Color(c).multiplyScalar(k);
+const ROCK_O = new Object3D(), ROCK_AX = new Vector3();
 
 function mulberry(a: number) {
   return () => {
@@ -179,6 +180,8 @@ export class Space {
   private arms: ArmView[] = [];
   private meteors: MeteorView[] = [];
   private rocks: Group | null = null;
+  /** Per asteroid: x, y, z, scale, tumble axis (3), tumble rate, bob height, phase. */
+  private drift = new Float32Array(0);
   private holes = new Map<number, HoleView>();
   private waves = new Map<number, WaveView>();
   private bolts = new Map<number, Sprite>();
@@ -408,15 +411,16 @@ export class Space {
     const shapes = [3, 5, 8].map((seed) => new InstancedMesh(rockGeometry(seed), rockMat, ROCKS / 2));
     const rocks = (this.rocks = new Group());
     rocks.add(...shapes);
-    const o = new Object3D();
+    this.drift = new Float32Array(ROCKS * 10);
+    const ax = new Vector3();
     for (let k = 0; k < ROCKS; k++) {
       const i = Math.floor(rnd() * n);
-      o.position.copy(P(i, (rnd() < 0.5 ? -1 : 1) * (hw + 40 + rnd() * 160), -50 + rnd() * 90));
-      o.rotation.set(rnd() * 6, rnd() * 6, 0);
-      o.scale.setScalar(1 + rnd() * rnd() * 9);
-      o.updateMatrix();
-      shapes[k % 3].setMatrixAt(Math.floor(k / 3), o.matrix);
+      const p = P(i, (rnd() < 0.5 ? -1 : 1) * (hw + 40 + rnd() * 160), -50 + rnd() * 90);
+      const sc = 1 + rnd() * rnd() * 9;
+      ax.set(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize();
+      this.drift.set([p.x, p.y, p.z, sc, ax.x, ax.y, ax.z, (0.15 + rnd() * 0.5) / Math.sqrt(sc), 0.6 + rnd() * 2.2, rnd() * 6.28], k * 10);
     }
+    this.floatRocks(0);
     shapes.forEach((m, j) => { m.count = Math.floor((ROCKS - j + 2) / 3); });
     world.add(rocks);
 
@@ -486,6 +490,21 @@ export class Space {
     }
   }
 
+  /** Asteroids bob on slow swells and tumble about their own axes; big ones turn slower. */
+  private floatRocks(s: number): void {
+    const shapes = this.rocks!.children as InstancedMesh[], d = this.drift;
+    for (let k = 0; k * 10 < d.length; k++) {
+      const j = k * 10, ph = d[j + 9];
+      ROCK_O.position.set(d[j] + Math.sin(s * 0.11 + ph) * 1.5, d[j + 1] + Math.sin(s * 0.35 + ph) * d[j + 8], d[j + 2] + Math.cos(s * 0.09 + ph) * 1.5);
+      ROCK_AX.set(d[j + 4], d[j + 5], d[j + 6]);
+      ROCK_O.quaternion.setFromAxisAngle(ROCK_AX, ph + s * d[j + 7]);
+      ROCK_O.scale.setScalar(d[j + 3]);
+      ROCK_O.updateMatrix();
+      shapes[k % 3].setMatrixAt(Math.floor(k / 3), ROCK_O.matrix);
+    }
+    for (const m of shapes) m.instanceMatrix.needsUpdate = true;
+  }
+
   /** Per frame: arms, meteors, the events' effects and the space effects on each kart. `r` is the followed run. */
   update(r: Run, tick: number, cars: Car[], cam: Camera, now: number): void {
     const t = this.track;
@@ -495,7 +514,7 @@ export class Space {
     this.last = now;
     this.sky.position.copy(cam.position);
     for (const m of this.swirls) m.uniforms.time.value = s;
-    if (this.rocks) this.rocks.rotation.y += dt * 0.002;
+    if (this.rocks) this.floatRocks(s);
     const fx = this.fx;
 
     t.arms.forEach((a, k) => {

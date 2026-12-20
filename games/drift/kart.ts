@@ -2,11 +2,12 @@
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry,
   DoubleSide, Group, LatheGeometry, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry,
-  Sprite, SpriteMaterial, SRGBColorSpace, TorusGeometry, TubeGeometry, Vector2, Vector3, type Material,
+  ShaderMaterial, Sprite, SpriteMaterial, SRGBColorSpace, TorusGeometry, TubeGeometry, Vector2, Vector3, type Material,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { makeDriver, mesh, type Driver } from './driver.ts';
 import { newFaceMem, type Expr, type FaceMem } from './face.ts';
+import { FLAME_GEO, FLAME_TIME, flameMaterial } from './flame.ts';
 import { SPECIES } from './sculpt/drivers.ts';
 import { FRONT, REAR, TRACK } from './sculpt/hull.ts';
 
@@ -133,7 +134,10 @@ export interface CarView {
   steer: Group[];
   wheel: Group;
   brake: MeshPhysicalMaterial;
-  flames: Sprite[];
+  /** Outer and core cone per pipe. */
+  flames: Mesh[];
+  glows: Sprite[];
+  flameK: number;
   tag?: Sprite;
   mats: Material[];
   face: FaceMem;
@@ -143,6 +147,7 @@ export interface CarView {
   roll: number;
   rollV: number;
   lean: number;
+  look: number;
   lastF: number;
   spin: number;
 }
@@ -184,7 +189,6 @@ export function makeKart(slot: number, ghost: boolean, name?: string): CarView {
   }
   for (const s of [-1, 1]) kart.add(tube([V(FRONT, 0.19, s * 0.38), V(FRONT, 0.19, s * 0.52)], 0.022, mats.steel));
   at(new Mesh(new CylinderGeometry(0.026, 0.026, 1.1, 16).rotateX(Math.PI / 2), mats.steel), REAR, 0.2, 0, kart);
-  kart.add(tube([V(-0.92, 0.2, -0.4), V(-1.02, 0.22, 0), V(-0.92, 0.2, 0.4)], 0.02, mats.frame));
 
   // Front: headlights in chrome bezels, a grille, number roundels on the nose and flanks.
   const lamp = new MeshPhysicalMaterial({ color: 0xffffff, emissive: 0xfff1d8, emissiveIntensity: 1.4, roughness: 0.05, clearcoat: 1 });
@@ -237,13 +241,21 @@ export function makeKart(slot: number, ghost: boolean, name?: string): CarView {
   driver.root.position.copy(SEAT);
   body.add(driver.root);
 
-  const flames: Sprite[] = [];
+  const flames: Mesh[] = [], glows: Sprite[] = [];
   for (const z of [-0.13, 0.13]) {
-    const f = new Sprite(new SpriteMaterial({ map: p.flame, transparent: true, blending: AdditiveBlending, depthWrite: false }));
-    f.position.set(EXHAUST[0], EXHAUST[1], z);
-    f.visible = false;
-    body.add(f);
-    flames.push(f);
+    for (const core of [false, true]) {
+      const f = new Mesh(FLAME_GEO, flameMaterial(core));
+      f.position.set(EXHAUST[0], EXHAUST[1], z);
+      f.visible = false;
+      f.renderOrder = 2;
+      body.add(f);
+      flames.push(f);
+    }
+    const g = new Sprite(new SpriteMaterial({ map: p.flame, transparent: true, blending: AdditiveBlending, depthWrite: false }));
+    g.position.set(EXHAUST[0] - 0.04, EXHAUST[1], z);
+    g.visible = false;
+    body.add(g);
+    glows.push(g);
   }
 
   const shadow = new Mesh(new PlaneGeometry(3.6, 2.6), new MeshBasicMaterial({ map: p.shadow, transparent: true, depthWrite: false, opacity: ghost ? 0.25 : 0.55 }));
@@ -276,15 +288,15 @@ export function makeKart(slot: number, ghost: boolean, name?: string): CarView {
   root.traverse((o) => {
     const m = (o as Mesh).material;
     if (m) for (const x of [m].flat()) all.add(x);
-    if ((o as Mesh).isMesh && o !== shadow) o.castShadow = !ghost;
+    if ((o as Mesh).isMesh && o !== shadow && !flames.includes(o as Mesh)) o.castShadow = !ghost;
   });
   for (const m of all) {
     if (ghost && !m.transparent) Object.assign(m, { transparent: true, opacity: 0.45, depthWrite: false });
     m.userData.op = m.opacity;
   }
   return {
-    root, body, driver, wheels, steer, wheel: sw, brake, flames, tag, mats: [...all], face: newFaceMem(), slot,
-    pitch: 0, pitchV: 0, roll: 0, rollV: 0, lean: 0, lastF: 0, spin: 0,
+    root, body, driver, wheels, steer, wheel: sw, brake, flames, glows, flameK: 0, tag, mats: [...all], face: newFaceMem(), slot,
+    pitch: 0, pitchV: 0, roll: 0, rollV: 0, lean: 0, look: 0, lastF: 0, spin: 0,
   };
 }
 
@@ -305,10 +317,18 @@ export function animateCar(c: CarView, o: { f: number; lat: number; yaw: number;
   const bump = o.offroad ? Math.sin(o.now / 37) * 0.02 + Math.sin(o.now / 23) * 0.013 : 0;
   c.body.rotation.z = c.pitch;
   c.body.rotation.x = c.roll;
-  c.body.position.y = 0.013 + bump - Math.abs(c.pitch) * 0.27;
+  const idle = Math.max(0, 1 - Math.abs(o.f) * 4);
+  c.body.position.y = 0.013 + bump - Math.abs(c.pitch) * 0.27 + Math.sin(o.now / 19) * 0.003 * idle;
   c.lean += (-o.steer * 0.16 + c.roll * 1.5 - c.lean) * Math.min(1, dt * 8);
-  const d = c.driver;
+  const d = c.driver, ease = Math.min(1, dt * 6), ph = c.slot * 1.3;
   d.root.rotation.x = c.lean;
+  d.root.rotation.z += ((o.boost ? 0.08 : 0) - c.pitch * 1.5 - d.root.rotation.z) * ease;
+  d.root.scale.y = 1 + Math.sin(o.now / 650 + ph) * 0.012;
+  d.root.position.y = SEAT.y + (o.cheer ? Math.abs(Math.sin(o.now / 150 + ph)) * 0.07 : 0);
+  const shake = o.expr === 'hit' ? Math.sin(o.now / 45) * 0.25 : 0;
+  const wave = o.cheer ? Math.sin(o.now / 210 + ph) * 0.3 : 0;
+  c.look += (o.steer * 0.35 - c.look) * ease;
+  d.head.rotation.y = c.look + shake + wave;
   d.head.rotation.x = c.lean * 0.8;
   d.head.rotation.z = -c.pitch * 3 + (o.boost ? 0.12 : 0) + (o.cheer ? 0.2 : 0);
   d.head.position.y = 0.9 + bump * 2;
@@ -319,12 +339,20 @@ export function animateCar(c: CarView, o: { f: number; lat: number; yaw: number;
   for (const w of c.wheels) w.rotation.z = c.spin;
   for (const s of c.steer) s.rotation.y += (o.steer * 0.45 - s.rotation.y) * Math.min(1, dt * 14);
   c.brake.emissiveIntensity = o.braking ? 2.6 : 0.9;
-  for (const f of c.flames) {
-    f.visible = o.boost;
-    if (o.boost) {
-      const s = (0.6 + Math.random() * 0.45) / KART_SCALE;
-      f.scale.set(s * 1.1, s * 0.55, 1);
-    }
+  FLAME_TIME.value = o.now / 1000;
+  c.flameK = o.boost ? Math.min(1, c.flameK + dt * 9) : Math.max(0, c.flameK - dt * 5);
+  const k = c.flameK, on = k > 0.01, fade = c.mats[0] ? c.mats[0].opacity / c.mats[0].userData.op : 1;
+  c.flames.forEach((f, i) => {
+    f.visible = on;
+    if (!on) return;
+    const core = i % 2 === 1, pulse = 0.9 + 0.12 * Math.sin(o.now / 31 + i * 1.7) + 0.06 * Math.sin(o.now / 13 + i);
+    const len = (core ? 0.45 : 0.95) * (0.4 + 0.6 * k) * pulse, r = (core ? 0.032 : 0.075) * (0.7 + 0.3 * k);
+    f.scale.set(len, r, r);
+    (f.material as ShaderMaterial).uniforms.k.value = k * fade;
+  });
+  for (const g of c.glows) {
+    g.visible = on;
+    if (on) g.scale.setScalar((0.3 + 0.05 * Math.sin(o.now / 23)) * k);
   }
 }
 
