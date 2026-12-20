@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { BEAK_COLOR, DRIVERS, SPECIES, beakSdf, lin, noseSdf } from '../games/drift/sculpt/drivers.ts';
 import { HULL_BOUNDS, hullMask, hullSdf } from '../games/drift/sculpt/hull.ts';
 import { encodeMesh } from '../games/drift/sculpt/mesh.ts';
-import { asphalt, grain, kerb, leaf, terrainNormal, type Pix } from '../games/drift/coast/tex.ts';
+import { asphalt, deck, grain, kerb, leaf, terrainNormal, type Pix } from '../games/drift/coast/tex.ts';
 import { encodePng } from './png.ts';
 import { polygonize, type Paint, type Sdf, type Vec3 } from '../games/drift/sculpt/sdf.ts';
 
@@ -35,12 +35,14 @@ export function bakeAll(outDir: string): { key: string; bytes: number }[] {
   });
 }
 
-/** Coast textures as PNGs: grey where the texture is grey (one channel), RGB normals, RGBA leaf. */
+/** Map textures as PNGs: grey where the texture is grey (one channel), RGB normals, RGBA leaf. */
 export function bakeTextures(outDir: string): { key: string; bytes: number }[] {
   mkdirSync(outDir, { recursive: true });
   const all: [string, Pix, 1 | 3 | 4][] = [];
   for (const size of [1024, 512] as const) {
-    const a = asphalt(size);
+    const a = asphalt(size), d = deck(size);
+    const grey = (p: Pix) => ({ ...p, data: p.data.map((v, i) => (i % 4 === 0 ? p.data[i + 1] : v)) });
+    all.push([`deck-map-${size}`, d.map, 3], [`deck-rough-${size}`, grey(d.rough), 1], [`deck-normal-${size}`, d.normal, 3]);
     all.push([`asphalt-map-${size}`, a.map, 1], [`asphalt-rough-${size}`, { ...a.rough, data: a.rough.data.map((v, i) => (i % 4 === 0 ? a.rough.data[i + 1] : v)) }, 1], [`asphalt-normal-${size}`, a.normal, 3]);
   }
   all.push(['grain', grain(512), 1], ['terrain-normal', terrainNormal(512), 3], ['kerb', kerb(), 3], ['leaf', leaf(), 4]);

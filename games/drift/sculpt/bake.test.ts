@@ -22,7 +22,7 @@ it('bakes every key within the size budget', () => {
 it('bakes every coast texture as a PNG', () => {
   const out = mkdtempSync(join(tmpdir(), 'drift-tex-'));
   const r = bakeTextures(out);
-  expect(r.map((x) => x.key).sort()).toEqual([...new Set([...texKeys(1024), ...texKeys(512)])].sort());
+  expect(r.map((x) => x.key).sort()).toEqual([...new Set([1024, 512].flatMap((s) => [...texKeys(s as 1024 | 512), ...texKeys(s as 1024 | 512, true)]))].sort());
   for (const x of r) expect([...readFileSync(join(out, `${x.key}.png`)).subarray(1, 4)]).toEqual([80, 78, 71]);
   expect(r.reduce((s, x) => s + x.bytes, 0)).toBeLessThan(12 * 1024 * 1024);
 }, 120_000);

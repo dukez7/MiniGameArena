@@ -64,6 +64,38 @@ export function asphalt(size: number): { map: Pix; rough: Pix; normal: Pix } {
   return { map, rough, normal };
 }
 
+/** Space deck tile, deck width across × 16 m along: 4×4 brushed steel plates, dark seams, rivets, worn lanes, a dashed centre line. */
+export function deck(size: number): { map: Pix; rough: Pix; normal: Pix } {
+  const k = 1024 / size;
+  const seam = (u: number) => Math.abs(u * 4 - Math.round(u * 4)) / 4;
+  const rivet = (u: number, v: number) => {
+    const [du, dv] = [seam(u) - 0.03, seam(v) - 0.03];
+    return Math.hypot(du, dv) < 0.0045 ? 1 : 0;
+  };
+  const dash = (u: number, v: number) => (Math.abs(u - 0.5) < 0.008 && v % 0.5 < 0.22 ? 1 : 0);
+  const plate = (u: number, v: number) => hash(Math.floor(u * 4) & 3, Math.floor(v * 4) & 3);
+  const map = fill(size, size, (x, y) => {
+    const u = x / size, v = y / size, X = x * k, Y = y * k;
+    const gap = Math.min(seam(u), seam(v));
+    let c = 0.3 + (plate(u, v) - 0.5) * 0.08 + (fbm(X / 3, Y / 64, 3, Math.round(1024 / 3)) - 0.5) * 0.08 + (hash(x, y) - 0.5) * 0.03;
+    c *= 1 - 0.3 * sst(0.035, 0, gap) * (0.5 + fbm(X / 24, Y / 24, 3, Math.round(1024 / 24)));
+    c *= 1 - 0.18 * wear(u) * (0.6 + 0.4 * fbm(X / 16, Y / 64, 3, 64));
+    if (gap < 0.005) c *= 0.35;
+    c += (0.42 - c) * rivet(u, v);
+    const d = dash(u, v);
+    return [c * 0.92 + d * (0.5 - c * 0.92), c * 0.96 + d * (0.85 - c * 0.96), c * 1.08 + d * (0.95 - c * 1.08)];
+  });
+  const rough = fill(size, size, (x, y) => {
+    const u = x / size, v = y / size;
+    return [1, Math.min(seam(u), seam(v)) < 0.005 ? 0.9 : 0.34 + 0.12 * wear(u) + 0.1 * fbm((x * k) / 8, (y * k) / 96, 3, 128) - 0.1 * rivet(u, v) + 0.15 * dash(u, v), 0];
+  });
+  const normal = normals(size, size, (x, y) => {
+    const u = x / size, v = y / size;
+    return (Math.min(seam(u), seam(v)) < 0.005 ? -1 : 0) + rivet(u, v) * 0.7 + fbm((x * k) / 2, (y * k) / 80, 2, 512) * 0.15;
+  }, 2.5 / k);
+  return { map, rough, normal };
+}
+
 export const grain = (size: number): Pix => {
   const k = 512 / size;
   return fill(size, size, (x, y) => { const g = 0.86 + 0.22 * fbm((x * k) / 24, (y * k) / 24, 5, Math.round(512 / 24)) + (hash(x, y) - 0.5) * 0.08; return [g, g, g]; });

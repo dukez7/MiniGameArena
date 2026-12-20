@@ -11,6 +11,9 @@ import {
 import { GAP, METEOR_EVERY, RAIL_L, RAIL_R, RAMP_LEN, STEP, type Track } from './core/track.ts';
 import type { Fx } from './fx.ts';
 import { canvasTex, type Car } from './props.ts';
+import type { TexSize } from './coast/keys.ts';
+import { tex } from './coast/load.ts';
+import { asteroid } from './coast/flora.ts';
 
 const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const hot = (c: number, k: number) => new Color(c).multiplyScalar(k);
@@ -43,19 +46,8 @@ export function glowSprite(color: number, size: number, opacity = 1): Sprite {
   return s;
 }
 
-/** A lumpy rock; the bumps come from the vertex positions, so every rock of a size looks the same. */
-export function rockGeometry(detail = 1): BufferGeometry {
-  const g = new IcosahedronGeometry(1, detail);
-  const p = g.attributes.position as BufferAttribute;
-  const v = new Vector3();
-  for (let k = 0; k < p.count; k++) {
-    v.fromBufferAttribute(p, k);
-    v.multiplyScalar(0.75 + 0.45 * Math.abs(Math.sin(v.x * 5.1 + v.y * 3.3 + v.z * 7.7)));
-    p.setXYZ(k, v.x, v.y, v.z);
-  }
-  g.computeVertexNormals();
-  return g;
-}
+/** A cratered rock, the same for the same seed. */
+export const rockGeometry = (seed = 1): BufferGeometry => asteroid(mulberry(seed));
 
 /** An item crystal: a glassy octahedron with a bright core and a halo. */
 export function crystal(color: number): Group {
@@ -123,6 +115,60 @@ interface CarFx { warp: number; jump: number; knock: number; lost: boolean; froz
 
 const SPECKS = 48;
 
+/** Light comes from here in space (the scene's sun), for the planets' day and night sides. */
+const SUN_DIR = new Vector3(800, 900, 400).normalize();
+const NOISE = `
+  float h3(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+  float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
+    return mix(mix(mix(h3(i), h3(i+vec3(1,0,0)), f.x), mix(h3(i+vec3(0,1,0)), h3(i+vec3(1,1,0)), f.x), f.y),
+               mix(mix(h3(i+vec3(0,0,1)), h3(i+vec3(1,0,1)), f.x), mix(h3(i+vec3(0,1,1)), h3(i+vec3(1,1,1)), f.x), f.y), f.z); }
+  float fb(vec3 p){ float s = 0., a = .5; for (int k = 0; k < 5; k++){ s += a * n3(p); p *= 2.07; a *= .5; } return s; }`;
+
+/** 0: a banded gas giant with turbulent belts; 1: a grey cratered moon. Lit by the sun with a soft terminator. */
+function planetMaterial(kind: 0 | 1): ShaderMaterial {
+  return new ShaderMaterial({
+    uniforms: { sun: { value: SUN_DIR } },
+    vertexShader: `varying vec3 vO; varying vec3 vN;
+      void main(){ vO = normalize(position); vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+    fragmentShader: `uniform vec3 sun; varying vec3 vO; varying vec3 vN; ${NOISE}
+      void main(){
+        vec3 c;
+        if (${kind === 0 ? 'true' : 'false'}) {
+          float warp = fb(vO * 3.1 + 2.) - .5;
+          float lat = vO.y + warp * .22 + (fb(vO * 9. + 7.) - .5) * .05;
+          float b = sin(lat * 23.) * .5 + .5, b2 = sin(lat * 61. + 1.3) * .5 + .5;
+          c = mix(vec3(.42, .16, .06), vec3(.86, .52, .26), b);
+          c = mix(c, vec3(.95, .8, .6), b2 * .25);
+          c *= .85 + .3 * fb(vO * 14.);
+        } else {
+          float m = fb(vO * 4.), cr = smoothstep(.62, .7, fb(vO * 11. + 3.)) - smoothstep(.7, .78, fb(vO * 11. + 3.));
+          c = vec3(.55, .57, .62) * (.7 + .5 * m) * (1. - .25 * cr);
+        }
+        float lit = smoothstep(-.15, .35, dot(normalize(vN), sun));
+        gl_FragColor = vec4(c * (.05 + .8 * lit), 1.);
+      }`,
+  });
+}
+
+/** A thin glowing shell around a planet, brightest at the limb and on the day side. */
+function atmosphere(color: number): ShaderMaterial {
+  return new ShaderMaterial({
+    uniforms: { sun: { value: SUN_DIR }, tint: { value: new Color(color) } },
+    side: BackSide, transparent: true, depthWrite: false, blending: AdditiveBlending,
+    vertexShader: `varying vec3 vN; varying vec3 vP;
+      void main(){ vN = normalize(mat3(modelMatrix) * normal); vP = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }`,
+    fragmentShader: `uniform vec3 sun; uniform vec3 tint; varying vec3 vN; varying vec3 vP;
+      void main(){
+        vec3 v = normalize(cameraPosition - vP);
+        // Zero at the shell's own outline, peaking just inside it: a haze, not a drawn ring.
+        float a = abs(dot(normalize(vN), v));
+        float rim = pow(1. - a, 2.) * smoothstep(0., .35, a);
+        float day = smoothstep(-.3, .5, dot(normalize(vN), sun));
+        gl_FragColor = vec4(tint * rim * (.25 + .9 * day), 1.);
+      }`,
+  });
+}
+
 export class Space {
   /** Sky, stars and planets: moved with the camera so they stay at the horizon. */
   readonly sky = new Group();
@@ -132,7 +178,7 @@ export class Space {
   private swirls = new Set<ShaderMaterial>();
   private arms: ArmView[] = [];
   private meteors: MeteorView[] = [];
-  private rocks: InstancedMesh | null = null;
+  private rocks: Group | null = null;
   private holes = new Map<number, HoleView>();
   private waves = new Map<number, WaveView>();
   private bolts = new Map<number, Sprite>();
@@ -185,17 +231,25 @@ export class Space {
     sg.setAttribute('position', new BufferAttribute(sp, 3));
     sg.setAttribute('color', new BufferAttribute(sc, 3));
     s.add(new Points(sg, new PointsMaterial({ size: 2.2, sizeAttenuation: false, vertexColors: true, depthWrite: false, fog: false })));
+    // A few bright stars with a soft glow, so the field has depth instead of one dot size.
+    const B = 260, bp = new Float32Array(B * 3), bc = new Float32Array(B * 3);
+    for (let k = 0; k < B; k++) {
+      const z = rnd() * 2 - 1, a = rnd() * Math.PI * 2, r = Math.sqrt(1 - z * z);
+      v.set(r * Math.cos(a), z, r * Math.sin(a)).multiplyScalar(2750);
+      bp.set([v.x, v.y, v.z], k * 3);
+      c.setHSL(rnd() < 0.3 ? 0.08 : 0.6, 0.5, 0.75 + rnd() * 0.25);
+      bc.set([c.r, c.g, c.b], k * 3);
+    }
+    const bg = new BufferGeometry();
+    bg.setAttribute('position', new BufferAttribute(bp, 3));
+    bg.setAttribute('color', new BufferAttribute(bc, 3));
+    s.add(new Points(bg, new PointsMaterial({ map: soft(), size: 9, sizeAttenuation: false, vertexColors: true, transparent: true, blending: AdditiveBlending, depthWrite: false, fog: false })));
 
-    const planetTex = canvasTex(512, 256, (g) => {
-      for (let y = 0; y < 256; y++) {
-        const k = Math.sin(y * 0.09) * 0.5 + Math.sin(y * 0.031 + 1) * 0.5;
-        g.fillStyle = `hsl(${18 + k * 14}, ${55 + k * 15}%, ${42 + k * 14}%)`;
-        g.fillRect(0, y, 512, 1);
-      }
-    }, false);
-    const planet = new Mesh(new SphereGeometry(420, 64, 32), new MeshStandardMaterial({ map: planetTex, emissiveMap: planetTex, emissive: 0xffffff, emissiveIntensity: 0.35, roughness: 1, fog: false }));
+    const planet = new Mesh(new SphereGeometry(420, 96, 48), planetMaterial(0));
     planet.position.set(-1100, 420, -2200);
     planet.rotation.z = 0.35;
+    const air = new Mesh(new SphereGeometry(445, 64, 32), atmosphere(0xffb27a));
+    air.position.copy(planet.position);
     const ringTex = canvasTex(256, 4, (g) => {
       const gr = g.createLinearGradient(0, 0, 256, 0);
       gr.addColorStop(0, 'rgba(255,210,160,0)');
@@ -213,9 +267,11 @@ export class Space {
     const ring = new Mesh(ringGeo, new MeshBasicMaterial({ map: ringTex, transparent: true, side: DoubleSide, depthWrite: false, fog: false }));
     ring.position.copy(planet.position);
     ring.rotation.set(1.25, 0.2, 0.35);
-    const moon = new Mesh(new SphereGeometry(80, 32, 16), new MeshStandardMaterial({ color: 0x9aa6c8, roughness: 1, fog: false }));
+    const moon = new Mesh(new SphereGeometry(80, 64, 32), planetMaterial(1));
     moon.position.set(1300, 650, -1900);
-    s.add(planet, ring, moon);
+    const halo = new Mesh(new SphereGeometry(86, 48, 24), atmosphere(0x9ab8ff));
+    halo.position.copy(moon.position);
+    s.add(planet, air, ring, moon, halo);
   }
 
   private swirl(inner: number, outer: number, speed: number, hole: number): ShaderMaterial {
@@ -225,7 +281,7 @@ export class Space {
   }
 
   /** The deck (with no floor over the gaps), its edges and rails, the pads' plasma rings, asteroids, arms and meteor spots. */
-  build(t: Track, world: Group): void {
+  build(t: Track, world: Group, size: TexSize): void {
     this.track = t;
     this.group.clear();
     for (const m of this.swirls) m.dispose();
@@ -283,26 +339,6 @@ export class Space {
       return g;
     };
 
-    const deckTex = canvasTex(256, 256, (g) => {
-      g.fillStyle = '#272a3a';
-      g.fillRect(0, 0, 256, 256);
-      g.strokeStyle = '#181a27';
-      g.lineWidth = 3;
-      for (let k = 0; k <= 256; k += 64) {
-        g.beginPath(); g.moveTo(k, 0); g.lineTo(k, 256); g.stroke();
-        g.beginPath(); g.moveTo(0, k); g.lineTo(256, k); g.stroke();
-      }
-      g.fillStyle = '#3a3e55';
-      for (let x = 10; x < 256; x += 64) for (let y = 10; y < 256; y += 64) {
-        g.beginPath(); g.arc(x, y, 2.5, 0, Math.PI * 2); g.fill();
-      }
-      const lane = g.createLinearGradient(116, 0, 140, 0);
-      lane.addColorStop(0, 'rgba(120,230,255,0)');
-      lane.addColorStop(0.5, 'rgba(120,230,255,0.6)');
-      lane.addColorStop(1, 'rgba(120,230,255,0)');
-      g.fillStyle = lane;
-      g.fillRect(116, 0, 24, 90);
-    });
     const hazard = canvasTex(64, 64, (g) => {
       g.fillStyle = '#ffb020';
       g.fillRect(0, 0, 64, 64);
@@ -312,7 +348,10 @@ export class Space {
       }
     });
     const solid = runs((i) => !gap[i]);
-    const deck = new Mesh(strip(solid, E, -E, 0, 0, 16), new MeshStandardMaterial({ map: deckTex, metalness: 0.6, roughness: 0.45, side: DoubleSide }));
+    const deck = new Mesh(strip(solid, E, -E, 0, 0, 16), new MeshStandardMaterial({
+      map: tex(`deck-map-${size}`), roughnessMap: tex(`deck-rough-${size}`), normalMap: tex(`deck-normal-${size}`),
+      metalness: 0.7, roughness: 1, side: DoubleSide,
+    }));
     deck.receiveShadow = true;
     world.add(deck, new Mesh(strip(solid, E, -E, -1.2, -1.2, 16), new MeshStandardMaterial({ color: 0x14151f, metalness: 0.7, roughness: 0.6, side: DoubleSide })));
     const wallMat = new MeshStandardMaterial({ color: 0x1b1d2b, metalness: 0.8, roughness: 0.4, side: DoubleSide });
@@ -364,9 +403,11 @@ export class Space {
     }
 
     // Asteroids drifting around the course.
-    const rock = rockGeometry();
     const ROCKS = 260;
-    const rocks = (this.rocks = new InstancedMesh(rock, new MeshStandardMaterial({ color: 0x5a4d63, roughness: 0.95, flatShading: true }), ROCKS));
+    const rockMat = new MeshStandardMaterial({ color: 0x9a8f98, vertexColors: true, roughness: 0.9, metalness: 0.05 });
+    const shapes = [3, 5, 8].map((seed) => new InstancedMesh(rockGeometry(seed), rockMat, ROCKS / 2));
+    const rocks = (this.rocks = new Group());
+    rocks.add(...shapes);
     const o = new Object3D();
     for (let k = 0; k < ROCKS; k++) {
       const i = Math.floor(rnd() * n);
@@ -374,8 +415,9 @@ export class Space {
       o.rotation.set(rnd() * 6, rnd() * 6, 0);
       o.scale.setScalar(1 + rnd() * rnd() * 9);
       o.updateMatrix();
-      rocks.setMatrixAt(k, o.matrix);
+      shapes[k % 3].setMatrixAt(Math.floor(k / 3), o.matrix);
     }
+    shapes.forEach((m, j) => { m.count = Math.floor((ROCKS - j + 2) / 3); });
     world.add(rocks);
 
     // Satellite arms: a pylon off the deck's edge and a beam that sweeps across the road.
@@ -429,7 +471,7 @@ export class Space {
         x.rotation.x = -Math.PI / 2;
         x.position.copy(spot);
       }
-      const rk = new Mesh(rockGeo, new MeshStandardMaterial({ color: 0x4a3030, emissive: 0xff5a1a, emissiveIntensity: 0.6, roughness: 0.8, flatShading: true }));
+      const rk = new Mesh(rockGeo, new MeshStandardMaterial({ color: 0x4a3030, emissive: 0xff5a1a, emissiveIntensity: 0.6, roughness: 0.8, vertexColors: true }));
       rk.scale.setScalar(1.4);
       const tail = new Mesh(tailGeo, new MeshBasicMaterial({ color: hot(0xff7a2a, 1.6), transparent: true, opacity: 0.5, blending: AdditiveBlending, depthWrite: false }));
       const glow = glowSprite(0xffa04a, 5, 0.9);

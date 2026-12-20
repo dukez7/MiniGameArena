@@ -425,7 +425,7 @@ export class DriftScene {
     this.lastRear = null;
     this.theme(t.space);
     const hw = t.hw;
-    if (t.space) this.space.build(t, this.world);
+    if (t.space) this.space.build(t, this.world, TIERS[this.tier].tex);
     else this.coastWorld(t);
     this.world.add(turnSigns(t));
 

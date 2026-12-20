@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asphalt, grain, kerb, leaf, terrainNormal, type Pix } from './tex.ts';
+import { asphalt, deck, grain, kerb, leaf, terrainNormal, type Pix } from './tex.ts';
 
 const px = (p: Pix, x: number, y: number, c = 0) => p.data[(y * p.w + x) * 4 + c];
 
@@ -36,5 +36,20 @@ describe('coast textures', () => {
     const p = leaf(), a = new Set<number>();
     for (let i = 3; i < p.data.length; i += 4) a.add(p.data[i]);
     expect(a.has(0) && a.has(255)).toBe(true);
+  });
+
+  it('deck has dark seams between brighter plates, and tiles', () => {
+    const { map, rough, normal } = deck(256);
+    for (const p of [map, rough, normal]) expect(p.w).toBe(256);
+    let seam = 0, plate = 0;
+    for (let y = 0; y < 256; y++) { seam += px(map, 64, y); plate += px(map, 96, y); }
+    expect((plate - seam) / 256).toBeGreaterThan(25);
+    let diff = 0;
+    for (let b = 0; b < 32; b++) {
+      let l = 0, r = 0;
+      for (let y = b * 8; y < b * 8 + 8; y++) for (let k = 2; k < 6; k++) { l += px(map, k + 8, y); r += px(map, 256 - 8 - k, y); }
+      diff += Math.abs(l - r) / 32;
+    }
+    expect(diff / 32).toBeLessThan(8);
   });
 });

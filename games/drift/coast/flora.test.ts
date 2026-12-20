@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { palm, rock } from './flora.ts';
+import { asteroid, palm, rock } from './flora.ts';
 
 const rng = (s: number) => () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
 
@@ -48,5 +48,18 @@ describe('rock', () => {
     expect(hi).toBeLessThan(1.5);
     expect(hi - lo).toBeGreaterThan(0.15);
     expect(g.attributes.normal).toBeDefined();
+  });
+});
+
+describe('asteroid', () => {
+  it('is pitted with craters: some vertices sink well below the lumpy surface', () => {
+    const g = asteroid(rng(4));
+    const p = g.attributes.position;
+    const r = Array.from({ length: p.count }, (_, i) => Math.hypot(p.getX(i), p.getY(i), p.getZ(i))).sort((a, b) => a - b);
+    expect(r[0]).toBeGreaterThan(0.45);
+    expect(r[r.length - 1]).toBeLessThan(1.4);
+    // The deepest 3% sit clearly below the median: crater floors.
+    expect(r[Math.floor(r.length * 0.5)] - r[Math.floor(r.length * 0.03)]).toBeGreaterThan(0.12);
+    expect(g.attributes.color.count).toBe(p.count);
   });
 });

@@ -151,7 +151,7 @@ function build(): void {
   if (!run) return;
   const others = names.map((_, slot) => slot).filter((s) => s !== mySlot);
   const want = [mySlot, ...others];
-  const keys = keysFor(want), texs = run.track.space ? [] : texKeys(TIERS[view.tier].tex);
+  const keys = keysFor(want), texs = texKeys(TIERS[view.tier].tex, run.track.space);
   if (!meshesReady(keys) || !texReady(texs)) return waitMeshes(keys, texs);
   if (want.join() === built.join()) return;
   built = want;

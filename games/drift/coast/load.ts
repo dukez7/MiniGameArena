@@ -5,7 +5,7 @@ const texs = new Map<string, Texture>();
 const pending = new Map<string, Promise<void>>();
 const loader = new TextureLoader();
 /** Colour textures; the rest (roughness, normals, grain) are data. */
-const COLOUR = /^(asphalt-map|kerb|leaf)/;
+const COLOUR = /^(asphalt-map|deck-map|kerb|leaf)/;
 
 /** Loads each key once; a failed key is tried again on the next call. */
 export function loadTex(keys: string[]): Promise<void> {

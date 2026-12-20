@@ -104,3 +104,35 @@ export function rock(rnd: () => number): BufferGeometry {
   g.computeVertexNormals();
   return g;
 }
+
+/** An asteroid: lumpy like a boulder, round all over, pitted with a few rimmed craters; darker in the pits. */
+export function asteroid(rnd: () => number): BufferGeometry {
+  const g = mergeVertices(new IcosahedronGeometry(1, 3).deleteAttribute('normal').deleteAttribute('uv'));
+  const waves = [0.16, 0.09, 0.05].map((amp, i) => ({
+    amp, f: 1.6 + i * 2.7 + rnd(), ph: rnd() * 6.28,
+    d: new Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize(),
+  }));
+  const craters = Array.from({ length: 5 + Math.floor(rnd() * 4) }, () => ({
+    c: new Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize(), r: 0.22 + rnd() * 0.3,
+  }));
+  const p = g.attributes.position, v = new Vector3(), col: number[] = [];
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    let r = 1, pit = 0;
+    for (const w of waves) r += w.amp * Math.cos(w.f * w.d.dot(v) + w.ph);
+    for (const c of craters) {
+      const d = v.distanceTo(c.c) / c.r;
+      // A bowl inside the rim, a lip just outside it.
+      if (d < 1) pit = Math.max(pit, 1 - d * d);
+      else if (d < 1.4) r += 0.04 * c.r * (1 - Math.abs(d - 1.15) / 0.25);
+    }
+    r -= 0.45 * pit * craters.reduce((m, c) => Math.max(m, v.distanceTo(c.c) < c.r ? c.r : 0), 0);
+    v.multiplyScalar(r);
+    p.setXYZ(i, v.x, v.y, v.z);
+    const s = (0.6 + 0.28 * Math.cos(5.3 * v.x + 2.1 * v.z) * Math.cos(3.1 * v.y - 1.7 * v.x)) * (1 - 0.5 * pit);
+    col.push(s, s * 0.95, s * 0.92);
+  }
+  g.setAttribute('color', new Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}

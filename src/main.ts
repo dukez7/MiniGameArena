@@ -338,7 +338,9 @@ let meshesFetched = false;
 function prefetchDrift(r: RoomView): void {
   if (meshesFetched || !r.rounds.some((s) => s.game === 'drift')) return;
   meshesFetched = true;
-  const urls = [...lobbyKeys().map(meshUrl), ...texKeys(TIERS[deviceTier()].tex).map(texUrl)];
+  const size = TIERS[deviceTier()].tex;
+  const maps = new Set(r.rounds.filter((s) => s.game === 'drift').map((s) => s.map === 'space'));
+  const urls = [...lobbyKeys().map(meshUrl), ...[...maps].flatMap((space) => texKeys(size, space)).map(texUrl)];
   for (const href of urls) document.head.append(Object.assign(document.createElement('link'), { rel: 'prefetch', href }));
 }
 

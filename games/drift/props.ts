@@ -213,7 +213,7 @@ export class Props {
     ribbon: new MeshStandardMaterial({ color: 0xffe36a, roughness: 0.4 }),
     glow: new MeshBasicMaterial({ color: 0xffd0e4, transparent: true, opacity: 0.12, blending: AdditiveBlending, depthWrite: false }),
     crate: new MeshStandardMaterial({ map: crateTexture(), roughness: 0.85 }),
-    rock: new MeshStandardMaterial({ color: 0x6b5a73, emissive: 0x2a1408, roughness: 0.9, flatShading: true }),
+    rock: new MeshStandardMaterial({ color: 0x6b5a73, emissive: 0x2a1408, roughness: 0.9, vertexColors: true }),
     barrel: new MeshStandardMaterial({ map: barrelTexture(), roughness: 0.4, metalness: 0.3 }),
     lid: new MeshStandardMaterial({ color: 0x1b5f99, roughness: 0.4, metalness: 0.3 }),
     oil: new MeshStandardMaterial({ map: oilTexture(), transparent: true, roughness: 0.35, metalness: 0, envMapIntensity: 0.05, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
