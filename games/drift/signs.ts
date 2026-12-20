@@ -3,7 +3,8 @@ import {
   type Material,
 } from 'three';
 import { EDGE } from './core/sim.ts';
-import { isGap, RAMP_LEN, turnAt, VERGE, type Track } from './core/track.ts';
+import { isGap, RAMP_LEN, turnAt, type Track } from './core/track.ts';
+import { RAIL_AT } from './coast/world.ts';
 import { canvasTex } from './props.ts';
 
 /** Smoothed turn (sum of the per-point turn over ±HALF points, left positive). */
@@ -61,10 +62,10 @@ export function turnSigns(t: Track): Group {
   const glow = t.space
     ? new InstancedMesh(new PlaneGeometry(W * 1.25, W * 0.85), new MeshBasicMaterial({ map: tex, color: 0x3fdcff, transparent: true, opacity: 0.35, depthWrite: false, blending: AdditiveBlending, side: DoubleSide }), spots.length)
     : null;
-  const posts = t.space ? null : new InstancedMesh(new CylinderGeometry(0.06, 0.06, 2.2, 8).translate(0, 1.1, 0), new MeshStandardMaterial({ color: 0x8d9099, metalness: 0.7, roughness: 0.4 }), spots.length * 2);
+  const posts = t.space ? null : new InstancedMesh(new CylinderGeometry(0.06, 0.06, 5.2, 8).translate(0, -0.4, 0), new MeshStandardMaterial({ color: 0x8d9099, metalness: 0.7, roughness: 0.4 }), spots.length * 2);
   const o = new Object3D();
   spots.forEach(({ i, side }, k) => {
-    const off = side * (t.space ? t.hw + EDGE + 1.2 : t.hw + VERGE + 0.7);
+    const off = side * (t.space ? t.hw + EDGE + 1.2 : t.hw + RAIL_AT + 0.7);
     const [x, z] = [t.x[i] - t.ty[i] * off, -(t.y[i] + t.tx[i] * off)];
     const yaw = Math.atan2(-t.tx[i], t.ty[i]);
     // Space boards hover; coast boards stand on two posts.

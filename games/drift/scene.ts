@@ -18,10 +18,10 @@ import { Fx } from './fx.ts';
 import { Decor } from './decor.ts';
 import { rampMaterials, Space } from './space.ts';
 import { turnSigns } from './signs.ts';
-import { heightAt, RAMP_H, RAMP_LEN, STEP, VERGE, type Track } from './core/track.ts';
+import { heightAt, RAMP_H, RAMP_LEN, STEP, type Track } from './core/track.ts';
 import { exprFor } from './face.ts';
 import { TIERS, deviceTier, type Tier } from './coast/tier.ts';
-import { coastRoad } from './coast/world.ts';
+import { coastRoad, RAIL_AT } from './coast/world.ts';
 import { scatter } from './coast/scatter.ts';
 import { tex } from './coast/load.ts';
 import { animateCar, CAR_COLORS, fadeCar, makeKart, REAR_X, REAR_Z, type CarView } from './kart.ts';
@@ -202,6 +202,7 @@ export class DriftScene {
   private skids: Mesh<BufferGeometry, MeshBasicMaterial>;
   private skidAt = 0;
   private lastRear: [Vector3, Vector3] | null = null;
+  private skidSeen = 0;
   private camPos = new Vector3();
   private camDir = new Vector3();
   private camInit = false;
@@ -338,7 +339,17 @@ export class DriftScene {
     const sidx: number[] = [];
     for (let i = 0; i < SKIDS; i++) sidx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2);
     skg.setIndex(sidx);
-    this.skids = new Mesh(skg, new MeshBasicMaterial({ color: 0x0c0c0c, transparent: true, opacity: 0.45, depthWrite: false, side: DoubleSide }));
+    skg.setAttribute('uv', new BufferAttribute(new Float32Array(SKIDS * 8).map((_, k) => (k % 2 ? 0 : (k >> 1) % 2)), 2));
+    // Soft rubber edges across the mark, no hard-edged strips.
+    const rubber = canvasTex(32, 4, (g) => {
+      const gr = g.createLinearGradient(0, 0, 32, 0);
+      gr.addColorStop(0, 'rgba(255,255,255,0)');
+      gr.addColorStop(0.5, 'rgba(255,255,255,1)');
+      gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, 32, 4);
+    }, false);
+    this.skids = new Mesh(skg, new MeshBasicMaterial({ color: 0x0c0c0c, alphaMap: rubber, transparent: true, opacity: 0.4, depthWrite: false, side: DoubleSide }));
     this.skids.frustumCulled = false;
     const pool = (n: number) => {
       const g = new BufferGeometry();
@@ -435,7 +446,7 @@ export class DriftScene {
     line.position.y = 0.04;
     line.receiveShadow = true;
     const metal = new MeshStandardMaterial({ color: 0x2b2e36, metalness: 0.8, roughness: 0.35 });
-    const span = t.space ? 2 * (hw + EDGE) + 1 : 2 * (hw + VERGE) + 2;
+    const span = t.space ? 2 * (hw + EDGE) + 1 : 2 * (hw + RAIL_AT) + 2;
     for (const z of [span / 2, -span / 2]) {
       const p = new Mesh(new BoxGeometry(0.5, 7.5, 0.5), metal);
       p.position.set(0, 3.75, z);
@@ -526,8 +537,8 @@ export class DriftScene {
     });
     const verge = new MeshStandardMaterial({ map: dirt, roughness: 1 });
     const strips = [
-      new Mesh(ribbon(t, hw, hw + VERGE + 1.2, 0.012, 12), verge),
-      new Mesh(ribbon(t, -hw - VERGE - 1.2, -hw, 0.012, 12), verge),
+      new Mesh(ribbon(t, hw, hw + RAIL_AT + 0.6, 0.012, 12), verge),
+      new Mesh(ribbon(t, -hw - RAIL_AT - 0.6, -hw, 0.012, 12), verge),
     ];
     for (const m of strips) m.receiveShadow = true;
     this.world.add(...strips);
@@ -571,7 +582,7 @@ export class DriftScene {
       for (const [px, py] of pts) d2 = Math.min(d2, (px - x) ** 2 + (py - y) ** 2);
       return Math.sqrt(d2);
     };
-    const flat = hw + VERGE + 3;
+    const flat = hw + RAIL_AT + 3;
     const reach = (flat + 1.5 * Math.max(W / GX, H / GY)) ** 2;
     /**
      * Distance to the nearest track point, and the lowest road height within a grid cell of the flat strip: a cell
@@ -643,16 +654,21 @@ export class DriftScene {
     ground.receiveShadow = true;
     this.world.add(ground);
     const hAt = (x: number, y: number) => {
-      const i = Math.round(((x - (minX - pad)) / W) * GX);
-      const j = Math.round(((y - (minY - pad)) / H) * GY);
-      return i < 0 || j < 0 || i > GX || j > GY ? -9 : heights[j * (GX + 1) + i];
+      const u = ((x - (minX - pad)) / W) * GX, v = ((y - (minY - pad)) / H) * GY;
+      const i = Math.floor(u), j = Math.floor(v);
+      if (i < 0 || j < 0 || i >= GX || j >= GY) return -9;
+      const [fu, fv, k] = [u - i, v - j, j * (GX + 1) + i];
+      // Same diagonal as the terrain's triangles (a+1 to a+GX+1), so things sit on the drawn surface.
+      return fu + fv <= 1
+        ? heights[k] + (heights[k + 1] - heights[k]) * fu + (heights[k + GX + 1] - heights[k]) * fv
+        : heights[k + GX + 2] + (heights[k + GX + 1] - heights[k + GX + 2]) * (1 - fu) + (heights[k + 1] - heights[k + GX + 2]) * (1 - fv);
     };
     const lushAt = (x: number, y: number) => {
       const i = Math.round(((x - (minX - pad)) / W) * GX);
       const j = Math.round(((y - (minY - pad)) / H) * GY);
       return i < 0 || j < 0 || i > GX || j > GY ? 0 : lush[j * (GX + 1) + i];
     };
-    const tufts = scatter(TIERS[this.tier].grass, rnd, (x, y) => dist(x, y) > hw + VERGE + 1.5 && lushAt(x, y) > 0.7 && hAt(x, y) > WATER_Y + 0.3,
+    const tufts = scatter(TIERS[this.tier].grass, rnd, (x, y) => dist(x, y) > hw + RAIL_AT + 1.6 && lushAt(x, y) > 0.7 && hAt(x, y) > WATER_Y + 0.3,
       [minX - 60, minY - 60, maxX + 60, maxY + 60]);
     const grassMesh = new InstancedMesh(tuftGeometry(), new MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: DoubleSide }), tufts.length / 2);
     for (let i = 0; i < tufts.length; i += 2) {
@@ -663,6 +679,7 @@ export class DriftScene {
       grassMesh.setMatrixAt(i / 2, o.matrix);
       grassMesh.setColorAt(i / 2, c.setHSL(0.2 + rnd() * 0.05, 0.4, 0.4 + rnd() * 0.15));
     }
+    grassMesh.name = 'grass';
     grassMesh.receiveShadow = true;
     this.world.add(grassMesh);
 
@@ -697,7 +714,7 @@ export class DriftScene {
     const ROCKS = 140;
     const rocks = new InstancedMesh(new DodecahedronGeometry(1, 0), new MeshStandardMaterial({ color: 0x8f8170, roughness: 0.95, flatShading: true }), ROCKS);
     let np = 0, nb = 0, nr = 0;
-    const clear = hw + VERGE + 4;
+    const clear = hw + RAIL_AT + 3.5;
     for (let tries = 0; tries < 9000 && (np < PALMS || nb < BUSH || nr < ROCKS); tries++) {
       const x = minX - 160 + rnd() * (maxX - minX + 320);
       const y = minY - 160 + rnd() * (maxY - minY + 320);
@@ -880,10 +897,11 @@ export class DriftScene {
         const l = Math.hypot(dx, dz) || 1;
         const nx = (-dz / l) * 0.15;
         const nz = (dx / l) * 0.15;
-        pa.setXYZ(i * 4, prev.x + nx, prev.y - 0.06, prev.z + nz);
-        pa.setXYZ(i * 4 + 1, prev.x - nx, prev.y - 0.06, prev.z - nz);
-        pa.setXYZ(i * 4 + 2, cur.x + nx, cur.y - 0.06, cur.z + nz);
-        pa.setXYZ(i * 4 + 3, cur.x - nx, cur.y - 0.06, cur.z - nz);
+        // Just under the wheel line: the crowned road rises to 0.08 above foot height.
+        pa.setXYZ(i * 4, prev.x + nx, prev.y - 0.005, prev.z + nz);
+        pa.setXYZ(i * 4 + 1, prev.x - nx, prev.y - 0.005, prev.z - nz);
+        pa.setXYZ(i * 4 + 2, cur.x + nx, cur.y - 0.005, cur.z + nz);
+        pa.setXYZ(i * 4 + 3, cur.x - nx, cur.y - 0.005, cur.z - nz);
       }
       pa.needsUpdate = true;
     }
@@ -958,9 +976,11 @@ export class DriftScene {
       if (lv) this.emit(outer, CHARGE_COLORS[lv], 2 + lv, 5, 2.5);
       if (Math.random() < 0.35 && !this.spaceOn) this.puff(Math.random() < 0.5 ? rl : rr, r.vx * 60, -r.vy * 60);
     }
-    // No rubber marks on the space deck.
-    if ((r.drift || slide > 0.1) && !r.lost && !r.flying && !this.spaceOn) this.skid(rl, rr);
-    else this.lastRear = null;
+    // No rubber marks on the space deck. A slide that flickers for a frame or two keeps one unbroken mark.
+    if ((r.drift || slide > 0.1) && !r.lost && !r.flying && !this.spaceOn) {
+      this.skid(rl, rr);
+      this.skidSeen = now;
+    } else if (now - this.skidSeen > 150) this.lastRear = null;
     if (r.offroad && v > 0.15 && Math.random() < 0.6) this.puff(Math.random() < 0.5 ? rl : rr, r.vx * 60, -r.vy * 60);
     if (r.wallAt !== this.seen.wall && r.wallAt > r.tick - 3) {
       this.seen.wall = r.wallAt;

@@ -5,6 +5,9 @@ import type { TexSize } from './keys.ts';
 import { tex } from './load.ts';
 import { profileStrip } from './strip.ts';
 
+/** Rail line from the centre, past the road: the sim walls the kart's centre at VERGE, so half a kart further out. */
+export const RAIL_AT = VERGE + 0.9;
+
 /** W-beam cross-section [outward offset, height]: two humps facing the road, a flat back. */
 const BEAM: [number, number][] = [[0, 0.48], [-0.05, 0.56], [0.02, 0.62], [0.02, 0.68], [-0.05, 0.74], [0, 0.82], [0.06, 0.82], [0.06, 0.48]];
 
@@ -29,7 +32,7 @@ export function coastRoad(t: Track, size: TexSize): Object3D[] {
     // Profiles run from +d to -d so the faces wind upwards.
     const kerb = new Mesh(profileStrip(t, s > 0 ? prof.reverse() : prof, 3), kerbMat);
     kerb.receiveShadow = true;
-    const off = hw + VERGE;
+    const off = hw + RAIL_AT;
     const rail = new Mesh(profileStrip(t, BEAM.map(([dx, y], i) => [s * (off + dx), y, i / (BEAM.length - 1)] as [number, number, number]), 4), steel);
     rail.castShadow = rail.receiveShadow = true;
     out.push(kerb, rail);
@@ -37,12 +40,12 @@ export function coastRoad(t: Track, size: TexSize): Object3D[] {
 
   const o = new Object3D(), posts: Object3D[] = [];
   for (const s of [1, -1]) for (let i = 0; i < t.n; i += 2) {
-    const off = s * (hw + VERGE + 0.15);
+    const off = s * (hw + RAIL_AT + 0.15);
     o.position.set(t.x[i] - t.ty[i] * off, t.z[i], -(t.y[i] + t.tx[i] * off));
     o.rotation.y = Math.atan2(t.ty[i], t.tx[i]);
     posts.push(o.clone());
   }
-  const post = new InstancedMesh(new BoxGeometry(0.16, 0.95, 0.12).translate(0, 0.47, 0), new MeshStandardMaterial({ color: 0x8e929a, metalness: 0.7, roughness: 0.4 }), posts.length);
+  const post = new InstancedMesh(new BoxGeometry(0.16, 3.95, 0.12).translate(0, -1.03, 0), new MeshStandardMaterial({ color: 0x8e929a, metalness: 0.7, roughness: 0.4 }), posts.length);
   posts.forEach((p, i) => { p.updateMatrix(); post.setMatrixAt(i, p.matrix); });
   post.castShadow = true;
   out.push(post);

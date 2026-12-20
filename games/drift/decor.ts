@@ -5,7 +5,8 @@ import {
   Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, SphereGeometry, TorusGeometry, Vector3,
   type BufferGeometry,
 } from 'three';
-import { VERGE, type Track } from './core/track.ts';
+import type { Track } from './core/track.ts';
+import { RAIL_AT } from './coast/world.ts';
 import { canvasTex } from './props.ts';
 
 export interface Ground {
@@ -81,7 +82,7 @@ export class Decor {
     this.gulls = [];
     this.crowd = null;
     this.beam = null;
-    const edge = t.hw + VERGE;
+    const edge = t.hw + RAIL_AT;
     const outerSide = (i: number) => (g.inside(at(t, i, edge + 12).x, at(t, i, edge + 12).y) ? -1 : 1);
 
     // Tyre walls on the outside of the sharpest corners: stacks of red and white tyres.
@@ -127,8 +128,8 @@ export class Decor {
       }), roughness: 0.6, side: DoubleSide });
       const len = 34;
       for (let s = 0; s < 5; s++) {
-        const step = new Mesh(new BoxGeometry(len, 0.8 + s * 0.8, 1.6), seat);
-        step.position.set(0, (0.8 + s * 0.8) / 2, s * 1.6);
+        const step = new Mesh(new BoxGeometry(len, 4.8 + s * 0.8, 1.6), seat);
+        step.position.set(0, (0.8 + s * 0.8) / 2 - 2, s * 1.6);
         step.castShadow = step.receiveShadow = true;
         stand.add(step);
       }
@@ -138,13 +139,18 @@ export class Decor {
       roof.castShadow = true;
       stand.add(roof);
       for (const x of [-len / 2, 0, len / 2]) {
-        const post = new Mesh(new CylinderGeometry(0.15, 0.15, 8.6, 8), new MeshStandardMaterial({ color: 0x8d9099, metalness: 0.6, roughness: 0.4 }));
-        post.position.set(x, 4.3, 7.4);
+        const post = new Mesh(new CylinderGeometry(0.15, 0.15, 12.6, 8), new MeshStandardMaterial({ color: 0x8d9099, metalness: 0.6, roughness: 0.4 }));
+        post.position.set(x, 2.3, 7.4);
         stand.add(post);
       }
       // Face the track: local +z points away from it.
       const p = at(t, mid, side * off);
-      stand.position.set(p.x, g.hAt(p.x, p.y), -p.y);
+      let base = -Infinity;
+      for (const a of [-17, 0, 17]) for (const b of [0, 8]) {
+        const q = { x: p.x + t.tx[mid] * a - t.ty[mid] * side * b, y: p.y + t.ty[mid] * a + t.tx[mid] * side * b };
+        base = Math.max(base, g.hAt(q.x, q.y));
+      }
+      stand.position.set(p.x, base, -p.y);
       stand.rotation.y = Math.atan2(t.ty[mid], t.tx[mid]) + (side > 0 ? Math.PI : 0);
       this.group.add(stand);
       stand.updateMatrixWorld(true);
@@ -174,11 +180,11 @@ export class Decor {
     for (const i of picks.slice(0, 4)) {
       const a = at(t, i, edge + 0.4);
       const b = at(t, i, -edge - 0.4);
-      const H = 6.5;
+      const H = 8;
       const z0 = t.z[i];
       for (const p of [a, b]) {
-        const pole = new Mesh(new CylinderGeometry(0.09, 0.12, H, 8), poleMat);
-        pole.position.set(p.x, z0 + H / 2, -p.y);
+        const pole = new Mesh(new CylinderGeometry(0.09, 0.12, H + 4, 8), poleMat);
+        pole.position.set(p.x, z0 + H / 2 - 2, -p.y);
         pole.castShadow = true;
         this.group.add(pole);
       }
@@ -201,8 +207,10 @@ export class Decor {
       const side = k % 2 ? 1 : -1;
       const p = at(t, i, side * (edge + 1.4));
       const y = g.hAt(p.x, p.y);
-      const pole = new Mesh(new CylinderGeometry(0.06, 0.08, 7, 6), poleMat);
-      pole.position.set(p.x, y + 3.5, -p.y);
+      // A cutting wall or a drop beside the road: no flag there.
+      if (Math.abs(y - t.z[i]) > 1.2) continue;
+      const pole = new Mesh(new CylinderGeometry(0.06, 0.08, 9, 6), poleMat);
+      pole.position.set(p.x, y + 2.5, -p.y);
       const flag = new Mesh(clothG, clothMats[k % clothMats.length]);
       flag.position.set(p.x, y + 6.3, -p.y);
       flag.rotation.y = Math.atan2(t.ty[i], t.tx[i]) + Math.PI;
@@ -215,7 +223,7 @@ export class Decor {
     picks.slice(0, 5).forEach((i0, k) => {
       const i = (i0 + 12) % t.n;
       const side = outerSide(i);
-      const p = at(t, i, side * (edge + 4));
+      const p = at(t, i, side * (edge + 7));
       const tex = canvasTex(512, 160, (c) => {
         const gr = c.createLinearGradient(0, 0, 512, 160);
         gr.addColorStop(0, '#' + PALETTE[k % 8].toString(16).padStart(6, '0'));
@@ -228,15 +236,21 @@ export class Decor {
         c.textBaseline = 'middle';
         c.shadowColor = 'rgba(0,0,0,0.35)';
         c.shadowOffsetY = 6;
+        const w = c.measureText(boards[k]).width;
+        if (w > 440) c.font = `italic 900 ${Math.floor((92 * 440) / w)}px "Be Vietnam Pro", system-ui, sans-serif`;
         c.fillText(boards[k], 256, 86);
+        c.shadowColor = 'transparent';
+        c.lineWidth = 10;
+        c.strokeStyle = 'rgba(255,255,255,0.85)';
+        c.strokeRect(5, 5, 502, 150);
       }, false);
       const board = new Group();
       const face = new Mesh(new BoxGeometry(9, 2.8, 0.25), [poleMat, poleMat, poleMat, poleMat, new MeshStandardMaterial({ map: tex, roughness: 0.5 }), poleMat]);
       face.position.y = 3.4;
       face.castShadow = true;
       for (const x of [-3.5, 3.5]) {
-        const leg = new Mesh(new BoxGeometry(0.25, 2.2, 0.25), poleMat);
-        leg.position.set(x, 1.1, 0);
+        const leg = new Mesh(new BoxGeometry(0.25, 5.2, 0.25), poleMat);
+        leg.position.set(x, -0.4, 0);
         board.add(leg);
       }
       board.add(face);
@@ -269,7 +283,7 @@ export class Decor {
       pole.position.y = 1.2;
       const towel = new Mesh(new PlaneGeometry(1, 2), new MeshStandardMaterial({ color: PALETTE[(k + 2) % 8], roughness: 0.9 }));
       towel.rotation.x = -Math.PI / 2;
-      towel.position.set(1.4, 0.05, 0.3);
+      towel.position.set(1.4, 0.15, 0.3);
       top.castShadow = true;
       u.add(top, pole, towel);
       u.position.set(p.x, h, -p.y);
@@ -300,7 +314,16 @@ export class Decor {
       cap.position.y = 21.1;
       tower.castShadow = cap.castShadow = true;
       this.beam = new Group();
-      const beamMat = new MeshBasicMaterial({ color: 0xfff0b0, transparent: true, opacity: 0.22, blending: AdditiveBlending, depthWrite: false, side: DoubleSide });
+      // Bright at the lamp, gone by the far end: additive black adds nothing.
+      const fade = canvasTex(4, 128, (c) => {
+        const gr = c.createLinearGradient(0, 0, 0, 128);
+        gr.addColorStop(0, '#fff');
+        gr.addColorStop(0.35, '#6a6a6a');
+        gr.addColorStop(1, '#000');
+        c.fillStyle = gr;
+        c.fillRect(0, 0, 4, 128);
+      }, false);
+      const beamMat = new MeshBasicMaterial({ color: 0xfff0b0, map: fade, transparent: true, opacity: 0.2, blending: AdditiveBlending, depthWrite: false, side: DoubleSide });
       for (const s of [1, -1]) {
         const cone = new Mesh(new ConeGeometry(4, 40, 16, 1, true).translate(0, -20, 0).rotateZ((s * Math.PI) / 2), beamMat);
         this.beam.add(cone);
