@@ -13,7 +13,7 @@ function jobs(): Job[] {
   const j: Job[] = [];
   for (const s of SPECIES) {
     const d = DRIVERS[s];
-    j.push({ key: `${s}-head`, sdf: d.head, paint: d.paint, min: [-0.42, -0.45, -0.42], max: [0.46, 0.46, 0.42], step: 0.0085, lo: true });
+    j.push({ key: `${s}-head`, sdf: d.head, paint: d.paint, min: [-0.42, -0.45, -0.42], max: [0.46, 0.8, 0.42], step: 0.0085, lo: true });
     j.push({ key: `${s}-body`, sdf: d.body, paint: d.bodyPaint, min: [-0.35, -0.1, -0.45], max: [0.6, 0.72, 0.45], step: 0.012, lo: true });
     if (d.nose) {
       const c = lin(d.nose.color ?? 0x16100d);
