@@ -2,10 +2,11 @@
 // with umbrellas, a lighthouse, balloons and gulls. Display only; placed from the track so every seed looks dressed.
 import {
   AdditiveBlending, BoxGeometry, CapsuleGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, Group, InstancedMesh,
-  Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, SphereGeometry, TorusGeometry, Vector3,
+  Float32BufferAttribute, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, SphereGeometry, TorusGeometry, Vector3,
   type BufferGeometry,
 } from 'three';
 import type { Track } from './core/track.ts';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RAIL_AT } from './coast/world.ts';
 import { canvasTex } from './props.ts';
 
@@ -21,6 +22,21 @@ export interface Ground {
 
 const PALETTE = [0xd7263d, 0x1b6fd8, 0xf2b705, 0x22a052, 0xf26b1d, 0x7b3fe4, 0xff6fae, 0x18b6a8];
 const o = new Object3D();
+const FUR = [0xb07a4a, 0xe9dcc8, 0x6b4a33, 0xd9a066, 0x8c8c94, 0xf2efe9, 0x3b3434];
+
+function fanBody(): BufferGeometry {
+  const arm = (s: number) => new CapsuleGeometry(0.065, 0.36, 3, 6).rotateZ(-s * 0.45).translate(s * 0.27, 0.3, 0.02);
+  return mergeGeometries([new CapsuleGeometry(0.2, 0.26, 4, 8).scale(1, 1, 0.8), arm(1), arm(-1)]);
+}
+
+function fanHead(): BufferGeometry {
+  const tint = (geo: BufferGeometry, v: number) =>
+    geo.setAttribute('color', new Float32BufferAttribute(new Array(geo.attributes.position.count * 3).fill(v), 3));
+  const ear = (s: number) => tint(new SphereGeometry(0.075, 8, 6).scale(1, 1, 0.6).translate(s * 0.15, 0.72, 0), 1);
+  const eye = (s: number) => tint(new SphereGeometry(0.03, 6, 4).translate(s * 0.08, 0.57, -0.18), 0.04);
+  return mergeGeometries([tint(new SphereGeometry(0.2, 12, 10).translate(0, 0.52, 0), 1), ear(1), ear(-1), eye(1), eye(-1),
+    tint(new SphereGeometry(0.08, 8, 6).scale(1, 0.75, 0.7).translate(0, 0.47, -0.17), 1.25)]);
+}
 const at = (t: Track, i: number, off: number) => ({ x: t.x[i] - t.ty[i] * off, y: t.y[i] + t.tx[i] * off });
 /** Signed bend over a few points: positive turns left. */
 function bend(t: Track, i: number, span = 6): number {
@@ -68,6 +84,7 @@ export class Decor {
   readonly group = new Group();
   private time = { value: 0 };
   private crowd: InstancedMesh | null = null;
+  private heads: InstancedMesh | null = null;
   private fans: { x: number; y: number; z: number; ry: number; ph: number; c: number }[] = [];
   private bunting: { mesh: InstancedMesh; pts: { p: Vector3; ry: number; ph: number }[] }[] = [];
   private beam: Group | null = null;
@@ -81,6 +98,7 @@ export class Decor {
     this.balloons = [];
     this.gulls = [];
     this.crowd = null;
+    this.heads = null;
     this.beam = null;
     const edge = t.hw + RAIL_AT;
     const outerSide = (i: number) => (g.inside(at(t, i, edge + 12).x, at(t, i, edge + 12).y) ? -1 : 1);
@@ -154,19 +172,20 @@ export class Decor {
       stand.rotation.y = Math.atan2(t.ty[mid], t.tx[mid]) + (side > 0 ? Math.PI : 0);
       this.group.add(stand);
       stand.updateMatrixWorld(true);
-      const fanG = new CapsuleGeometry(0.28, 0.5, 4, 8);
       const N = 5 * 44;
-      this.crowd = new InstancedMesh(fanG, new MeshStandardMaterial({ roughness: 0.7 }), N);
+      this.crowd = new InstancedMesh(fanBody(), new MeshStandardMaterial({ roughness: 0.8 }), N);
+      this.heads = new InstancedMesh(fanHead(), new MeshStandardMaterial({ roughness: 0.9, vertexColors: true }), N);
       const v = new Vector3();
       for (let s = 0; s < 5; s++) for (let k = 0; k < 44; k++) {
-        v.set(-len / 2 + 0.6 + k * ((len - 1.2) / 43) + (g.rnd() - 0.5) * 0.3, 0.8 + s * 0.8 + 0.5, s * 1.6 + 0.2);
+        v.set(-len / 2 + 0.6 + k * ((len - 1.2) / 43) + (g.rnd() - 0.5) * 0.3, 0.8 + s * 0.8 + 0.33, s * 1.6 + 0.2);
         stand.localToWorld(v);
         const n = this.fans.length;
         this.fans.push({ x: v.x, y: v.y, z: v.z, ry: stand.rotation.y, ph: g.rnd() * 6.28, c: n });
         this.crowd.setColorAt(n, new Color(PALETTE[Math.floor(g.rnd() * PALETTE.length)]).lerp(new Color(0xffffff), g.rnd() * 0.3));
+        this.heads.setColorAt(n, new Color(FUR[Math.floor(g.rnd() * FUR.length)]));
       }
-      this.crowd.castShadow = true;
-      this.group.add(this.crowd);
+      this.crowd.castShadow = this.heads.castShadow = true;
+      this.group.add(this.crowd, this.heads);
     }
 
     // Bunting strung across the track on a few straights, and tall flags beside it.
@@ -391,8 +410,9 @@ export class Decor {
         o.scale.setScalar(1);
         o.updateMatrix();
         this.crowd.setMatrixAt(f.c, o.matrix);
+        this.heads!.setMatrixAt(f.c, o.matrix);
       }
-      this.crowd.instanceMatrix.needsUpdate = true;
+      this.crowd.instanceMatrix.needsUpdate = this.heads!.instanceMatrix.needsUpdate = true;
     }
     for (const b of this.bunting) {
       b.pts.forEach((q, k) => {
