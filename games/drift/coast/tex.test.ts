@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { asphalt, foam, grain, kerb, leaf, terrainNormal, type Pix } from './tex.ts';
+import { asphalt, grain, kerb, leaf, terrainNormal, type Pix } from './tex.ts';
 
 const px = (p: Pix, x: number, y: number, c = 0) => p.data[(y * p.w + x) * 4 + c];
 
 describe('coast textures', () => {
   it('fill w·h RGBA at the asked size', () => {
-    for (const p of [...Object.values(asphalt(64)), grain(64), terrainNormal(64), kerb(), foam(), leaf()]) {
+    for (const p of [...Object.values(asphalt(64)), grain(64), terrainNormal(64), kerb(), leaf()]) {
       expect(p.data.length).toBe(p.w * p.h * 4);
     }
     expect(asphalt(128).map.w).toBe(128);

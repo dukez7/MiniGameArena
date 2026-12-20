@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { BEAK_COLOR, DRIVERS, SPECIES, beakSdf, lin, noseSdf } from '../games/drift/sculpt/drivers.ts';
 import { HULL_BOUNDS, hullMask, hullSdf } from '../games/drift/sculpt/hull.ts';
 import { encodeMesh } from '../games/drift/sculpt/mesh.ts';
-import { asphalt, foam, grain, kerb, leaf, terrainNormal, type Pix } from '../games/drift/coast/tex.ts';
+import { asphalt, grain, kerb, leaf, terrainNormal, type Pix } from '../games/drift/coast/tex.ts';
 import { encodePng } from './png.ts';
 import { polygonize, type Paint, type Sdf, type Vec3 } from '../games/drift/sculpt/sdf.ts';
 
@@ -43,7 +43,7 @@ export function bakeTextures(outDir: string): { key: string; bytes: number }[] {
     const a = asphalt(size);
     all.push([`asphalt-map-${size}`, a.map, 1], [`asphalt-rough-${size}`, { ...a.rough, data: a.rough.data.map((v, i) => (i % 4 === 0 ? a.rough.data[i + 1] : v)) }, 1], [`asphalt-normal-${size}`, a.normal, 3]);
   }
-  all.push(['grain', grain(512), 1], ['terrain-normal', terrainNormal(512), 3], ['kerb', kerb(), 3], ['foam', { ...foam(), data: foam().data.map((v, i, d) => (i % 4 === 0 ? d[i + 3] : v)) }, 1], ['leaf', leaf(), 4]);
+  all.push(['grain', grain(512), 1], ['terrain-normal', terrainNormal(512), 3], ['kerb', kerb(), 3], ['leaf', leaf(), 4]);
   return all.map(([key, p, ch]) => {
     const b = encodePng(p, ch);
     writeFileSync(join(outDir, `${key}.png`), b);

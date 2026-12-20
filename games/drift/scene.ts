@@ -1,8 +1,8 @@
 // Sunset Drift's Three.js view: a coastal track at sunset, or a deck floating in space. Draws runs, never changes them. Sim (x, y) maps to world (x, 0, -y).
 import {
   ACESFilmicToneMapping, AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry,
-  CylinderGeometry, DirectionalLight, DodecahedronGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, Fog,
-  Group, HemisphereLight, IcosahedronGeometry, InstancedMesh, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  DirectionalLight, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, Fog,
+  Group, HemisphereLight, InstancedMesh, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   Object3D, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Points, PointsMaterial,
   Scene, ShaderMaterial, SphereGeometry, Vector2, Vector3, WebGLRenderer,
 } from 'three';
@@ -11,7 +11,6 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { EDGE, level, STUN_TICKS, TICK_MS, VBOOST, VMAX, type Run } from './core/sim.ts';
 import { canvasTex, Props, type Car } from './props.ts';
 import { Fx } from './fx.ts';
@@ -23,6 +22,8 @@ import { exprFor } from './face.ts';
 import { TIERS, deviceTier, type Tier } from './coast/tier.ts';
 import { coastRoad, RAIL_AT } from './coast/world.ts';
 import { scatter } from './coast/scatter.ts';
+import { palm, rock as rockGeometry, shrub } from './coast/flora.ts';
+import { foamMaterial, shoreGeometry } from './coast/foam.ts';
 import { tex } from './coast/load.ts';
 import { animateCar, CAR_COLORS, fadeCar, makeKart, REAR_X, REAR_Z, type CarView } from './kart.ts';
 
@@ -128,36 +129,6 @@ function rampGeometry(t: Track, r: number, hw: number): { top: BufferGeometry; s
 }
 
 /** One palm: a bent trunk and drooping fronds, as two geometries (trunk, leaves) for instancing. */
-function palmGeometry(): [BufferGeometry, BufferGeometry] {
-  const parts: BufferGeometry[] = [];
-  let x = 0;
-  let y = 0;
-  for (let i = 0; i < 7; i++) {
-    const h = 1.25;
-    const lean = 0.06 + i * 0.035;
-    const g = new CylinderGeometry(0.2 - i * 0.012, 0.24 - i * 0.012, h, 9, 1);
-    g.rotateZ(-lean);
-    g.translate(x + Math.sin(lean) * h * 0.5, y + h * 0.5, 0);
-    parts.push(g.toNonIndexed());
-    x += Math.sin(lean) * h;
-    y += Math.cos(lean) * h * 0.98;
-  }
-  const leaves: BufferGeometry[] = [];
-  for (let k = 0; k < 9; k++) {
-    const g = new PlaneGeometry(4.2, 1.0, 8, 1);
-    const pos = g.attributes.position as BufferAttribute;
-    for (let i = 0; i < pos.count; i++) {
-      const u = (pos.getX(i) + 2.1) / 4.2;
-      pos.setXYZ(i, u * 4.0, -u * u * 1.9 + 0.3 * u, pos.getY(i) * (1 - u * 0.6));
-    }
-    g.computeVertexNormals();
-    g.rotateX((k % 2) * 0.25 - 0.1);
-    g.rotateY((k / 9) * Math.PI * 2 + k * 0.3);
-    g.translate(x, y, 0);
-    leaves.push(g);
-  }
-  return [mergeGeometries(parts), mergeGeometries(leaves)];
-}
 
 interface Spark { life: number; vx: number; vy: number; vz: number; floor?: number }
 interface Driven { pose: Pose; run: Run }
@@ -203,6 +174,7 @@ export class DriftScene {
   private skidAt = 0;
   private lastRear: [Vector3, Vector3] | null = null;
   private skidSeen = 0;
+  private shoreTime = { value: 0 };
   private camPos = new Vector3();
   private camDir = new Vector3();
   private camInit = false;
@@ -683,39 +655,22 @@ export class DriftScene {
     grassMesh.receiveShadow = true;
     this.world.add(grassMesh);
 
-    // Palms, bushes and rocks; nothing within reach of the road.
-    const [trunkG, leafG] = palmGeometry();
-    const leafTex = canvasTex(256, 64, (g) => {
-      g.clearRect(0, 0, 256, 64);
-      for (let i = 0; i < 40; i++) {
-        const x = 6 + i * 6;
-        const len = 28 * Math.sin((i / 40) * Math.PI) + 4;
-        g.strokeStyle = i % 2 ? '#3f7a2a' : '#5c9a38';
-        g.lineWidth = 5;
-        g.beginPath();
-        g.moveTo(x, 32);
-        g.lineTo(x + 8, 32 - len);
-        g.moveTo(x, 32);
-        g.lineTo(x + 8, 32 + len);
-        g.stroke();
-      }
-      g.strokeStyle = '#6b5a2e';
-      g.lineWidth = 3;
-      g.beginPath();
-      g.moveTo(0, 32);
-      g.lineTo(256, 32);
-      g.stroke();
-    }, false);
-    const PALMS = 170;
-    const trunks = new InstancedMesh(trunkG, new MeshStandardMaterial({ color: 0x8b6b48, roughness: 0.95 }), PALMS);
-    const leaves = new InstancedMesh(leafG, new MeshStandardMaterial({ map: leafTex, alphaTest: 0.4, side: DoubleSide, roughness: 0.8 }), PALMS);
-    const BUSH = 260;
-    const bushes = new InstancedMesh(new IcosahedronGeometry(1, 1), new MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }), BUSH);
-    const ROCKS = 140;
-    const rocks = new InstancedMesh(new DodecahedronGeometry(1, 0), new MeshStandardMaterial({ color: 0x8f8170, roughness: 0.95, flatShading: true }), ROCKS);
-    let np = 0, nb = 0, nr = 0;
+    // Palms, shrubs and boulders in a few seeded shapes; nothing within reach of the road.
+    const palms = [0, 1, 2].map(() => palm(rnd));
+    const shrubs = [0, 1].map(() => shrub(rnd));
+    const stones = [0, 1, 2].map(() => rockGeometry(rnd));
+    const PALMS = 60, SHRUBS = 140, ROCKS = 50;
+    const trunkMat = new MeshStandardMaterial({ color: 0x9a7b58, vertexColors: true, roughness: 0.92 });
+    const leafMat = new MeshStandardMaterial({ map: tex('leaf'), alphaTest: 0.3, side: DoubleSide, roughness: 0.75 });
+    const rockMat = new MeshStandardMaterial({ color: 0x9a8f82, vertexColors: true, roughness: 0.95 });
+    const trunks = palms.map((p) => new InstancedMesh(p.trunk, trunkMat, PALMS));
+    const crowns = palms.map((p) => new InstancedMesh(p.leaves, leafMat, PALMS));
+    const clumps = shrubs.map((g) => new InstancedMesh(g, leafMat, SHRUBS));
+    const boulders = stones.map((g) => new InstancedMesh(g, rockMat, ROCKS));
+    const np = [0, 0, 0], ns = [0, 0], nr = [0, 0, 0];
+    const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
     const clear = hw + RAIL_AT + 3.5;
-    for (let tries = 0; tries < 9000 && (np < PALMS || nb < BUSH || nr < ROCKS); tries++) {
+    for (let tries = 0; tries < 12000 && (sum(np) < 3 * PALMS || sum(ns) < 2 * SHRUBS || sum(nr) < 3 * ROCKS); tries++) {
       const x = minX - 160 + rnd() * (maxX - minX + 320);
       const y = minY - 160 + rnd() * (maxY - minY + 320);
       const d = dist(x, y);
@@ -724,31 +679,44 @@ export class DriftScene {
       const kind = rnd();
       o.position.set(x, h, -y);
       o.rotation.set(0, rnd() * Math.PI * 2, 0);
-      if (kind < 0.4 && np < PALMS && d > clear + 2 && h < 6) {
-        o.scale.setScalar(0.8 + rnd() * 0.5);
+      if (kind < 0.4 && d > clear + 2 && h < 6) {
+        const v = Math.floor(rnd() * 3);
+        if (np[v] >= PALMS) continue;
+        o.position.y -= 0.1;
+        o.scale.setScalar(0.85 + rnd() * 0.35);
         o.updateMatrix();
-        trunks.setMatrixAt(np, o.matrix);
-        leaves.setMatrixAt(np++, o.matrix);
-      } else if (kind < 0.75 && nb < BUSH) {
-        o.scale.set(1 + rnd() * 1.6, 0.7 + rnd(), 1 + rnd() * 1.6);
-        o.position.y -= 0.3;
+        trunks[v].setMatrixAt(np[v], o.matrix);
+        crowns[v].setMatrixAt(np[v], o.matrix);
+        crowns[v].setColorAt(np[v]++, c.setHSL(0.2 + rnd() * 0.05, 0.35, 0.82 + rnd() * 0.18));
+      } else if (kind < 0.75) {
+        const v = Math.floor(rnd() * 2);
+        if (ns[v] >= SHRUBS) continue;
+        o.scale.setScalar(0.8 + rnd() * 0.8);
         o.updateMatrix();
-        bushes.setMatrixAt(nb, o.matrix);
-        bushes.setColorAt(nb++, new Color().setHSL(0.25 + rnd() * 0.07, 0.45, 0.25 + rnd() * 0.12));
-      } else if (nr < ROCKS && (h > 4 || h < 0.5)) {
-        o.scale.set(0.6 + rnd() * 2.4, 0.4 + rnd() * 1.4, 0.6 + rnd() * 2.4);
-        o.rotation.x = rnd();
+        clumps[v].setMatrixAt(ns[v], o.matrix);
+        clumps[v].setColorAt(ns[v]++, c.setHSL(0.18 + rnd() * 0.07, 0.4, 0.7 + rnd() * 0.25));
+      } else if (h > 4 || h < 0.5) {
+        const v = Math.floor(rnd() * 3);
+        if (nr[v] >= ROCKS) continue;
+        o.scale.set(0.6 + rnd() * 2.2, 0.5 + rnd() * 1.3, 0.6 + rnd() * 2.2);
+        // Sink a little so the flat base never shows a gap on a slope.
+        o.position.y -= 0.15 * o.scale.y;
         o.updateMatrix();
-        rocks.setMatrixAt(nr++, o.matrix);
+        boulders[v].setMatrixAt(nr[v]++, o.matrix);
       }
     }
     o.scale.setScalar(1);
     o.rotation.set(0, 0, 0);
-    trunks.count = leaves.count = np;
-    bushes.count = nb;
-    rocks.count = nr;
-    for (const m of [trunks, leaves, bushes, rocks]) m.castShadow = m.receiveShadow = true;
-    this.world.add(trunks, leaves, bushes, rocks);
+    palms.forEach((_, v) => { trunks[v].count = crowns[v].count = np[v]; });
+    clumps.forEach((m, v) => { m.count = ns[v]; });
+    boulders.forEach((m, v) => { m.count = nr[v]; });
+    for (const m of [...trunks, ...crowns, ...clumps, ...boulders]) m.castShadow = m.receiveShadow = true;
+    this.world.add(...trunks, ...crowns, ...clumps, ...boulders);
+
+    // Foam washing over the shallows.
+    const foamSheet = new Mesh(shoreGeometry(pos, GX, GY, WATER_Y), foamMaterial(this.shoreTime));
+    foamSheet.renderOrder = 1;
+    this.world.add(foamSheet);
 
     // Islands on the horizon and a few sailboats.
     const cx = (minX + maxX) / 2;
@@ -1042,6 +1010,7 @@ export class DriftScene {
     this.sun.target.position.set(p.x, sy, -p.y);
     this.padTex.offset.y = -now / 600;
     this.water.material.uniforms.time.value = now / 1000;
+    this.shoreTime.value = now / 1000;
     this.sky.material.uniforms.time.value = now / 1000;
 
     if (this.spaceOn && !this.bloomCut) {

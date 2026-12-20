@@ -79,13 +79,6 @@ export const kerb = (): Pix => fill(64, 256, (x, y) => {
   return y < 128 ? [0.78 * n, 0.12 * n, 0.1 * n] : [0.93 * n, 0.92 * n, 0.9 * n];
 });
 
-export const foam = (): Pix => fill(256, 512, (x, y) => {
-  const u = x / 256;
-  const streak = fbm(x / 10, y / 40, 4, 25) * fbm(x / 30 + 9, y / 12, 3, 8);
-  const edge = sst(0, 0.25, u) * (1 - sst(0.45, 1, u));
-  return [1, 1, 1, Math.min(1, sst(0.18, 0.4, streak) * edge * 1.4 + edge * 0.15 * (1 - u))];
-});
-
 /** Palm frond card: pairs of curved leaflets off a midrib down the middle, transparent between them. */
 export function leaf(): Pix {
   const w = 256, h = 512, data = new Uint8Array(w * h * 4);
@@ -99,12 +92,13 @@ export function leaf(): Pix {
   };
   const mix = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i] - v) * t) as [number, number, number];
   const dark = [0x3f, 0x6b, 0x22], mid = [0x5f, 0x8f, 0x2c], tip = [0x8a, 0xa6, 0x3c];
-  for (let i = 0; i < 46; i++) {
-    const v = 20 + i * 10.5, len = 118 * Math.sin(Math.PI * Math.min(1, (v / h) ** 0.75)) * (0.85 + 0.15 * Math.sin(i * 2.1));
+  // Dense, broad leaflets: thin ones lose their alpha in the far mip levels and the frond turns to a bare rib.
+  for (let i = 0; i < 68; i++) {
+    const v = 16 + i * 7.2, len = 118 * Math.sin(Math.PI * Math.min(1, (v / h) ** 0.75)) * (0.85 + 0.15 * Math.sin(i * 2.1));
     for (const s of [-1, 1]) for (let t = 0; t <= 1; t += 1 / 160) {
       // Quadratic from the midrib (128, v) through (128 + s·len/2, v + len·0.12) to (128 + s·len, v + len·0.55).
       const a = (1 - t) ** 2, b = 2 * (1 - t) * t, c = t * t;
-      dot(128 + b * s * len * 0.5 + c * s * len, a * v + b * (v + len * 0.12) + c * (v + len * 0.55), (5 - i * 0.05) / 2,
+      dot(128 + b * s * len * 0.5 + c * s * len, a * v + b * (v + len * 0.12) + c * (v + len * 0.55), (9 - i * 0.06) / 2,
         t < 0.6 ? mix(dark, mid, t / 0.6) : mix(mid, tip, (t - 0.6) / 0.4));
     }
   }
