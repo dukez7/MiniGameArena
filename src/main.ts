@@ -2,6 +2,8 @@ import { DIFFS, GAMES, hostGoal, watchable, type DiffKey, type GameId, type Move
 import { NUT_COLORS } from '../games/nut/render/palette.ts';
 import { isSpace } from '../games/drift/core/track.ts';
 import { lobbyKeys, meshUrl } from '../games/drift/sculpt/keys.ts';
+import { texKeys, texUrl } from '../games/drift/coast/keys.ts';
+import { deviceTier, TIERS } from '../games/drift/coast/tier.ts';
 import { cssColor, PALETTE } from '../games/liquid/render/palette.ts';
 import { beep, music, musicVol, muted, setMusicVolume, toggleMute } from './audio.ts';
 import { GameFrame } from './frame.ts';
@@ -336,7 +338,8 @@ let meshesFetched = false;
 function prefetchDrift(r: RoomView): void {
   if (meshesFetched || !r.rounds.some((s) => s.game === 'drift')) return;
   meshesFetched = true;
-  for (const k of lobbyKeys()) document.head.append(Object.assign(document.createElement('link'), { rel: 'prefetch', href: meshUrl(k) }));
+  const urls = [...lobbyKeys().map(meshUrl), ...texKeys(TIERS[deviceTier()].tex).map(texUrl)];
+  for (const href of urls) document.head.append(Object.assign(document.createElement('link'), { rel: 'prefetch', href }));
 }
 
 function renderLobby(r: RoomView): void {

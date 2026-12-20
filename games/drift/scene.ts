@@ -20,6 +20,8 @@ import { rampMaterials, Space } from './space.ts';
 import { turnSigns } from './signs.ts';
 import { heightAt, RAMP_H, RAMP_LEN, STEP, VERGE, type Track } from './core/track.ts';
 import { exprFor } from './face.ts';
+import { TIERS, deviceTier, type Tier } from './coast/tier.ts';
+import { coastRoad } from './coast/world.ts';
 import { animateCar, CAR_COLORS, fadeCar, makeKart, REAR_X, REAR_Z, type CarView } from './kart.ts';
 
 export { CAR_COLORS };
@@ -82,29 +84,6 @@ function ribbon(t: Track, a: number, b: number, y: number, rep: number): BufferG
     pos.set([t.x[i] + nx * a, y + t.z[i], -(t.y[i] + ny * a), t.x[i] + nx * b, y + t.z[i], -(t.y[i] + ny * b)], k * 6);
     const v = (k * t.length) / t.n / rep;
     uv.set([0, v, 1, v], k * 4);
-    if (k < n - 1) idx.push(k * 2, k * 2 + 2, k * 2 + 1, k * 2 + 1, k * 2 + 2, k * 2 + 3);
-  }
-  const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(pos, 3));
-  g.setAttribute('uv', new BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  return g;
-}
-
-/** A vertical strip along the track at offset `off`, from y0 to y1. */
-function wall(t: Track, off: number, y0: number, y1: number, rep: number): BufferGeometry {
-  const n = t.n + 1;
-  const pos = new Float32Array(n * 6);
-  const uv = new Float32Array(n * 4);
-  const idx: number[] = [];
-  for (let k = 0; k < n; k++) {
-    const i = k % t.n;
-    const x = t.x[i] - t.ty[i] * off;
-    const z = -(t.y[i] + t.tx[i] * off);
-    pos.set([x, y0 + t.z[i], z, x, y1 + t.z[i], z], k * 6);
-    const v = (k * t.length) / t.n / rep;
-    uv.set([v, 0, v, 1], k * 4);
     if (k < n - 1) idx.push(k * 2, k * 2 + 2, k * 2 + 1, k * 2 + 1, k * 2 + 2, k * 2 + 3);
   }
   const g = new BufferGeometry();
@@ -189,6 +168,7 @@ const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
 export class DriftScene {
   private renderer: WebGLRenderer;
+  readonly tier: Tier = deviceTier();
   private scene = new Scene();
   private camera = new PerspectiveCamera(60, 1, 0.3, 4000);
   private fx = new Fx();
@@ -532,39 +512,7 @@ export class DriftScene {
     const noise = makeNoise(t.n);
     const o = new Object3D();
 
-    // Road.
-    const asphalt = canvasTex(512, 512, (g) => {
-      g.fillStyle = '#3b3d42';
-      g.fillRect(0, 0, 512, 512);
-      const r = mulberry(5);
-      for (let i = 0; i < 14000; i++) {
-        const v = 40 + r() * 50;
-        g.fillStyle = `rgba(${v},${v},${v + 4},${0.35 + r() * 0.4})`;
-        g.fillRect(r() * 512, r() * 512, 1 + r() * 2, 1 + r() * 2);
-      }
-      // A darker racing line from rubber, edge lines and a dashed centre line.
-      const lane = g.createLinearGradient(0, 0, 512, 0);
-      lane.addColorStop(0.25, 'rgba(0,0,0,0)');
-      lane.addColorStop(0.4, 'rgba(10,10,14,0.22)');
-      lane.addColorStop(0.6, 'rgba(10,10,14,0.22)');
-      lane.addColorStop(0.75, 'rgba(0,0,0,0)');
-      g.fillStyle = lane;
-      g.fillRect(0, 0, 512, 512);
-      g.fillStyle = 'rgba(245,245,240,0.92)';
-      g.fillRect(14, 0, 9, 512);
-      g.fillRect(489, 0, 9, 512);
-      g.fillStyle = 'rgba(245,245,240,0.7)';
-      g.fillRect(250, 0, 8, 250);
-    });
-    const road = new Mesh(ribbon(t, -hw, hw, 0.02, 16), new MeshStandardMaterial({ map: asphalt, roughness: 0.82, metalness: 0.05 }));
-    road.receiveShadow = true;
-    const kerbTex = canvasTex(16, 64, (g) => {
-      g.fillStyle = '#d8232f';
-      g.fillRect(0, 0, 16, 32);
-      g.fillStyle = '#f4f2ee';
-      g.fillRect(0, 32, 16, 32);
-    });
-    const kerbMat = new MeshStandardMaterial({ map: kerbTex, roughness: 0.6 });
+    this.world.add(...coastRoad(t, TIERS[this.tier].tex));
     const dirt = canvasTex(256, 256, (g) => {
       g.fillStyle = '#c7a678';
       g.fillRect(0, 0, 256, 256);
@@ -576,33 +524,11 @@ export class DriftScene {
     });
     const verge = new MeshStandardMaterial({ map: dirt, roughness: 1 });
     const strips = [
-      new Mesh(ribbon(t, hw - 0.9, hw + 0.25, 0.035, 5), kerbMat),
-      new Mesh(ribbon(t, -hw - 0.25, -hw + 0.9, 0.035, 5), kerbMat),
       new Mesh(ribbon(t, hw, hw + VERGE + 1.2, 0.012, 12), verge),
       new Mesh(ribbon(t, -hw - VERGE - 1.2, -hw, 0.012, 12), verge),
     ];
     for (const m of strips) m.receiveShadow = true;
-    this.world.add(road, ...strips);
-
-    // Guardrails: a steel rail with a red/white band, on posts every 4 m.
-    const steel = new MeshStandardMaterial({ color: 0xc9ccd2, metalness: 0.85, roughness: 0.3, side: DoubleSide });
-    const band = new MeshStandardMaterial({ map: kerbTex, roughness: 0.5, side: DoubleSide });
-    const posts: [number, number, number][] = [];
-    for (const side of [1, -1]) {
-      const off = side * (hw + VERGE);
-      const rail = new Mesh(wall(t, off, 0.45, 0.78, 10), steel);
-      rail.castShadow = rail.receiveShadow = true;
-      this.world.add(rail, new Mesh(wall(t, off - side * 0.02, 0.56, 0.66, 2), band));
-      for (let i = 0; i < t.n; i += 2) posts.push([t.x[i] - t.ty[i] * (off + side * 0.15), -(t.y[i] + t.tx[i] * (off + side * 0.15)), t.z[i]]);
-    }
-    const post = new InstancedMesh(new BoxGeometry(0.14, 0.85, 0.14).translate(0, 0.42, 0), new MeshStandardMaterial({ color: 0x8d9099, metalness: 0.7, roughness: 0.4 }), posts.length);
-    posts.forEach(([x, z, y], i) => {
-      o.position.set(x, y, z);
-      o.updateMatrix();
-      post.setMatrixAt(i, o.matrix);
-    });
-    post.castShadow = true;
-    this.world.add(post);
+    this.world.add(...strips);
 
     for (const p of t.pads) {
       const m = new Mesh(new PlaneGeometry(6, 4), new MeshBasicMaterial({

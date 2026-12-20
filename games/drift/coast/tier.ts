@@ -16,3 +16,9 @@ export function pickTier(o: { coarse: boolean; cores: number; mem?: number }): T
 }
 
 export const lower = (t: Tier): Tier => (t === 'high' ? 'medium' : 'low');
+
+export const deviceTier = (): Tier => pickTier({
+  coarse: matchMedia('(pointer: coarse)').matches,
+  cores: navigator.hardwareConcurrency || 4,
+  mem: (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
+});

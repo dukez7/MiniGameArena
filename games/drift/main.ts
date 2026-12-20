@@ -10,6 +10,9 @@ import {
 import { CP, isSpace } from './core/track.ts';
 import { loadMeshes, meshesReady } from './driver.ts';
 import { keysFor } from './sculpt/keys.ts';
+import { texKeys } from './coast/keys.ts';
+import { loadTex, texReady } from './coast/load.ts';
+import { TIERS } from './coast/tier.ts';
 import { CAR_COLORS, DriftScene, type Pose } from './scene.ts';
 import { sfx } from './sfx.ts';
 
@@ -148,8 +151,8 @@ function build(): void {
   if (!run) return;
   const others = names.map((_, slot) => slot).filter((s) => s !== mySlot);
   const want = [mySlot, ...others];
-  const keys = keysFor(want);
-  if (!meshesReady(keys)) return waitMeshes(keys);
+  const keys = keysFor(want), texs = run.track.space ? [] : texKeys(TIERS[view.tier].tex);
+  if (!meshesReady(keys) || !texReady(texs)) return waitMeshes(keys, texs);
   if (want.join() === built.join()) return;
   built = want;
   view.setTrack(run.track, want.map((slot) => ({ slot, name: names[slot] })));
@@ -160,11 +163,11 @@ function build(): void {
 }
 
 let waiting = false;
-/** Builds once the driver meshes are in; a failed fetch retries. */
-function waitMeshes(keys: string[]): void {
+/** Builds once the driver meshes and coast textures are in; a failed fetch retries. */
+function waitMeshes(keys: string[], texs: string[]): void {
   if (waiting) return;
   waiting = true;
-  loadMeshes(keys).then(
+  Promise.all([loadMeshes(keys), loadTex(texs)]).then(
     () => { waiting = false; built = []; build(); },
     () => { waiting = false; setTimeout(build, 2000); },
   );
